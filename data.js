@@ -1,0 +1,819 @@
+/* ============================================================================
+   《아지왕국 원정대》 data.js (2회차 - 전체 데이터, 자동 이미지 로더, 로컬 세이브)
+   ============================================================================ */
+(() => {
+  'use strict';
+
+  const AJI = (window.AJI = window.AJI || {});
+
+  /* ==========================================================================
+     1. 15종 동물 마스터 데이터 (GEMINI.md 7번 표 기준)
+     ========================================================================== */
+  AJI.ANIMALS = {
+    bear: {
+      id: 'bear', name: '곰', role: 'TankOrMelee', element: 'Physical', elementKo: '물리',
+      names: ['아기곰', '해머곰', '크래쉬곰'],
+      spd: 1.0, range: [1.5, 1.5, 2.2], dmg: [10, 100, 300],
+      color: '#a16207', accent: '#fde047',
+      tutorialDefault: true, tutorialReward: false,
+      desc: '근접 광역 피해 + 기절(10/20/25%)'
+    },
+    rabbit: {
+      id: 'rabbit', name: '토끼', role: 'RangedDps', element: 'Physical', elementKo: '물리',
+      names: ['바니아처', '크로스바니', '발칸바니'],
+      spd: 2.0, range: [4.0, 4.0, 4.0], dmg: [4, 30, 90],
+      color: '#f472b6', accent: '#fbcfe8',
+      tutorialDefault: true, tutorialReward: false,
+      desc: '단일 초고속 원거리 (2단 2연사 / 3단 3연사)'
+    },
+    fox: {
+      id: 'fox', name: '여우', role: 'RangedDps', element: 'Magic', elementKo: '마법',
+      names: ['불꼬미호', '플레임미호', '볼케닉미호'],
+      spd: 1.0, range: [3.0, 3.0, 3.0], dmg: [7, 50, 150],
+      color: '#ea580c', accent: '#fdba74',
+      tutorialDefault: true, tutorialReward: false,
+      desc: '화염 다수 타격 + 화상 지속 피해'
+    },
+    snake: {
+      id: 'snake', name: '뱀', role: 'RangedDps', element: 'Magic', elementKo: '마법',
+      names: ['코브링', '바이퍼', '바실리스크'],
+      spd: 1.0, range: [1.8, 1.8, 2.1], dmg: [4, 25, 80],
+      color: '#16a34a', accent: '#86efac',
+      tutorialDefault: true, tutorialReward: false,
+      desc: '독 안개 범위 지속 피해 (3단 범위 2배+속박)'
+    },
+    cat: {
+      id: 'cat', name: '고양이', role: 'AuraOrSupport', element: 'Utility', elementKo: '유틸',
+      names: ['코인캣', '럭키캣', '잭팟캣'],
+      spd: 1.3, range: [2.5, 2.5, 2.5], dmg: [5, 40, 110],
+      color: '#eab308', accent: '#fef08a',
+      tutorialDefault: true, tutorialReward: false,
+      desc: '타격 시 골드 획득 (+1/+2/+4G, 3단 아지코인 확률)'
+    },
+    hedgehog: {
+      id: 'hedgehog', name: '고슴도치', role: 'TankOrMelee', element: 'Physical', elementKo: '물리',
+      names: ['도치릿', '가시도치', '버스트도치'],
+      spd: 1.2, range: [2.1, 2.1, 2.3], dmg: [5, 35, 120],
+      color: '#6366f1', accent: '#c7d2fe',
+      tutorialDefault: false, tutorialReward: true,
+      desc: '가시 장판 지속 피해 + 둔화 (3단 소멸 폭발)'
+    },
+    eagle: {
+      id: 'eagle', name: '독수리', role: 'RangedDps', element: 'Magic', elementKo: '마법',
+      names: ['깃수리', '윈드수리', '스톰수리'],
+      spd: 1.1, range: [3.5, 3.5, 3.5], dmg: [8, 45, 140],
+      color: '#0284c7', accent: '#7dd3fc',
+      tutorialDefault: false, tutorialReward: true,
+      desc: '바람 마법 무작위 다수(2/4/8명) + 넉백'
+    },
+    turtle: {
+      id: 'turtle', name: '거북이', role: 'AuraOrSupport', element: 'Physical', elementKo: '물리',
+      names: ['토티', '철갑북이', '캐논북이'],
+      spd: 1.0, range: [3.8, 3.8, 4.0], dmg: [0, 0, 200],
+      color: '#0f766e', accent: '#99f6e4',
+      tutorialDefault: false, tutorialReward: false,
+      desc: '주변 적 물리 방깎 오라 (3단 포탄 공격 추가)'
+    },
+    wolf: {
+      id: 'wolf', name: '늑대', role: 'RangedDps', element: 'Physical', elementKo: '물리',
+      names: ['울피', '블레이드울프', '펜리르'],
+      spd: 1.5, range: [2.5, 2.5, 2.7], dmg: [12, 120, 400],
+      color: '#475569', accent: '#cbd5e1',
+      tutorialDefault: false, tutorialReward: false,
+      desc: '보스/특수몹 우선 치명타 (3단 치명 피해 증폭)'
+    },
+    hyena: {
+      id: 'hyena', name: '하이에나', role: 'TankOrMelee', element: 'Physical', elementKo: '물리',
+      names: ['하이니', '블러드에나', '프렌지에나'],
+      spd: 1.4, range: [2.1, 2.1, 2.3], dmg: [10, 90, 280],
+      color: '#92400e', accent: '#fcd34d',
+      tutorialDefault: false, tutorialReward: false,
+      desc: '체력 낮은 적 우선 타격 (3단 처치 시 공속 폭발)'
+    },
+    otter: {
+      id: 'otter', name: '수달', role: 'AuraOrSupport', element: 'Magic', elementKo: '마법',
+      names: ['버블수달', '웨이브수달', '해일수달'],
+      spd: 1.0, range: [3.8, 3.8, 4.0], dmg: [0, 0, 180],
+      color: '#0369a1', accent: '#bae6fd',
+      tutorialDefault: false, tutorialReward: false,
+      desc: '마법 피해 증폭 + 둔화 오라 (3단 물대포 추가)'
+    },
+    monkey: {
+      id: 'monkey', name: '원숭이', role: 'RangedDps', element: 'Magic', elementKo: '마법',
+      names: ['부적몽', '기공몽', '제천대성몽'],
+      spd: 0.6, range: [3.0, 3.0, 3.2], dmg: [15, 150, 450],
+      color: '#b45309', accent: '#fde68a',
+      tutorialDefault: false, tutorialReward: false,
+      desc: '강력한 도술 마법 광역 폭발 피해'
+    },
+    lion: {
+      id: 'lion', name: '사자', role: 'AuraOrSupport', element: 'Utility', elementKo: '유틸',
+      names: ['레오', '로드사자', '킹라이온'],
+      spd: 0.8, range: [3.8, 3.8, 4.0], dmg: [0, 0, 220],
+      color: '#d97706', accent: '#fef08a',
+      tutorialDefault: false, tutorialReward: false,
+      desc: '인접 8칸 공격력 버프 오라 (3단 포효 충격파)'
+    },
+    cheetah: {
+      id: 'cheetah', name: '치타', role: 'AuraOrSupport', element: 'Utility', elementKo: '유틸',
+      names: ['치코', '질풍치타', '팬텀치타'],
+      spd: 1.8, range: [3.8, 3.8, 4.0], dmg: [0, 0, 180],
+      color: '#ca8a04', accent: '#fef9c3',
+      tutorialDefault: false, tutorialReward: false,
+      desc: '인접 8칸 공격속도 버프 오라 (3단 잔상 베기)'
+    },
+    deer: {
+      id: 'deer', name: '사슴', role: 'AuraOrSupport', element: 'Utility', elementKo: '유틸',
+      names: ['꽃사슴', '정령사슴', '수호사슴'],
+      spd: 0.5, range: [2.0, 2.0, 2.5], dmg: [0, 0, 0],
+      color: '#db2777', accent: '#fbcfe8',
+      tutorialDefault: false, tutorialReward: false,
+      desc: '웨이브 시작 시 아지 HP 회복 (초과분 보호막)'
+    }
+  };
+
+  AJI.ANIMAL_IDS = Object.keys(AJI.ANIMALS);
+  AJI.DEFAULT_DECK_7 = ['bear', 'rabbit', 'fox', 'snake', 'cat', 'hedgehog', 'eagle'];
+
+  /* ==========================================================================
+     2. 슬롯머신 1~10단계 설정 (GEMINI.md 6번 기준)
+     ========================================================================== */
+  AJI.SLOT_CONFIG = {
+    baseSpinCost: 10,
+    holdExtraCost: 20
+  };
+
+  AJI.SLOT_TIERS = [
+    { lv: 1,  nextCost: 50,  minLv: 1, maxLv: 1, gimmick: '기본 3×3 8라인 빙고' },
+    { lv: 2,  nextCost: 90,  minLv: 1, maxLv: 2, gimmick: '소환 레벨 상향 (Lv.1~2)' },
+    { lv: 3,  nextCost: 140, minLv: 2, maxLv: 3, gimmick: '동전(🪙) 심볼: 꽝 시 동전×4G 환급' },
+    { lv: 4,  nextCost: 200, minLv: 2, maxLv: 3, gimmick: '피버 게이지: 꽝 +25%, 100% 시 1줄 확정 빙고' },
+    { lv: 5,  nextCost: 280, minLv: 3, maxLv: 4, gimmick: '대각선 보너스: 대각선 빙고 시 동물 Lv+1' },
+    { lv: 6,  nextCost: 380, minLv: 4, maxLv: 4, gimmick: '조커(🃏) 심볼: 모든 동물과 연결되는 만능 칸' },
+    { lv: 7,  nextCost: 500, minLv: 4, maxLv: 5, gimmick: '스핀 리베이트: 3라인+ 빙고 시 스핀비 100% 환급' },
+    { lv: 8,  nextCost: 650, minLv: 5, maxLv: 5, gimmick: '더블 잭팟: 빙고 시 15% 확률로 2마리 소환' },
+    { lv: 9,  nextCost: 850, minLv: 5, maxLv: 6, gimmick: '황금 릴: 2열 황금화 + 주력 동물 등장률 대폭 상승' },
+    { lv: 10, nextCost: 0,   minLv: 5, maxLv: 7, gimmick: '슈퍼 잭팟: 피버 2배(+50%) + 3라인+ 고레벨(+1~2)' }
+  ];
+
+  /* ==========================================================================
+     3. 10개 챕터 × 8스테이지 & 보스 데이터 (GEMINI.md 3번 기준)
+     ========================================================================== */
+  AJI.CHAPTERS = [
+    { ch: 1,  title: '아지왕국 외곽 숲',   bossName: '톱니바퀴 나무꾼 로봇',    bossHp: 18000,  album: ['숲속 산책', '첫 모험'],          bgColor: ['#2d5236', '#1d3626'] },
+    { ch: 2,  title: '태엽 항구 & 바다',   bossName: '증기 잠수함 문어 선장',    bossHp: 35000,  album: ['바닷가 물놀이', '모래사장'],      bgColor: ['#1e4e68', '#133145'] },
+    { ch: 3,  title: '황금 모래 사막',     bossName: '모래시계 스핑크스 골렘',   bossHp: 62000,  album: ['선글라스 아지', '사막 휴식'],     bgColor: ['#8c6d3f', '#5c4422'] },
+    { ch: 4,  title: '증기 기관 광산',     bossName: '드릴 거대 두더지 머신',    bossHp: 105000, album: ['반짝이는 눈망울', '보물 상자'],   bgColor: ['#4a3728', '#2b1f17'] },
+    { ch: 5,  title: '만년설 빙하 마을',   bossName: '제설기 빙하 매머드 로봇',  bossHp: 170000, album: ['겨울 패딩', '눈밭 산책'],         bgColor: ['#4b6b84', '#2a4257'] },
+    { ch: 6,  title: '달콤한 과자 공방',   bossName: '오븐 증기 진저브레드 거인', bossHp: 260000, album: ['간식 먹방', '생일 케이크'],       bgColor: ['#7c4d5b', '#4d2d39'] },
+    { ch: 7,  title: '용암 대장간 협곡',   bossName: '용광로 화염 드래곤 메카',  bossHp: 400000, album: ['늠름한 카리스마', '용감한 포즈'], bgColor: ['#542822', '#2e1411'] },
+    { ch: 8,  title: '유령 태엽 저택',     bossName: '태엽 호박 마차 유령 백작', bossHp: 600000, album: ['장난꾸러기', '숨바꼭질'],         bgColor: ['#3b2c54', '#211833'] },
+    { ch: 9,  title: '은하수 별빛 우주',   bossName: '블랙홀 태엽 UFO 함선',     bossHp: 900000, album: ['우주 비행사', '밤하늘'],          bgColor: ['#1d2247', '#0f132b'] },
+    { ch: 10, title: '천공의 유토피아',    bossName: '천재 박사 & 최종 합체 로봇', bossHp: 1400000, album: ['왕관 쓴 아지 대장', '대가족 엔딩'], bgColor: ['#6e634f', '#3d372c'] }
+  ];
+
+  AJI.getStageConfig = function (chapter, stage) {
+    const chData = AJI.CHAPTERS[Math.max(0, Math.min(9, chapter - 1))];
+    const isBoss = stage === 4 || stage === 8;
+    const isFinalBoss = stage === 8;
+
+    // 챕터별 초기 잠금 칸 (1-1~1-3은 테스트용 4칸 또는 Ch.2+ 4~8칸)
+    let lockedIndices = [];
+    if (chapter === 1 && stage === 1) lockedIndices = [11, 13, 16, 18];
+    else if (chapter === 1) lockedIndices = [11, 13, 16, 18];
+    else if (chapter <= 3) lockedIndices = [10, 11, 13, 14, 16, 18];
+    else lockedIndices = [5, 9, 11, 13, 16, 18, 20, 24];
+
+    const diffMult = Math.pow(1.38, chapter - 1) * (1 + (stage - 1) * 0.14);
+    const bossHp = Math.round(chData.bossHp * (isFinalBoss ? 1.55 : 1.0));
+    const albumIdx = isBoss ? ((chapter - 1) * 2 + (isFinalBoss ? 2 : 1)) : 0;
+
+    return {
+      chapter,
+      stage,
+      stageCode: `${chapter}-${stage}`,
+      chapterTitle: chData.title,
+      bgColors: chData.bgColor,
+      isBoss,
+      isFinalBoss,
+      bossName: isFinalBoss ? `각성 ${chData.bossName}` : chData.bossName,
+      bossHp,
+      bossDef: Math.round(8 + (chapter - 1) * 6 + (isFinalBoss ? 8 : 0)),
+      bossJumpInterval: 15,
+      bossStunSec: 1.5,
+      lockedIndices,
+      baseUnlockCost: 30 + (chapter - 1) * 5,
+      unlockStepCost: 15,
+      startGold: 120 + (chapter - 1) * 15,
+      maxWaves: 30,
+      diffMult,
+      clearAjiCoin: 80 + chapter * 35 + stage * 12 + (isBoss ? 100 : 0),
+      albumPhotoNum: albumIdx
+    };
+  };
+
+  /* ==========================================================================
+     4. 로그라이크 특성 마스터 리스트 (43종 일반 + 출전 7마리 집중 육성 트리)
+     ========================================================================== */
+  AJI.RL_RARITY_META = {
+    common:    { label: '하급', color: '#4ade80', icon: '🟢' },
+    rare:      { label: '중급', color: '#38bdf8', icon: '🔵' },
+    epic:      { label: '상급', color: '#c084fc', icon: '🟣' },
+    legendary: { label: '전설', color: '#facc15', icon: '🟡' }
+  };
+
+  AJI.rollRoguelikeRarity = function (wave) {
+    let probs;
+    if (wave <= 9) probs = { common: 45, rare: 35, epic: 15, legendary: 5 };
+    else if (wave <= 19) probs = { common: 30, rare: 40, epic: 20, legendary: 10 };
+    else probs = { common: 15, rare: 30, epic: 30, legendary: 25 };
+
+    const roll = Math.random() * 100;
+    let acc = 0;
+    for (const k of ['common', 'rare', 'epic', 'legendary']) {
+      acc += probs[k];
+      if (roll <= acc) return k;
+    }
+    return 'common';
+  };
+
+  AJI.RL_COMMON_TRAITS = [
+    // 🟢 하급 (11종)
+    { id: 'c01', rarity: 'common', name: '짠돌이',          desc: '슬롯 스핀 비용 1G 감소',                      type: 'spinDiscount', val: 1 },
+    { id: 'c02', rarity: 'common', name: '체력 단련',       desc: '아지 본체 최대 체력 +30 & 즉시 회복',         type: 'ajiMaxHp',     val: 30 },
+    { id: 'c03', rarity: 'common', name: '공격력 강화 I',   desc: '모든 타워 최종 피해량 +3%',                   type: 'allDmgPct',    val: 0.03 },
+    { id: 'c04', rarity: 'common', name: '공격 속도 I',     desc: '모든 타워 공격속도 +5%',                      type: 'allSpdPct',    val: 0.05 },
+    { id: 'c05', rarity: 'common', name: '기본 이자',       desc: '매 웨이브 종료 시 5G 확정 지급',              type: 'waveGold',     val: 5 },
+    { id: 'c06', rarity: 'common', name: '행운의 동전',     desc: '몬스터 처치 시 5% 확률로 1G 추가 획득',       type: 'killBonusCh',  val: 0.05 },
+    { id: 'c07', rarity: 'common', name: '끈적한 바닥',     desc: '적 전체 이동속도 3% 감소',                    type: 'enemySlowPct', val: 0.03 },
+    { id: 'c08', rarity: 'common', name: '망원경 I',        desc: '모든 타워 공격 사거리 +0.5칸',                type: 'allRangeAdd',  val: 0.5 },
+    { id: 'c09', rarity: 'common', name: '소매치기 젤리',   desc: '아지 본체 타격 시 2% 확률로 1G 획득',         type: 'ajiGoldCh',    val: 0.02 },
+    { id: 'c10', rarity: 'common', name: '약점 노출',       desc: '적 전체 물리/마법 방어력 1 감소',             type: 'enemyDefDown', val: 1 },
+    { id: 'c11', rarity: 'common', name: '동물 복제기 I',   desc: '대기실의 Lv.1~2 동물 1마리 즉시 복제',        type: 'cloneBench',   val: 1, val2: 2 },
+
+    // 🔵 중급 (11종)
+    { id: 'r01', rarity: 'rare',   name: '단골 할인',       desc: '슬롯 스핀 비용 2G 감소',                      type: 'spinDiscount', val: 2 },
+    { id: 'r02', rarity: 'rare',   name: '소액 주주',       desc: '매 웨이브 종료 시 15G 확정 지급',             type: 'waveGold',     val: 15 },
+    { id: 'r03', rarity: 'rare',   name: '공격력 강화 II',  desc: '모든 타워 최종 피해량 +7%',                   type: 'allDmgPct',    val: 0.07 },
+    { id: 'r04', rarity: 'rare',   name: '광속 연사 I',     desc: '모든 타워 공격속도 +10%',                     type: 'allSpdPct',    val: 0.10 },
+    { id: 'r05', rarity: 'rare',   name: '망원경 II',       desc: '모든 타워 공격 사거리 +1.0칸',                type: 'allRangeAdd',  val: 1.0 },
+    { id: 'r06', rarity: 'rare',   name: '영토 확장',       desc: '잠겨있는 배치 그리드 1칸 무료 영구 개방',     type: 'freeUnlock',   val: 1 },
+    { id: 'r07', rarity: 'rare',   name: '마법 젤리',       desc: '아지 본체 젤리 발바닥 고정 피해 +20',         type: 'ajiDmgAdd',    val: 20 },
+    { id: 'r08', rarity: 'rare',   name: '관통탄',          desc: '물리 방어력 10% 무시',                        type: 'physPenPct',   val: 0.10 },
+    { id: 'r09', rarity: 'rare',   name: '마력 관통',       desc: '마법 방어력 10% 무시',                        type: 'magicPenPct',  val: 0.10 },
+    { id: 'r10', rarity: 'rare',   name: '밀렵꾼',          desc: '동물 타워 판매 시 획득 골드 +50%',            type: 'sellBonusPct', val: 0.50 },
+    { id: 'r11', rarity: 'rare',   name: '동물 복제기 II',  desc: '대기실의 Lv.3~4 동물 1마리 즉시 복제',        type: 'cloneBench',   val: 3, val2: 4 },
+
+    // 🟣 상급 (11종)
+    { id: 'e01', rarity: 'epic',   name: '무료 업글',       desc: '슬롯머신 1단계 즉시 무료 업그레이드',         type: 'freeSlotUp',   val: 1 },
+    { id: 'e02', rarity: 'epic',   name: '황금 릴 각인',    desc: '현재 주력 동물 슬롯 등장 가중치 +35%',        type: 'focusBoost',   val: 0.35 },
+    { id: 'e03', rarity: 'epic',   name: '대주주',          desc: '매 웨이브 종료 시 30G 확정 지급',             type: 'waveGold',     val: 30 },
+    { id: 'e04', rarity: 'epic',   name: '저격수',          desc: '모든 타워 사거리 +1.5칸',                     type: 'allRangeAdd',  val: 1.5 },
+    { id: 'e05', rarity: 'epic',   name: '공격력 강화 III', desc: '모든 타워 최종 피해량 +15%',                  type: 'allDmgPct',    val: 0.15 },
+    { id: 'e06', rarity: 'epic',   name: '연발 사격',       desc: '단일 공격 타워가 적 1마리 추가 동시 타격',    type: 'extraTarget',  val: 1 },
+    { id: 'e07', rarity: 'epic',   name: '치명상',          desc: '모든 공격에 치명타 확률 +15% (2배 피해)',     type: 'critChance',   val: 0.15 },
+    { id: 'e08', rarity: 'epic',   name: '시너지 폭발',     desc: '오라·장판·디버프 효율 +30%',                  type: 'synergyPct',   val: 0.30 },
+    { id: 'e09', rarity: 'epic',   name: '고급 지원병',     desc: '대기실에 Lv.4 무작위 출전 동물 1마리 즉시 합류', type: 'spawnRandom', val: 4 },
+    { id: 'e10', rarity: 'epic',   name: '동물 복제기 III', desc: '대기실의 Lv.5~6 동물 1마리 즉시 복제',        type: 'cloneBench',   val: 5, val2: 6 },
+    { id: 'e11', rarity: 'epic',   name: '허약 체질',       desc: '앞으로 등장하는 적 체력 12% 약화',            type: 'enemyHpDown',  val: 0.12 },
+
+    // 🟡 전설 (10종)
+    { id: 'l01', rarity: 'legendary', name: '체급 압축',       desc: '레벨이 ±1 차이 나더라도 강제 머지 가능!',     type: 'flexMerge',    val: 1 },
+    { id: 'l02', rarity: 'legendary', name: '잭팟 축복',       desc: '빙고 성공 시 무조건 +1레벨 동물 소환',        type: 'bingoLvUp',    val: 1 },
+    { id: 'l03', rarity: 'legendary', name: '처형인',          desc: '체력 10% 이하 일반 몬스터 즉사 (보스 제외)',  type: 'executePct',   val: 0.10 },
+    { id: 'l04', rarity: 'legendary', name: '황금 거위',       desc: '매 웨이브 종료 시 60G 확정 지급',             type: 'waveGold',     val: 60 },
+    { id: 'l05', rarity: 'legendary', name: '수호견 분노',     desc: '아지 본체 마법 젤리 고정 피해 3배 증가!',     type: 'ajiDmgMult',   val: 3.0 },
+    { id: 'l06', rarity: 'legendary', name: '강제 각성',       desc: '필드 Lv.1~4 동물 중 1마리 즉시 Lv.5 진화!',   type: 'forceEvo5',    val: 5 },
+    { id: 'l07', rarity: 'legendary', name: '동물 복제기 IV',  desc: '대기실의 Lv.7 동물 1마리 즉시 복제',          type: 'cloneBench',   val: 7, val2: 7 },
+    { id: 'l08', rarity: 'legendary', name: '전설 지원병',     desc: '대기실에 Lv.7 무작위 출전 동물 1마리 즉시 합류', type: 'spawnRandom', val: 7 },
+    { id: 'l09', rarity: 'legendary', name: '한파 주의보',     desc: '매 15초마다 필드의 모든 일반 몬스터 1.5초 기절', type: 'frostWave',  val: 1.5 },
+    { id: 'l10', rarity: 'legendary', name: '일당백',          desc: '필드 최고 레벨 동물 1마리 공속·피해량 +50%',  type: 'aceBoost',     val: 0.50 }
+  ];
+
+  // 출전 7마리 기반 집중 육성 트리 동적 생성 (하급 → 중급 → 상급/전설)
+  AJI.buildFocusTraits = function (deckIds, focusLevels) {
+    const out = [];
+    (deckIds || AJI.DEFAULT_DECK_7).forEach(aid => {
+      const def = AJI.ANIMALS[aid];
+      if (!def) return;
+      const curStep = (focusLevels && focusLevels[aid]) || 0;
+      if (curStep === 0) {
+        out.push({
+          id: `focus_${aid}_1`, rarity: 'common', isFocus: true, animalId: aid, step: 1,
+          name: `${def.name} 집중 훈련`,
+          desc: `${def.name} 공격력 +15% & 슬롯 등장 확률 +25% (중급 각성 해금)`,
+          type: 'focusTree', val: 1
+        });
+      } else if (curStep === 1) {
+        out.push({
+          id: `focus_${aid}_2`, rarity: 'rare', isFocus: true, animalId: aid, step: 2,
+          name: `${def.name} 각성`,
+          desc: `${def.name} 공속 +20%, 스킬 효율 +30%, 슬롯 확률 추가 +20%`,
+          type: 'focusTree', val: 2
+        });
+      } else if (curStep === 2) {
+        out.push({
+          id: `focus_${aid}_3e`, rarity: 'epic', isFocus: true, animalId: aid, step: 3,
+          name: `${def.name} 마스터`,
+          desc: `${def.name} 최종 피해량 +45% + 궁극 특화 강화!`,
+          type: 'focusTree', val: 3
+        });
+        out.push({
+          id: `focus_${aid}_3l`, rarity: 'legendary', isFocus: true, animalId: aid, step: 3,
+          name: `${def.name} 그랜드 마스터`,
+          desc: `${def.name} 최종 피해량 +70% + 공속 +25% + 궁극 각성!`,
+          type: 'focusTree', val: 3
+        });
+      }
+    });
+    return out;
+  };
+
+  /* ==========================================================================
+     5. 코스튬(9종 테마 + 아지 전신 코스튬) & 애착보물 & 강아지 앨범 20장
+     ========================================================================== */
+  AJI.COSTUME_THEMES = [
+    { id: 'adventurer', name: '모험가',     rarity: 'common',    atkPct: 0.05, set2: '공격력 +10%', set4: '공속 +15%', set6: '전체 피해 +30%' },
+    { id: 'pierrot',    name: '삐에로',     rarity: 'common',    atkPct: 0.05, set2: '치명타 +8%',  set4: '공속 +15%', set6: '전체 피해 +30%' },
+    { id: 'suit',       name: '정장',       rarity: 'rare',      atkPct: 0.08, set2: '공격력 +12%', set4: '골드 +15%', set6: '전체 피해 +35%' },
+    { id: 'uniform',    name: '교복',       rarity: 'rare',      atkPct: 0.08, set2: '공속 +10%',   set4: '공격력 +15%', set6: '전체 피해 +35%' },
+    { id: 'noble',      name: '귀족',       rarity: 'epic',      atkPct: 0.12, set2: '공격력 +15%', set4: '시작 골드 +30G', set6: '전체 피해 +40%' },
+    { id: 'christmas',  name: '크리스마스', rarity: 'epic',      atkPct: 0.12, set2: '공속 +12%',   set4: '적 둔화 +10%', set6: '전체 피해 +40%' },
+    { id: 'hanbok',     name: '한복',       rarity: 'epic',      atkPct: 0.12, set2: '공격력 +15%', set4: '아지 HP +40', set6: '전체 피해 +40%' },
+    { id: 'angel',      name: '천사',       rarity: 'legendary', atkPct: 0.18, set2: '전체 피해 +18%', set4: '아지 젤리 +50%', set6: '전체 피해 +55%' },
+    { id: 'devil',      name: '악마',       rarity: 'legendary', atkPct: 0.18, set2: '치명타 +15%', set4: '공격력 +25%', set6: '전체 피해 +55%' }
+  ];
+
+  AJI.TREASURES = [
+    { id: 'tr_rope',   name: '무지개 터그 로프',   rarity: 'common',    icon: '🪢', stat: 'allDmgPct', base: 0.04, step: 0.02, desc: '모든 동물 공격력 증가' },
+    { id: 'tr_bone',   name: '황금 뼈다귀 간식',   rarity: 'common',    icon: '🦴', stat: 'startGold', base: 10,   step: 5,    desc: '스테이지 시작 골드 증가' },
+    { id: 'tr_ball',   name: '삑삑이 고무공',      rarity: 'rare',      icon: '🎾', stat: 'allSpdPct', base: 0.05, step: 0.02, desc: '모든 동물 공격속도 증가' },
+    { id: 'tr_leash',  name: '태엽 산책 리드줄',   rarity: 'rare',      icon: '🦮', stat: 'ajiMaxHp',  base: 15,   step: 8,    desc: '아지 본체 최대 체력 증가' },
+    { id: 'tr_doll',   name: '아지의 애착 인형',   rarity: 'epic',      icon: '🧸', stat: 'ajiDmgPct', base: 0.15, step: 0.05, desc: '아지 마법 젤리 피해 증가' },
+    { id: 'tr_pillow', name: '왕실 벨벳 방석',     rarity: 'epic',      icon: '🛏️', stat: 'allDmgPct', base: 0.08, step: 0.03, desc: '모든 동물 공격력 대폭 증가' },
+    { id: 'tr_brush',  name: '황금빛 털 브러시',   rarity: 'legendary', icon: '🪮', stat: 'allSpdPct', base: 0.12, step: 0.04, desc: '모든 동물 공격속도 대폭 증가' },
+    { id: 'tr_core',   name: '미니 무한의 태엽',   rarity: 'legendary', icon: '⚙️', stat: 'allDmgPct', base: 0.15, step: 0.05, desc: '전설의 태엽: 모든 동물 공격력 극대화' }
+  ];
+
+  AJI.ALBUM_PHOTOS = [];
+  AJI.CHAPTERS.forEach(c => {
+    const idx1 = (c.ch - 1) * 2 + 1;
+    const idx2 = (c.ch - 1) * 2 + 2;
+    const pad = n => String(n).padStart(2, '0');
+    AJI.ALBUM_PHOTOS.push({
+      num: idx1, chapter: c.ch, stage: 4,
+      title: `Ch.${c.ch} ${c.album[0]}`,
+      file: `images/album/album_${pad(idx1)}.jpg`
+    });
+    AJI.ALBUM_PHOTOS.push({
+      num: idx2, chapter: c.ch, stage: 8,
+      title: `Ch.${c.ch} ${c.album[1]}`,
+      file: `images/album/album_${pad(idx2)}.jpg`
+    });
+  });
+
+  /* ==========================================================================
+     6. 로컬 세이브 시스템 (localStorage)
+     ========================================================================== */
+  const SAVE_KEY = 'aji_kingdom_expedition_save_v1';
+
+  function createDefaultSave() {
+    const ownedAnimals = {};
+    AJI.DEFAULT_DECK_7.forEach(id => {
+      ownedAnimals[id] = { level: 1, cards: 1, costume: '' };
+    });
+    return {
+      ajiCoin: 300,
+      gem: 500,
+      stamp: 0,
+      ajiHpLv: 1,
+      ajiDmgLv: 1,
+      ajiBuffLv: 1,
+      equippedAjiCostume: '', // '' = 기본 aji.png, 그 외 테마 id (예: 'hanbok')
+      selectedChapter: 1,
+      selectedStage: 1,
+      clearedStages: {}, // { '1-1': true }
+      deck: [...AJI.DEFAULT_DECK_7],
+      ownedAnimals,
+      ownedCostumes: {},  // { 'hanbok': { level: 1, count: 1 } }
+      ownedTreasures: {}, // { 'tr_rope': { level: 1, count: 1 } }
+      unlockedAlbums: {}, // { 1: true }
+      costumePity: 0,
+      treasurePity: 0
+    };
+  }
+
+  AJI.Save = {
+    data: createDefaultSave(),
+    load() {
+      try {
+        const raw = localStorage.getItem(SAVE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          this.data = Object.assign(createDefaultSave(), parsed);
+          if (!Array.isArray(this.data.deck) || this.data.deck.length !== 7) {
+            this.data.deck = [...AJI.DEFAULT_DECK_7];
+          }
+        }
+      } catch (e) {
+        this.data = createDefaultSave();
+      }
+      return this.data;
+    },
+    save() {
+      try {
+        localStorage.setItem(SAVE_KEY, JSON.stringify(this.data));
+      } catch (e) { /* ignore quota errors */ }
+    },
+    reset() {
+      this.data = createDefaultSave();
+      this.save();
+    }
+  };
+  AJI.Save.load();
+
+  /* ==========================================================================
+     7. 아웃게임 영구 보너스 & 전투 공식 계산기
+     ========================================================================== */
+  AJI.getTier = function (level) {
+    if (level >= 8) return 3;
+    if (level >= 5) return 2;
+    return 1;
+  };
+
+  AJI.getTierMult = function (tier) {
+    return tier === 3 ? 2.2 : (tier === 2 ? 1.5 : 1.0);
+  };
+
+  AJI.getOutgameBonuses = function () {
+    const d = AJI.Save.data;
+    let allDmgPct = 0, allSpdPct = 0, startGoldBonus = 0;
+    let ajiMaxHpBonus = (d.ajiHpLv - 1) * 15;
+    let ajiDmgBonus = (d.ajiDmgLv - 1) * 4;
+    let ajiBuffBonus = (d.ajiBuffLv - 1) * 0.05;
+    let ajiDmgPct = 0;
+
+    // 애착보물 전체 패시브 합산
+    AJI.TREASURES.forEach(tr => {
+      const own = d.ownedTreasures[tr.id];
+      if (!own) return;
+      const val = tr.base + (own.level - 1) * tr.step;
+      if (tr.stat === 'allDmgPct') allDmgPct += val;
+      else if (tr.stat === 'allSpdPct') allSpdPct += val;
+      else if (tr.stat === 'startGold') startGoldBonus += val;
+      else if (tr.stat === 'ajiMaxHp') ajiMaxHpBonus += val;
+      else if (tr.stat === 'ajiDmgPct') ajiDmgPct += val;
+    });
+
+    // 보유/장착 코스튬 2/4/6 세트 보너스 계산
+    const themeCounts = {};
+    if (d.equippedAjiCostume) {
+      themeCounts[d.equippedAjiCostume] = (themeCounts[d.equippedAjiCostume] || 0) + 1;
+      const cTheme = AJI.COSTUME_THEMES.find(t => t.id === d.equippedAjiCostume);
+      if (cTheme) allDmgPct += cTheme.atkPct;
+    }
+    d.deck.forEach(aid => {
+      const oa = d.ownedAnimals[aid];
+      if (oa && oa.costume) {
+        themeCounts[oa.costume] = (themeCounts[oa.costume] || 0) + 1;
+        const cTheme = AJI.COSTUME_THEMES.find(t => t.id === oa.costume);
+        if (cTheme) allDmgPct += cTheme.atkPct * 0.5;
+      }
+    });
+    Object.values(themeCounts).forEach(cnt => {
+      if (cnt >= 2) allDmgPct += 0.10;
+      if (cnt >= 4) allSpdPct += 0.15;
+      if (cnt >= 6) allDmgPct += 0.30;
+    });
+
+    return {
+      allDmgPct, allSpdPct, startGoldBonus,
+      ajiMaxHpBonus, ajiDmgBonus, ajiBuffBonus, ajiDmgPct
+    };
+  };
+
+  AJI.calcAttack = function (animalId, level, extraPct = 0) {
+    const def = AJI.ANIMALS[animalId];
+    if (!def) return 10;
+    const tier = AJI.getTier(level);
+    const base = def.dmg[tier - 1];
+    if (base <= 0) return 0;
+    const owned = AJI.Save.data.ownedAnimals[animalId];
+    const cardBonus = owned ? (owned.level - 1) * 2 : 0;
+    const outBonus = AJI.getOutgameBonuses().allDmgPct;
+    return (base + cardBonus) * (1 + (level - 1) * 0.25) * AJI.getTierMult(tier) * (1 + outBonus + extraPct);
+  };
+
+  AJI.calcActualDamage = function (baseDmg, defense, element, penPct = 0) {
+    if (element === 'TrueDamage') return baseDmg;
+    const effDef = Math.max(0, defense * (1 - Math.min(0.8, penPct)));
+    return baseDmg * (100 / (100 + effDef));
+  };
+
+  /* ==========================================================================
+     8. 자동 이미지 로더 (images/ 폴더 자동 로드 + 사용자 커스텀 업로드 최우선)
+     ========================================================================== */
+  AJI.Assets = {
+    version: 0,
+    folder: { bg: {}, boss: {}, ajiCostumes: {}, animals: {}, common: {} },
+    custom: { bg: null, tile: null, aji: null, boss: null, animals: {} },
+    listeners: [],
+
+    onChange(fn) { this.listeners.push(fn); },
+    notify() {
+      this.version++;
+      this.listeners.forEach(fn => { try { fn(); } catch (e) {} });
+    },
+
+    tryLoadImage(url, onOk) {
+      const img = new Image();
+      img.onload = () => { onOk(img); this.notify(); };
+      img.onerror = () => { /* 파일 없으면 무시하고 기본 도형 사용 */ };
+      img.src = url;
+    },
+
+    // 다중 경로 순차 시도 (예: images/common/aji_hanbok.png 또는 images/costumes/aji_hanbok.png)
+    tryLoadAny(urls, onOk) {
+      let idx = 0;
+      const attempt = () => {
+        if (idx >= urls.length) return;
+        const img = new Image();
+        img.onload = () => { onOk(img); this.notify(); };
+        img.onerror = () => { idx++; attempt(); };
+        img.src = urls[idx];
+      };
+      attempt();
+    },
+
+    preloadAll() {
+      // 1) 공통 에셋
+      this.tryLoadAny(['images/common/tile.png', 'images/tile.png'], img => { this.folder.common.tile = img; });
+      this.tryLoadAny(['images/common/aji.png', 'images/aji.png'], img => { this.folder.common.aji = img; });
+      this.tryLoadAny(['images/common/mob_normal.png', 'images/mob_normal.png'], img => { this.folder.common.mob_normal = img; });
+      this.tryLoadAny(['images/common/mob_fast.png', 'images/mob_fast.png'], img => { this.folder.common.mob_fast = img; });
+      this.tryLoadAny(['images/common/mob_tank.png', 'images/mob_tank.png'], img => { this.folder.common.mob_tank = img; });
+      this.tryLoadAny(['images/common/sym_coin.png', 'images/sym_coin.png'], img => { this.folder.common.sym_coin = img; });
+      this.tryLoadAny(['images/common/sym_joker.png', 'images/sym_joker.png'], img => { this.folder.common.sym_joker = img; });
+
+      // 2) 아지 코스튬 완성본 1장씩 자동 탐색
+      AJI.COSTUME_THEMES.forEach(t => {
+        this.tryLoadAny([
+          `images/common/aji_${t.id}.png`,
+          `images/costumes/aji_${t.id}.png`,
+          `images/aji_${t.id}.png`
+        ], img => { this.folder.ajiCostumes[t.id] = img; });
+      });
+
+      // 3) 1~10챕터 배경 & 보스
+      for (let ch = 1; ch <= 10; ch++) {
+        const p = String(ch).padStart(2, '0');
+        this.tryLoadAny([`images/common/bg_ch${p}.png`, `images/bg_ch${p}.png`], img => { this.folder.bg[ch] = img; });
+        this.tryLoadAny([`images/common/boss_ch${p}.png`, `images/boss_ch${p}.png`], img => { this.folder.boss[ch] = img; });
+      }
+
+      // 4) 15종 동물 × 1~3단계
+      AJI.ANIMAL_IDS.forEach(aid => {
+        [1, 2, 3].forEach(tier => {
+          this.tryLoadAny([
+            `images/animals/${aid}_t${tier}.png`,
+            `images/${aid}_t${tier}.png`
+          ], img => { this.folder.animals[`${aid}_t${tier}`] = img; });
+        });
+      });
+    },
+
+    getBg(chapter = 1) { return this.custom.bg || this.folder.bg[chapter] || null; },
+    getTile() { return this.custom.tile || this.folder.common.tile || null; },
+    getBoss(chapter = 1) { return this.custom.boss || this.folder.boss[chapter] || null; },
+    getAji() {
+      if (this.custom.aji) return this.custom.aji;
+      const cos = AJI.Save.data.equippedAjiCostume;
+      if (cos && this.folder.ajiCostumes[cos]) return this.folder.ajiCostumes[cos];
+      return this.folder.common.aji || null;
+    },
+    getAnimal(aid, tier) {
+      const k = `${aid}_t${tier}`;
+      return this.custom.animals[k] || this.folder.animals[k] || null;
+    },
+    getCommon(key) { return this.folder.common[key] || null; }
+  };
+
+  /* ==========================================================================
+     9. 공유 벡터 스프라이트 렌더러 (이미지가 없을 때 자동 폴백)
+     ========================================================================== */
+  AJI.Sprites = {
+    drawSpecialSymbol(ctx, symId, size) {
+      const folderImg = symId === 'coin' ? AJI.Assets.getCommon('sym_coin') : AJI.Assets.getCommon('sym_joker');
+      if (folderImg) {
+        ctx.drawImage(folderImg, 2, 2, size - 4, size - 4);
+        return;
+      }
+      const r = size * 0.42;
+      ctx.save();
+      ctx.translate(size / 2, size / 2);
+      if (symId === 'coin') {
+        const grad = ctx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.1, 0, 0, r);
+        grad.addColorStop(0, '#fef08a'); grad.addColorStop(0.55, '#eab308'); grad.addColorStop(1, '#a16207');
+        ctx.fillStyle = grad; ctx.strokeStyle = '#713f12'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(0, 0, r * 0.92, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#713f12'; ctx.font = `900 ${Math.round(size * 0.42)}px sans-serif`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('G', 0, 1);
+      } else {
+        const grad = ctx.createLinearGradient(-r, -r, r, r);
+        grad.addColorStop(0, '#c084fc'); grad.addColorStop(0.5, '#f472b6'); grad.addColorStop(1, '#facc15');
+        ctx.fillStyle = grad; ctx.strokeStyle = '#fffbeb'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.roundRect(-r * 0.85, -r * 0.92, r * 1.7, r * 1.84, 6); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#1e1b4b'; ctx.font = `900 ${Math.round(size * 0.44)}px sans-serif`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('★', 0, -2);
+        ctx.font = `900 ${Math.round(size * 0.18)}px sans-serif`; ctx.fillText('JOKER', 0, r * 0.58);
+      }
+      ctx.restore();
+    },
+
+    drawDefaultAnimal(ctx, id, tier, size) {
+      const def = AJI.ANIMALS[id] || AJI.ANIMALS.bear;
+      const r = size * 0.42;
+      ctx.save();
+
+      if (tier === 2) {
+        ctx.beginPath(); ctx.arc(0, -r * 0.85, r * 1.18, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.25)'; ctx.fill();
+      } else if (tier === 3) {
+        ctx.beginPath(); ctx.arc(0, -r * 0.85, r * 1.25, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.34)'; ctx.fill();
+      }
+
+      ctx.translate(0, -r * 0.85);
+      ctx.fillStyle = def.color;
+      ctx.strokeStyle = '#1e1b24';
+      ctx.lineWidth = Math.max(1.4, size * 0.045);
+
+      if (id === 'bear' || id === 'lion' || id === 'otter' || id === 'monkey') {
+        ctx.beginPath(); ctx.arc(-r * 0.65, -r * 0.62, r * 0.32, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.arc(r * 0.65, -r * 0.62, r * 0.32, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      } else if (id === 'rabbit') {
+        ctx.beginPath(); ctx.ellipse(-r * 0.36, -r * 0.95, r * 0.22, r * 0.55, -0.15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(r * 0.36, -r * 0.95, r * 0.22, r * 0.55, 0.15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      } else if (id === 'fox' || id === 'cat' || id === 'wolf' || id === 'hyena' || id === 'cheetah') {
+        ctx.beginPath(); ctx.moveTo(-r * 0.78, -r * 0.2); ctx.lineTo(-r * 0.52, -r * 1.02); ctx.lineTo(-r * 0.05, -r * 0.62); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(r * 0.78, -r * 0.2); ctx.lineTo(r * 0.52, -r * 1.02); ctx.lineTo(r * 0.05, -r * 0.62); ctx.closePath(); ctx.fill(); ctx.stroke();
+      } else if (id === 'hedgehog') {
+        for (let i = -3; i <= 3; i++) {
+          const ang = -Math.PI / 2 + i * 0.38;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(ang - 0.18) * r * 0.7, Math.sin(ang - 0.18) * r * 0.7);
+          ctx.lineTo(Math.cos(ang) * r * 1.28, Math.sin(ang) * r * 1.28);
+          ctx.lineTo(Math.cos(ang + 0.18) * r * 0.7, Math.sin(ang + 0.18) * r * 0.7);
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+        }
+      } else if (id === 'eagle') {
+        ctx.beginPath(); ctx.moveTo(-r * 0.6, 0); ctx.lineTo(-r * 1.32, -r * 0.35); ctx.lineTo(-r * 0.85, r * 0.45); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(r * 0.6, 0); ctx.lineTo(r * 1.32, -r * 0.35); ctx.lineTo(r * 0.85, r * 0.45); ctx.closePath(); ctx.fill(); ctx.stroke();
+      } else if (id === 'deer') {
+        ctx.strokeStyle = '#78350f'; ctx.lineWidth = Math.max(2, size * 0.06);
+        ctx.beginPath(); ctx.moveTo(-r * 0.35, -r * 0.6); ctx.lineTo(-r * 0.6, -r * 1.25); ctx.moveTo(r * 0.35, -r * 0.6); ctx.lineTo(r * 0.6, -r * 1.25); ctx.stroke();
+        ctx.strokeStyle = '#1e1b24'; ctx.lineWidth = Math.max(1.4, size * 0.045);
+      }
+
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.85, 0, Math.PI * 2); ctx.fillStyle = def.color; ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(0, r * 0.24, r * 0.46, r * 0.34, 0, 0, Math.PI * 2); ctx.fillStyle = def.accent; ctx.fill();
+
+      ctx.fillStyle = '#111827';
+      ctx.beginPath(); ctx.arc(-r * 0.3, -r * 0.12, r * 0.13, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(r * 0.3, -r * 0.12, r * 0.13, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(-r * 0.34, -r * 0.16, r * 0.05, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(r * 0.26, -r * 0.16, r * 0.05, 0, Math.PI * 2); ctx.fill();
+
+      if (id === 'eagle') {
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath(); ctx.moveTo(-r * 0.16, 0); ctx.lineTo(r * 0.16, 0); ctx.lineTo(0, r * 0.28); ctx.closePath(); ctx.fill(); ctx.stroke();
+      } else {
+        ctx.fillStyle = '#1e1b24';
+        ctx.beginPath(); ctx.ellipse(0, r * 0.12, r * 0.12, r * 0.08, 0, 0, Math.PI * 2); ctx.fill();
+      }
+
+      if (tier === 2) {
+        ctx.fillStyle = '#38bdf8'; ctx.fillRect(-r * 0.55, -r * 0.72, r * 1.1, r * 0.22); ctx.strokeRect(-r * 0.55, -r * 0.72, r * 1.1, r * 0.22);
+      } else if (tier === 3) {
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.45, -r * 0.65); ctx.lineTo(-r * 0.55, -r * 1.15); ctx.lineTo(-r * 0.15, -r * 0.85);
+        ctx.lineTo(0, -r * 1.25); ctx.lineTo(r * 0.15, -r * 0.85); ctx.lineTo(r * 0.55, -r * 1.15); ctx.lineTo(r * 0.45, -r * 0.65);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+      }
+      ctx.restore();
+    },
+
+    drawDefaultAji(ctx, size) {
+      const r = size * 0.45;
+      ctx.save();
+      ctx.fillStyle = '#b45309'; ctx.strokeStyle = '#fde68a'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.roundRect(-r * 1.05, -r * 0.5, r * 2.1, r * 0.8, 6); ctx.fill(); ctx.stroke();
+      ctx.translate(0, -r * 0.55);
+      ctx.fillStyle = '#18181b'; ctx.strokeStyle = '#52525b'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(-r * 0.65, -r * 0.2); ctx.lineTo(-r * 0.45, -r * 0.95); ctx.lineTo(-r * 0.08, -r * 0.55); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(r * 0.65, -r * 0.2); ctx.lineTo(r * 0.45, -r * 0.95); ctx.lineTo(r * 0.08, -r * 0.55); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(-r * 0.25, -r * 0.1, r * 0.12, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(r * 0.25, -r * 0.1, r * 0.12, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#09090b';
+      ctx.beginPath(); ctx.arc(-r * 0.25, -r * 0.1, r * 0.07, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(r * 0.25, -r * 0.1, r * 0.07, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ff7eb6'; ctx.beginPath(); ctx.arc(0, r * 0.2, r * 0.14, 0, Math.PI); ctx.fill();
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath(); ctx.moveTo(-r * 0.3, -r * 0.6); ctx.lineTo(-r * 0.35, -r * 0.95); ctx.lineTo(0, -r * 0.78);
+      ctx.lineTo(r * 0.35, -r * 0.95); ctx.lineTo(r * 0.3, -r * 0.6); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    },
+
+    drawDefaultBoss(ctx, size, time, hitFlash) {
+      const r = size * 0.46;
+      ctx.save();
+      ctx.fillStyle = hitFlash > 0 ? '#ffffff' : '#7f1d1d';
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.roundRect(-r * 0.95, -r * 1.1, r * 1.9, r * 1.65, 10);
+      ctx.fill(); ctx.stroke();
+      // Rotating gear core
+      ctx.save();
+      ctx.translate(0, -r * 0.1);
+      ctx.rotate(time * 2.5);
+      ctx.fillStyle = '#f59e0b';
+      for (let i = 0; i < 6; i++) {
+        ctx.rotate(Math.PI / 3);
+        ctx.fillRect(-3, -r * 0.42, 6, r * 0.84);
+      }
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.26, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      // Angry Boss Eyes
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(-r * 0.55, -r * 0.78, r * 0.36, r * 0.18);
+      ctx.fillRect(r * 0.19, -r * 0.78, r * 0.36, r * 0.18);
+      ctx.restore();
+    },
+
+    drawMonsterPortalGate(ctx, x, y, time, pulse) {
+      ctx.save();
+      ctx.translate(x, y);
+      const glowR = 22 + Math.sin(time * 4) * 2 + pulse * 10;
+      const aura = ctx.createRadialGradient(0, 0, 3, 0, 0, glowR);
+      aura.addColorStop(0, `rgba(192, 38, 211, ${0.65 + pulse * 0.3})`);
+      aura.addColorStop(0.6, `rgba(126, 34, 206, ${0.35 + pulse * 0.2})`);
+      aura.addColorStop(1, 'rgba(88, 28, 135, 0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath(); ctx.arc(0, 0, glowR, 0, Math.PI * 2); ctx.fill();
+
+      ctx.fillStyle = '#292524'; ctx.strokeStyle = '#d49e38'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(0, 2, 16, Math.PI, 0, false); ctx.lineTo(16, 13); ctx.lineTo(-16, 13); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+
+      ctx.save();
+      ctx.beginPath(); ctx.arc(0, 2, 11.5, Math.PI, 0, false); ctx.lineTo(11.5, 11); ctx.lineTo(-11.5, 11); ctx.closePath();
+      ctx.clip();
+      const vg = ctx.createRadialGradient(0, 4, 1, 0, 4, 13);
+      vg.addColorStop(0, '#f43f5e'); vg.addColorStop(0.5, '#7e22ce'); vg.addColorStop(1, '#1e1b4b');
+      ctx.fillStyle = vg; ctx.fillRect(-14, -14, 28, 28);
+      ctx.translate(0, 4); ctx.rotate(-time * 3.2);
+      ctx.strokeStyle = 'rgba(244, 114, 182, 0.75)'; ctx.lineWidth = 1.6;
+      for (let i = 0; i < 3; i++) {
+        ctx.rotate((Math.PI * 2) / 3);
+        ctx.beginPath(); ctx.arc(3, 0, 5.5, 0, Math.PI * 1.15); ctx.stroke();
+      }
+      ctx.restore();
+
+      const drawGear = (gx, gy, dir) => {
+        ctx.save(); ctx.translate(gx, gy); ctx.rotate(time * 2.2 * dir);
+        ctx.fillStyle = '#eab308'; ctx.strokeStyle = '#451a03'; ctx.lineWidth = 1;
+        for (let t = 0; t < 6; t++) { ctx.rotate(Math.PI / 3); ctx.fillRect(-1.5, -5.5, 3, 11); }
+        ctx.beginPath(); ctx.arc(0, 0, 3.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.restore();
+      };
+      drawGear(-14, -6, 1); drawGear(14, -6, -1);
+      ctx.restore();
+    },
+
+    createSymbolCanvas(symId, tier = 1, px = 52) {
+      const c = document.createElement('canvas');
+      c.width = px; c.height = px;
+      const g = c.getContext('2d');
+      if (symId === 'coin' || symId === 'joker') {
+        this.drawSpecialSymbol(g, symId, px);
+      } else {
+        const img = AJI.Assets.getAnimal(symId, tier);
+        if (img) {
+          g.drawImage(img, 2, 2, px - 4, px - 4);
+        } else {
+          g.translate(px / 2, px * 0.92);
+          this.drawDefaultAnimal(g, symId, tier, px * 0.85);
+        }
+      }
+      return c;
+    }
+  };
+
+  // 페이지 로드 시 images/ 폴더 자동 스캔 시작
+  AJI.Assets.preloadAll();
+})();
