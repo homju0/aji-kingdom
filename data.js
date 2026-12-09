@@ -1,10 +1,45 @@
 /* ============================================================================
-   《아지왕국 원정대》 data.js (2회차 - 전체 데이터, 자동 이미지 로더, 로컬 세이브)
+   《아지왕국 원정대》 data.js
+   (HD 고화질 선명화 + 투명 여백 자동 크롭 + 전체 데이터/로더/세이브)
    ============================================================================ */
 (() => {
   'use strict';
 
   const AJI = (window.AJI = window.AJI || {});
+
+  /* ==========================================================================
+     0. 슬롯·대기실·드래그 고스트 확대용 경량 CSS 자동 주입 (style.css 수정 불필요)
+     ========================================================================== */
+  function injectCrispSizeCSS() {
+    if (document.getElementById('aji-crisp-size-css')) return;
+    const style = document.createElement('style');
+    style.id = 'aji-crisp-size-css';
+    style.textContent = `
+      .reel-cell { padding: 0 !important; }
+      .reel-cell canvas, .reel-cell img {
+        width: 98% !important;
+        height: 98% !important;
+        object-fit: contain !important;
+      }
+      .bench-unit-visual {
+        width: 94% !important;
+        height: 94% !important;
+      }
+      .bench-unit-visual canvas, .bench-unit-visual img {
+        width: 100% !important;
+        height: 100% !important;
+        object-fit: contain !important;
+      }
+      .insp-thumb { width: 34px !important; height: 34px !important; }
+      #drag-ghost { width: 66px !important; height: 66px !important; }
+    `;
+    document.head.appendChild(style);
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', injectCrispSizeCSS);
+  } else {
+    injectCrispSizeCSS();
+  }
 
   /* ==========================================================================
      1. 15종 동물 마스터 데이터 (GEMINI.md 7번 표 기준)
@@ -136,7 +171,7 @@
   AJI.DEFAULT_DECK_7 = ['bear', 'rabbit', 'fox', 'snake', 'cat', 'hedgehog', 'eagle'];
 
   /* ==========================================================================
-     2. 슬롯머신 1~10단계 설정 (GEMINI.md 6번 기준)
+     2. 슬롯머신 1~10단계 설정
      ========================================================================== */
   AJI.SLOT_CONFIG = {
     baseSpinCost: 10,
@@ -157,7 +192,7 @@
   ];
 
   /* ==========================================================================
-     3. 10개 챕터 × 8스테이지 & 보스 데이터 (GEMINI.md 3번 기준)
+     3. 10개 챕터 × 8스테이지 & 보스 데이터
      ========================================================================== */
   AJI.CHAPTERS = [
     { ch: 1,  title: '아지왕국 외곽 숲',   bossName: '톱니바퀴 나무꾼 로봇',    bossHp: 18000,  album: ['숲속 산책', '첫 모험'],          bgColor: ['#2d5236', '#1d3626'] },
@@ -177,10 +212,8 @@
     const isBoss = stage === 4 || stage === 8;
     const isFinalBoss = stage === 8;
 
-    // 챕터별 초기 잠금 칸 (1-1~1-3은 테스트용 4칸 또는 Ch.2+ 4~8칸)
     let lockedIndices = [];
-    if (chapter === 1 && stage === 1) lockedIndices = [11, 13, 16, 18];
-    else if (chapter === 1) lockedIndices = [11, 13, 16, 18];
+    if (chapter === 1) lockedIndices = [11, 13, 16, 18];
     else if (chapter <= 3) lockedIndices = [10, 11, 13, 14, 16, 18];
     else lockedIndices = [5, 9, 11, 13, 16, 18, 20, 24];
 
@@ -213,7 +246,7 @@
   };
 
   /* ==========================================================================
-     4. 로그라이크 특성 마스터 리스트 (43종 일반 + 출전 7마리 집중 육성 트리)
+     4. 로그라이크 특성 마스터 리스트 (43종 일반 + 집중 육성 트리)
      ========================================================================== */
   AJI.RL_RARITY_META = {
     common:    { label: '하급', color: '#4ade80', icon: '🟢' },
@@ -238,7 +271,6 @@
   };
 
   AJI.RL_COMMON_TRAITS = [
-    // 🟢 하급 (11종)
     { id: 'c01', rarity: 'common', name: '짠돌이',          desc: '슬롯 스핀 비용 1G 감소',                      type: 'spinDiscount', val: 1 },
     { id: 'c02', rarity: 'common', name: '체력 단련',       desc: '아지 본체 최대 체력 +30 & 즉시 회복',         type: 'ajiMaxHp',     val: 30 },
     { id: 'c03', rarity: 'common', name: '공격력 강화 I',   desc: '모든 타워 최종 피해량 +3%',                   type: 'allDmgPct',    val: 0.03 },
@@ -251,7 +283,6 @@
     { id: 'c10', rarity: 'common', name: '약점 노출',       desc: '적 전체 물리/마법 방어력 1 감소',             type: 'enemyDefDown', val: 1 },
     { id: 'c11', rarity: 'common', name: '동물 복제기 I',   desc: '대기실의 Lv.1~2 동물 1마리 즉시 복제',        type: 'cloneBench',   val: 1, val2: 2 },
 
-    // 🔵 중급 (11종)
     { id: 'r01', rarity: 'rare',   name: '단골 할인',       desc: '슬롯 스핀 비용 2G 감소',                      type: 'spinDiscount', val: 2 },
     { id: 'r02', rarity: 'rare',   name: '소액 주주',       desc: '매 웨이브 종료 시 15G 확정 지급',             type: 'waveGold',     val: 15 },
     { id: 'r03', rarity: 'rare',   name: '공격력 강화 II',  desc: '모든 타워 최종 피해량 +7%',                   type: 'allDmgPct',    val: 0.07 },
@@ -264,7 +295,6 @@
     { id: 'r10', rarity: 'rare',   name: '밀렵꾼',          desc: '동물 타워 판매 시 획득 골드 +50%',            type: 'sellBonusPct', val: 0.50 },
     { id: 'r11', rarity: 'rare',   name: '동물 복제기 II',  desc: '대기실의 Lv.3~4 동물 1마리 즉시 복제',        type: 'cloneBench',   val: 3, val2: 4 },
 
-    // 🟣 상급 (11종)
     { id: 'e01', rarity: 'epic',   name: '무료 업글',       desc: '슬롯머신 1단계 즉시 무료 업그레이드',         type: 'freeSlotUp',   val: 1 },
     { id: 'e02', rarity: 'epic',   name: '황금 릴 각인',    desc: '현재 주력 동물 슬롯 등장 가중치 +35%',        type: 'focusBoost',   val: 0.35 },
     { id: 'e03', rarity: 'epic',   name: '대주주',          desc: '매 웨이브 종료 시 30G 확정 지급',             type: 'waveGold',     val: 30 },
@@ -277,7 +307,6 @@
     { id: 'e10', rarity: 'epic',   name: '동물 복제기 III', desc: '대기실의 Lv.5~6 동물 1마리 즉시 복제',        type: 'cloneBench',   val: 5, val2: 6 },
     { id: 'e11', rarity: 'epic',   name: '허약 체질',       desc: '앞으로 등장하는 적 체력 12% 약화',            type: 'enemyHpDown',  val: 0.12 },
 
-    // 🟡 전설 (10종)
     { id: 'l01', rarity: 'legendary', name: '체급 압축',       desc: '레벨이 ±1 차이 나더라도 강제 머지 가능!',     type: 'flexMerge',    val: 1 },
     { id: 'l02', rarity: 'legendary', name: '잭팟 축복',       desc: '빙고 성공 시 무조건 +1레벨 동물 소환',        type: 'bingoLvUp',    val: 1 },
     { id: 'l03', rarity: 'legendary', name: '처형인',          desc: '체력 10% 이하 일반 몬스터 즉사 (보스 제외)',  type: 'executePct',   val: 0.10 },
@@ -290,7 +319,6 @@
     { id: 'l10', rarity: 'legendary', name: '일당백',          desc: '필드 최고 레벨 동물 1마리 공속·피해량 +50%',  type: 'aceBoost',     val: 0.50 }
   ];
 
-  // 출전 7마리 기반 집중 육성 트리 동적 생성 (하급 → 중급 → 상급/전설)
   AJI.buildFocusTraits = function (deckIds, focusLevels) {
     const out = [];
     (deckIds || AJI.DEFAULT_DECK_7).forEach(aid => {
@@ -330,7 +358,7 @@
   };
 
   /* ==========================================================================
-     5. 코스튬(9종 테마 + 아지 전신 코스튬) & 애착보물 & 강아지 앨범 20장
+     5. 코스튬(9종 테마) & 애착보물 & 강아지 앨범 20장
      ========================================================================== */
   AJI.COSTUME_THEMES = [
     { id: 'adventurer', name: '모험가',     rarity: 'common',    atkPct: 0.05, set2: '공격력 +10%', set4: '공속 +15%', set6: '전체 피해 +30%' },
@@ -373,7 +401,7 @@
   });
 
   /* ==========================================================================
-     6. 로컬 세이브 시스템 (localStorage)
+     6. 로컬 세이브 시스템
      ========================================================================== */
   const SAVE_KEY = 'aji_kingdom_expedition_save_v1';
 
@@ -389,15 +417,15 @@
       ajiHpLv: 1,
       ajiDmgLv: 1,
       ajiBuffLv: 1,
-      equippedAjiCostume: '', // '' = 기본 aji.png, 그 외 테마 id (예: 'hanbok')
+      equippedAjiCostume: '',
       selectedChapter: 1,
       selectedStage: 1,
-      clearedStages: {}, // { '1-1': true }
+      clearedStages: {},
       deck: [...AJI.DEFAULT_DECK_7],
       ownedAnimals,
-      ownedCostumes: {},  // { 'hanbok': { level: 1, count: 1 } }
-      ownedTreasures: {}, // { 'tr_rope': { level: 1, count: 1 } }
-      unlockedAlbums: {}, // { 1: true }
+      ownedCostumes: {},
+      ownedTreasures: {},
+      unlockedAlbums: {},
       costumePity: 0,
       treasurePity: 0
     };
@@ -423,7 +451,7 @@
     save() {
       try {
         localStorage.setItem(SAVE_KEY, JSON.stringify(this.data));
-      } catch (e) { /* ignore quota errors */ }
+      } catch (e) {}
     },
     reset() {
       this.data = createDefaultSave();
@@ -453,7 +481,6 @@
     let ajiBuffBonus = (d.ajiBuffLv - 1) * 0.05;
     let ajiDmgPct = 0;
 
-    // 애착보물 전체 패시브 합산
     AJI.TREASURES.forEach(tr => {
       const own = d.ownedTreasures[tr.id];
       if (!own) return;
@@ -465,7 +492,6 @@
       else if (tr.stat === 'ajiDmgPct') ajiDmgPct += val;
     });
 
-    // 보유/장착 코스튬 2/4/6 세트 보너스 계산
     const themeCounts = {};
     if (d.equippedAjiCostume) {
       themeCounts[d.equippedAjiCostume] = (themeCounts[d.equippedAjiCostume] || 0) + 1;
@@ -511,7 +537,7 @@
   };
 
   /* ==========================================================================
-     8. 자동 이미지 로더 (images/ 폴더 자동 로드 + 사용자 커스텀 업로드 최우선)
+     8. 자동 이미지 로더 + 투명 여백 자동 감지(computeTrim)
      ========================================================================== */
   AJI.Assets = {
     version: 0,
@@ -525,20 +551,61 @@
       this.listeners.forEach(fn => { try { fn(); } catch (e) {} });
     },
 
-    tryLoadImage(url, onOk) {
-      const img = new Image();
-      img.onload = () => { onOk(img); this.notify(); };
-      img.onerror = () => { /* 파일 없으면 무시하고 기본 도형 사용 */ };
-      img.src = url;
+    // PNG 주변의 빈 투명 여백을 자동 감지해 캐릭터 본체 영역만 깔끔히 추출
+    computeTrim(img, allowTrim = true) {
+      if (!allowTrim || !img || !img.naturalWidth || !img.naturalHeight) return;
+      try {
+        const maxScan = 256;
+        const ratio = Math.min(1, maxScan / Math.max(img.naturalWidth, img.naturalHeight));
+        const sw = Math.max(1, Math.round(img.naturalWidth * ratio));
+        const sh = Math.max(1, Math.round(img.naturalHeight * ratio));
+        const c = document.createElement('canvas');
+        c.width = sw;
+        c.height = sh;
+        const g = c.getContext('2d', { willReadFrequently: true });
+        g.drawImage(img, 0, 0, sw, sh);
+        const data = g.getImageData(0, 0, sw, sh).data;
+
+        let minX = sw, minY = sh, maxX = -1, maxY = -1;
+        for (let y = 0; y < sh; y++) {
+          for (let x = 0; x < sw; x++) {
+            if (data[(y * sw + x) * 4 + 3] > 18) {
+              if (x < minX) minX = x;
+              if (x > maxX) maxX = x;
+              if (y < minY) minY = y;
+              if (y > maxY) maxY = y;
+            }
+          }
+        }
+        if (maxX >= minX && maxY >= minY) {
+          const inv = 1 / ratio;
+          const padX = Math.round((maxX - minX + 1) * inv * 0.025);
+          const padY = Math.round((maxY - minY + 1) * inv * 0.025);
+          const sx = Math.max(0, Math.floor(minX * inv) - padX);
+          const sy = Math.max(0, Math.floor(minY * inv) - padY);
+          const ex = Math.min(img.naturalWidth, Math.ceil((maxX + 1) * inv) + padX);
+          const ey = Math.min(img.naturalHeight, Math.ceil((maxY + 1) * inv) + padY);
+          const tw = ex - sx;
+          const th = ey - sy;
+          if (tw > 8 && th > 8) {
+            img._trim = { sx, sy, sw: tw, sh: th };
+          }
+        }
+      } catch (e) {
+        // file:// 로컬 실행 환경에서 보안 제약 시 원본 그대로 사용
+      }
     },
 
-    // 다중 경로 순차 시도 (예: images/common/aji_hanbok.png 또는 images/costumes/aji_hanbok.png)
-    tryLoadAny(urls, onOk) {
+    tryLoadAny(urls, onOk, allowTrim = true) {
       let idx = 0;
       const attempt = () => {
         if (idx >= urls.length) return;
         const img = new Image();
-        img.onload = () => { onOk(img); this.notify(); };
+        img.onload = () => {
+          this.computeTrim(img, allowTrim);
+          onOk(img);
+          this.notify();
+        };
         img.onerror = () => { idx++; attempt(); };
         img.src = urls[idx];
       };
@@ -546,38 +613,35 @@
     },
 
     preloadAll() {
-      // 1) 공통 에셋
-      this.tryLoadAny(['images/common/tile.png', 'images/tile.png'], img => { this.folder.common.tile = img; });
-      this.tryLoadAny(['images/common/aji.png', 'images/aji.png'], img => { this.folder.common.aji = img; });
-      this.tryLoadAny(['images/common/mob_normal.png', 'images/mob_normal.png'], img => { this.folder.common.mob_normal = img; });
-      this.tryLoadAny(['images/common/mob_fast.png', 'images/mob_fast.png'], img => { this.folder.common.mob_fast = img; });
-      this.tryLoadAny(['images/common/mob_tank.png', 'images/mob_tank.png'], img => { this.folder.common.mob_tank = img; });
-      this.tryLoadAny(['images/common/sym_coin.png', 'images/sym_coin.png'], img => { this.folder.common.sym_coin = img; });
-      this.tryLoadAny(['images/common/sym_joker.png', 'images/sym_joker.png'], img => { this.folder.common.sym_joker = img; });
+      this.tryLoadAny(['images/common/tile.png', 'images/tile.png'], img => { this.folder.common.tile = img; }, true);
+      this.tryLoadAny(['images/common/aji.png', 'images/aji.png'], img => { this.folder.common.aji = img; }, true);
+      this.tryLoadAny(['images/common/mob_normal.png', 'images/mob_normal.png'], img => { this.folder.common.mob_normal = img; }, true);
+      this.tryLoadAny(['images/common/mob_fast.png', 'images/mob_fast.png'], img => { this.folder.common.mob_fast = img; }, true);
+      this.tryLoadAny(['images/common/mob_tank.png', 'images/mob_tank.png'], img => { this.folder.common.mob_tank = img; }, true);
+      this.tryLoadAny(['images/common/sym_coin.png', 'images/sym_coin.png'], img => { this.folder.common.sym_coin = img; }, true);
+      this.tryLoadAny(['images/common/sym_joker.png', 'images/sym_joker.png'], img => { this.folder.common.sym_joker = img; }, true);
 
-      // 2) 아지 코스튬 완성본 1장씩 자동 탐색
       AJI.COSTUME_THEMES.forEach(t => {
         this.tryLoadAny([
           `images/common/aji_${t.id}.png`,
           `images/costumes/aji_${t.id}.png`,
           `images/aji_${t.id}.png`
-        ], img => { this.folder.ajiCostumes[t.id] = img; });
+        ], img => { this.folder.ajiCostumes[t.id] = img; }, true);
       });
 
-      // 3) 1~10챕터 배경 & 보스
       for (let ch = 1; ch <= 10; ch++) {
         const p = String(ch).padStart(2, '0');
-        this.tryLoadAny([`images/common/bg_ch${p}.png`, `images/bg_ch${p}.png`], img => { this.folder.bg[ch] = img; });
-        this.tryLoadAny([`images/common/boss_ch${p}.png`, `images/boss_ch${p}.png`], img => { this.folder.boss[ch] = img; });
+        // 배경은 여백 크롭하지 않고 꽉 채움(allowTrim = false)
+        this.tryLoadAny([`images/common/bg_ch${p}.png`, `images/bg_ch${p}.png`], img => { this.folder.bg[ch] = img; }, false);
+        this.tryLoadAny([`images/common/boss_ch${p}.png`, `images/boss_ch${p}.png`], img => { this.folder.boss[ch] = img; }, true);
       }
 
-      // 4) 15종 동물 × 1~3단계
       AJI.ANIMAL_IDS.forEach(aid => {
         [1, 2, 3].forEach(tier => {
           this.tryLoadAny([
             `images/animals/${aid}_t${tier}.png`,
             `images/${aid}_t${tier}.png`
-          ], img => { this.folder.animals[`${aid}_t${tier}`] = img; });
+          ], img => { this.folder.animals[`${aid}_t${tier}`] = img; }, true);
         });
       });
     },
@@ -599,13 +663,28 @@
   };
 
   /* ==========================================================================
-     9. 공유 벡터 스프라이트 렌더러 (이미지가 없을 때 자동 폴백)
+     9. 고화질 이미지 Fit 헬퍼 & 공유 벡터 스프라이트 렌더러
      ========================================================================== */
   AJI.Sprites = {
+    // 비율을 유지하면서 투명 여백 없이 목표 박스에 초선명하게 맞춰 그리기
+    drawImageFit(ctx, img, dx, dy, boxW, boxH, alignBottom = false) {
+      if (!img || !img.naturalWidth || !img.naturalHeight) return;
+      const t = img._trim || { sx: 0, sy: 0, sw: img.naturalWidth, sh: img.naturalHeight };
+      const scale = Math.min(boxW / t.sw, boxH / t.sh);
+      const dw = t.sw * scale;
+      const dh = t.sh * scale;
+      const ox = dx + (boxW - dw) * 0.5;
+      const oy = alignBottom ? (dy + boxH - dh) : (dy + (boxH - dh) * 0.5);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, t.sx, t.sy, t.sw, t.sh, ox, oy, dw, dh);
+    },
+
     drawSpecialSymbol(ctx, symId, size) {
       const folderImg = symId === 'coin' ? AJI.Assets.getCommon('sym_coin') : AJI.Assets.getCommon('sym_joker');
       if (folderImg) {
-        ctx.drawImage(folderImg, 2, 2, size - 4, size - 4);
+        const pad = Math.round(size * 0.03);
+        this.drawImageFit(ctx, folderImg, pad, pad, size - pad * 2, size - pad * 2, false);
         return;
       }
       const r = size * 0.42;
@@ -614,17 +693,17 @@
       if (symId === 'coin') {
         const grad = ctx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.1, 0, 0, r);
         grad.addColorStop(0, '#fef08a'); grad.addColorStop(0.55, '#eab308'); grad.addColorStop(1, '#a16207');
-        ctx.fillStyle = grad; ctx.strokeStyle = '#713f12'; ctx.lineWidth = 2;
+        ctx.fillStyle = grad; ctx.strokeStyle = '#713f12'; ctx.lineWidth = Math.max(2, size * 0.04);
         ctx.beginPath(); ctx.arc(0, 0, r * 0.92, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.fillStyle = '#713f12'; ctx.font = `900 ${Math.round(size * 0.42)}px sans-serif`;
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('G', 0, 1);
       } else {
         const grad = ctx.createLinearGradient(-r, -r, r, r);
         grad.addColorStop(0, '#c084fc'); grad.addColorStop(0.5, '#f472b6'); grad.addColorStop(1, '#facc15');
-        ctx.fillStyle = grad; ctx.strokeStyle = '#fffbeb'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.roundRect(-r * 0.85, -r * 0.92, r * 1.7, r * 1.84, 6); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = grad; ctx.strokeStyle = '#fffbeb'; ctx.lineWidth = Math.max(2, size * 0.04);
+        ctx.beginPath(); ctx.roundRect(-r * 0.85, -r * 0.92, r * 1.7, r * 1.84, size * 0.12); ctx.fill(); ctx.stroke();
         ctx.fillStyle = '#1e1b4b'; ctx.font = `900 ${Math.round(size * 0.44)}px sans-serif`;
-        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('★', 0, -2);
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('★', 0, -size * 0.04);
         ctx.font = `900 ${Math.round(size * 0.18)}px sans-serif`; ctx.fillText('JOKER', 0, r * 0.58);
       }
       ctx.restore();
@@ -737,7 +816,6 @@
       ctx.beginPath();
       ctx.roundRect(-r * 0.95, -r * 1.1, r * 1.9, r * 1.65, 10);
       ctx.fill(); ctx.stroke();
-      // Rotating gear core
       ctx.save();
       ctx.translate(0, -r * 0.1);
       ctx.rotate(time * 2.5);
@@ -748,7 +826,6 @@
       }
       ctx.beginPath(); ctx.arc(0, 0, r * 0.26, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
-      // Angry Boss Eyes
       ctx.fillStyle = '#fef08a';
       ctx.fillRect(-r * 0.55, -r * 0.78, r * 0.36, r * 0.18);
       ctx.fillRect(r * 0.19, -r * 0.78, r * 0.36, r * 0.18);
@@ -795,25 +872,32 @@
       ctx.restore();
     },
 
+    // HD 초선명 심볼 캔버스 (모바일 Retina 3x에서도 흐려지지 않음!)
     createSymbolCanvas(symId, tier = 1, px = 52) {
+      const dpr = Math.max(window.devicePixelRatio || 1, 2.5);
+      const realPx = Math.min(256, Math.max(144, Math.round(px * dpr)));
       const c = document.createElement('canvas');
-      c.width = px; c.height = px;
+      c.width = realPx;
+      c.height = realPx;
       const g = c.getContext('2d');
+      g.imageSmoothingEnabled = true;
+      g.imageSmoothingQuality = 'high';
+
       if (symId === 'coin' || symId === 'joker') {
-        this.drawSpecialSymbol(g, symId, px);
+        this.drawSpecialSymbol(g, symId, realPx);
       } else {
         const img = AJI.Assets.getAnimal(symId, tier);
         if (img) {
-          g.drawImage(img, 2, 2, px - 4, px - 4);
+          const pad = Math.round(realPx * 0.02);
+          this.drawImageFit(g, img, pad, pad, realPx - pad * 2, realPx - pad * 2, false);
         } else {
-          g.translate(px / 2, px * 0.92);
-          this.drawDefaultAnimal(g, symId, tier, px * 0.85);
+          g.translate(realPx / 2, realPx * 0.92);
+          this.drawDefaultAnimal(g, symId, tier, realPx * 0.88);
         }
       }
       return c;
     }
   };
 
-  // 페이지 로드 시 images/ 폴더 자동 스캔 시작
   AJI.Assets.preloadAll();
 })();
