@@ -1,7 +1,6 @@
 /* ============================================================================
    《아지왕국 원정대》 battle.js
-   (4회차 - 'ㄹ' 전장, 30칸 그리드/해금, 8칸 대기실, 자유 드래그/탭-투-머지,
-    15종 동물 전투, 아지 버프 2종, 3단계 로그라이크 3택 & 중앙 보스전, 내 이미지 모달)
+   (HD 3x DPR 선명화 + 투명 여백 크롭 Fit + 동물 타워/아지 본체/보스 크기 확대)
    ============================================================================ */
 (() => {
   'use strict';
@@ -13,7 +12,7 @@
   const RL_REROLL_COST = 20;
   const DRAG_THRESHOLD_PX = 6;
 
-  // 정확한 한글 'ㄹ'자 5구간 경로 (좌상 포털 → 우상 → 우중 → 좌중 → 좌하 → 우하 아지)
+  // 정확한 한글 'ㄹ'자 5구간 경로
   const PATH_NORM = [
     { x: 0.085, y: 0.085 },
     { x: 0.915, y: 0.085 },
@@ -51,7 +50,7 @@
       executePct: 0,
       frostWave: false,
       aceBoost: 0,
-      focusLevels: {}, // { bear: 0~3, ... }
+      focusLevels: {},
       pickedNames: []
     };
   }
@@ -124,7 +123,7 @@
     lightPillars: [],
     shockwaves: [],
 
-    boss: null, // 중앙 고정 보스 객체
+    boss: null,
     rlMods: createEmptyRlMods(),
     rlCurrentRarity: 'common',
     rlCurrentChoices: [],
@@ -150,7 +149,6 @@
   let loopStarted = false;
   let lastTs = 0;
 
-  // 드래그 & 탭-투-머지 통합 포인터 상태 머신
   const dragState = {
     pressing: false,
     active: false,
@@ -169,14 +167,15 @@
   };
 
   /* ==========================================================================
-     2. 레이아웃 & 기하 계산 (밀착 듀얼 5x3 그리드 + 보정 사거리)
+     2. 레이아웃 & 기하 계산 (최대 3x DPR 초선명 캔버스)
      ========================================================================== */
   function computeLayout() {
     if (!mapContainer || !canvas) return;
     const rect = mapContainer.getBoundingClientRect();
     if (rect.width < 10 || rect.height < 10) return;
 
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    // 모바일 초고해상도 화면(Retina 3x) 지원!
+    dpr = Math.min(window.devicePixelRatio || 1, 3);
     mapW = rect.width;
     mapH = rect.height;
     canvas.width = Math.round(mapW * dpr);
@@ -195,7 +194,6 @@
     ajiPos = { x: pathPoints[pathPoints.length - 1].x, y: pathPoints[pathPoints.length - 1].y };
     bossPos = { x: mapW * 0.50, y: mapH * 0.50 };
 
-    // 위/아래 5x3 그리드를 'ㄹ' 길에 밀착 배치
     cellRects = [];
     const gw = 0.78 * mapW;
     const cellW = gw / 5;
@@ -308,7 +306,6 @@
     let extraDmgPct = mods.allDmgPct;
     let extraSpdPct = outBonus.allSpdPct + mods.allSpdPct;
 
-    // 집중 육성 트리 효과 (1단: 공+15%, 2단: 공속+20%, 3단: 피해+45%~70%)
     if (fStep >= 1) extraDmgPct += 0.15;
     if (fStep >= 2) extraSpdPct += 0.20;
     if (fStep >= 3) {
@@ -316,24 +313,20 @@
       extraSpdPct += 0.15;
     }
 
-    // 아지 액티브 버프 (로비 영구 강화 반영)
     if (state.buffs.atk.active > 0) extraDmgPct += (0.40 + outBonus.ajiBuffBonus);
     if (state.buffs.spd.active > 0) extraSpdPct += (0.50 + outBonus.ajiBuffBonus);
 
-    // 인접 사자/치타 오라
     if (gridIdx >= 0) {
       const aura = getAdjacentAuraBonuses(gridIdx);
       extraDmgPct += aura.atkPct;
       extraSpdPct += aura.spdPct;
     }
 
-    // 전설 특성 '일당백' (필드 최고 레벨 1마리 공속/피해 +50%)
     if (mods.aceBoost > 0 && gridIdx >= 0 && unit.uid === getHighestGridUnitUid()) {
       extraDmgPct += mods.aceBoost;
       extraSpdPct += mods.aceBoost;
     }
 
-    // 하이에나 3단 처치 광란 버프
     if (unit.frenzyTimer > 0) extraSpdPct += 1.5;
 
     const atk = AJI.calcAttack(unit.animalId, unit.level, extraDmgPct);
@@ -387,7 +380,7 @@
       magicDef: cfg.bossDef,
       jumpInterval: cfg.bossJumpInterval || 15,
       jumpTimer: cfg.bossJumpInterval || 15,
-      telegraphTimer: 0, // 1.1초 점프 예고
+      telegraphTimer: 0,
       jumpAnim: 0,
       hitFlash: 0,
       stunSec: cfg.bossStunSec || 1.5,
@@ -426,13 +419,11 @@
   function startWave(waveNum, fromSkip = false) {
     if (waveNum > state.maxWaves) return;
 
-    // 이전 웨이브 종료 보상 (웨이브 이자 + 사슴 회복)
     if (waveNum > 1) {
       if (state.rlMods.waveGold > 0) {
         state.gold += state.rlMods.waveGold;
         addFloatingText(mapW * 0.5, mapH * 0.18, `이자 +${state.rlMods.waveGold}G`, '#fde047', 12);
       }
-      // 사슴 타워: 웨이브 시작 시 아지 HP 회복 + 초과분 보호막
       let deerHeal = 0;
       for (let i = 0; i < 30; i++) {
         const u = state.grid[i];
@@ -484,10 +475,7 @@
 
     updateHUD();
 
-    // 매 3웨이브 돌파 시점 (W4, W7, W10 ... W28) 동일 등급 로그라이크 3택 팝업!
-    if (waveNum > 1 && (waveNum - 1) % 3 === 0 && !fromSkip) {
-      openRoguelikeModal(waveNum - 1);
-    } else if (waveNum > 1 && (waveNum - 1) % 3 === 0 && fromSkip) {
+    if (waveNum > 1 && (waveNum - 1) % 3 === 0) {
       openRoguelikeModal(waveNum - 1);
     }
   }
@@ -540,13 +528,11 @@
       addFloatingText(tx, ty, `💥${Math.round(dmg)}`, '#fde047', 11);
     }
 
-    // 전설 특성 '처형인': 체력 10% 이하 일반 몬스터 즉사
     if (!isBoss && mods.executePct > 0 && target.hp > 0 && target.hp / target.maxHp <= mods.executePct) {
       target.hp = 0;
       addFloatingText(target.x, target.y - 16, '☠️ 처형!', '#f87171', 10);
     }
 
-    // 고양이 타격 시 골드 (+3단 낮은 확률 아지코인)
     if (sourceUnit && sourceUnit.animalId === 'cat') {
       const tier = AJI.getTier(sourceUnit.level);
       const gain = tier === 3 ? 4 : (tier === 2 ? 2 : 1);
@@ -561,7 +547,6 @@
       }
     }
 
-    // 아지 본체 '소매치기 젤리' 특성
     if (!sourceUnit && element === 'TrueDamage' && mods.ajiGoldCh > 0 && Math.random() < mods.ajiGoldCh) {
       state.gold += 1;
       addFloatingText(isBoss ? bossPos.x : target.x, (isBoss ? bossPos.y : target.y) - 10, '+1G', '#fde047', 10);
@@ -585,7 +570,6 @@
       spawnParticles(target.x, target.y, '#94a3b8', 6, 60);
       addFloatingText(target.x, target.y - 6, `+${g}G`, '#fbbf24', 10);
 
-      // 하이에나 3단 처치 시 공속 폭증
       if (sourceUnit && sourceUnit.animalId === 'hyena' && AJI.getTier(sourceUnit.level) === 3) {
         sourceUnit.frenzyTimer = 3.0;
       }
@@ -593,7 +577,7 @@
   }
 
   /* ==========================================================================
-     5. 3단계: 로그라이크 동일 등급 3택 모달
+     5. 로그라이크 동일 등급 3택 모달
      ========================================================================== */
   function getEligibleTraitPool(rarity) {
     const commonPool = AJI.RL_COMMON_TRAITS.filter(t => {
@@ -613,7 +597,6 @@
 
   function roll3ChoicesOfRarity(rarity) {
     const pool = getEligibleTraitPool(rarity);
-    // 집중 육성 특성이 있으면 최소 1개는 높은 확률로 노출되게 섞기
     const focusOnly = pool.filter(t => t.isFocus);
     const generalOnly = pool.filter(t => !t.isFocus);
     const shuffle = arr => [...arr].sort(() => Math.random() - 0.5);
@@ -703,7 +686,6 @@
   function rerollRoguelike() {
     if (!state.rlOpen || state.gold < RL_REROLL_COST) return;
     state.gold -= RL_REROLL_COST;
-    // 동일 등급(state.rlCurrentRarity)을 유지한 채 재추첨!
     state.rlCurrentChoices = roll3ChoicesOfRarity(state.rlCurrentRarity);
     renderRoguelikeModal();
     updateHUD();
@@ -717,11 +699,10 @@
     m.pickedNames.push(tr.name);
 
     switch (tr.type) {
-      case 'focusTree': {
+      case 'focusTree':
         m.focusLevels[tr.animalId] = Math.max(m.focusLevels[tr.animalId] || 0, tr.step);
         if (AJI.Slot) AJI.Slot.focusAnimalId = tr.animalId;
         break;
-      }
       case 'spinDiscount': m.spinDiscount += tr.val; break;
       case 'ajiMaxHp':
         state.ajiMaxHp += tr.val;
@@ -768,24 +749,16 @@
       case 'cloneBench': {
         const cand = state.bench.find(u => u && u.level >= tr.val && u.level <= tr.val2)
           || state.grid.find(u => u && u.level >= tr.val && u.level <= tr.val2);
-        if (cand) {
-          spawnToBench(cand.animalId, cand.level);
-        } else {
-          const aid = state.deck[Math.floor(Math.random() * state.deck.length)];
-          spawnToBench(aid, tr.val);
-        }
+        if (cand) spawnToBench(cand.animalId, cand.level);
+        else spawnToBench(state.deck[Math.floor(Math.random() * state.deck.length)], tr.val);
         break;
       }
-      case 'spawnRandom': {
-        const aid = state.deck[Math.floor(Math.random() * state.deck.length)];
-        spawnToBench(aid, tr.val);
+      case 'spawnRandom':
+        spawnToBench(state.deck[Math.floor(Math.random() * state.deck.length)], tr.val);
         break;
-      }
       case 'forceEvo5': {
         const cands = [];
-        for (let i = 0; i < 30; i++) {
-          if (state.grid[i] && state.grid[i].level < 5) cands.push(i);
-        }
+        for (let i = 0; i < 30; i++) if (state.grid[i] && state.grid[i].level < 5) cands.push(i);
         if (cands.length > 0) {
           const pickIdx = cands[Math.floor(Math.random() * cands.length)];
           const u = state.grid[pickIdx];
@@ -813,7 +786,7 @@
   }
 
   /* ==========================================================================
-     6. 전투 시뮬레이션 루프 (적 이동, 보스 점프 스턴, 아지, 15종 타워)
+     6. 전투 시뮬레이션 루프
      ========================================================================== */
   function activateAjiBuff(type) {
     if (state.paused || state.gameOver || state.victory) return;
@@ -851,7 +824,6 @@
       if (state.buffs[k].cd > 0) state.buffs[k].cd = Math.max(0, state.buffs[k].cd - dt);
     });
 
-    // 전설 특성 '한파 주의보': 15초마다 전체 일반 몬스터 1.5초 기절
     if (state.rlMods.frostWave) {
       state.frostTimer -= dt;
       if (state.frostTimer <= 0) {
@@ -865,7 +837,6 @@
       }
     }
 
-    // 웨이브 타이머 & 승리/타임오버 판정
     if (state.wave <= state.maxWaves) {
       state.waveElapsed += dt;
       state.waveTimer -= dt;
@@ -873,7 +844,6 @@
         if (state.wave < state.maxWaves) {
           startWave(state.wave + 1, false);
         } else {
-          // 30웨이브 종료 시점
           if (state.boss && !state.boss.dead) {
             triggerEndGame(false, '⏱️ 30웨이브 타임오버! 보스를 제한 시간 내에 처치하지 못했습니다.');
             return;
@@ -885,7 +855,6 @@
       }
     }
 
-    // 중앙 고정 보스 패턴 (주기적 점프 → 착지 충격파 → 전체 타워 1.5초 스턴)
     if (state.boss && !state.boss.dead) {
       const b = state.boss;
       if (b.hitFlash > 0) b.hitFlash -= dt;
@@ -894,7 +863,6 @@
       if (b.telegraphTimer > 0) {
         b.telegraphTimer -= dt;
         if (b.telegraphTimer <= 0) {
-          // 점프 착지! 전체 타워 스턴
           b.jumpAnim = 1.0;
           b.jumpTimer = b.jumpInterval;
           state.shakeTime = 0.42;
@@ -919,7 +887,6 @@
       updateBossHUD();
     }
 
-    // 스폰 큐
     for (let i = state.spawnQueue.length - 1; i >= 0; i--) {
       state.spawnQueue[i].delay -= dt;
       if (state.spawnQueue[i].delay <= 0) {
@@ -928,7 +895,6 @@
       }
     }
 
-    // 거북이(방깎) / 수달(마법증폭+슬로우) 오라 사전 계산
     const auras = [];
     const synMult = 1 + (state.rlMods.synergyPct || 0);
     for (let i = 0; i < 30; i++) {
@@ -946,7 +912,6 @@
       }
     }
 
-    // 적 이동 및 상태이상
     const globalSlow = state.rlMods.enemySlowPct || 0;
     for (let i = state.enemies.length - 1; i >= 0; i--) {
       const e = state.enemies[i];
@@ -999,7 +964,6 @@
       }
     }
 
-    // 아지 본체 자동 공격 (마법 젤리 발바닥 - 방어력 무시 고정 피해)
     state.ajiCooldown -= dt;
     if (state.ajiRecoil > 0) state.ajiRecoil = Math.max(0, state.ajiRecoil - dt * 5);
     if (state.ajiCooldown <= 0) {
@@ -1018,14 +982,13 @@
         state.ajiCooldown = 0.85;
         state.ajiRecoil = 1.0;
         state.projectiles.push({
-          type: 'jelly', x: ajiPos.x, y: ajiPos.y - 8,
+          type: 'jelly', x: ajiPos.x, y: ajiPos.y - 12,
           target: best, isBossTarget: best === state.boss,
           speed: 340, dmg: ajiDmg, element: 'TrueDamage', color: '#ff7eb6', critChance: state.rlMods.critChance
         });
       }
     }
 
-    // 30칸 타워 전투
     const rangeUnit = getRangeUnitPx();
     const extraT = state.rlMods.extraTarget || 0;
 
@@ -1042,7 +1005,7 @@
 
       const tier = AJI.getTier(u.level);
       const stats = getUnitCombatStats(u, i);
-      if (stats.atk <= 0) continue; // 사슴 및 1~2단 순수 오라(거북/수달/사자/치타)는 공격 스킵
+      if (stats.atk <= 0) continue;
 
       u.cooldown -= dt;
       if (u.cooldown > 0) continue;
@@ -1052,20 +1015,15 @@
       const rangePx = getTowerRangePx(u.animalId, u.level);
 
       const inRange = state.enemies.filter(e => e.hp > 0 && Math.hypot(e.x - rect.cx, e.y - rect.cy) <= rangePx);
-      // 중앙 보스가 사거리(+보스 반지름 34px) 안에 있으면 타겟 목록에 포함!
-      const bossInRange = state.boss && !state.boss.dead && Math.hypot(bossPos.x - rect.cx, bossPos.y - rect.cy) <= rangePx + 36;
+      const bossInRange = state.boss && !state.boss.dead && Math.hypot(bossPos.x - rect.cx, bossPos.y - rect.cy) <= rangePx + 38;
       if (inRange.length === 0 && !bossInRange) continue;
 
-      // 동물별 타겟 우선순위 정렬
-      if (u.animalId === 'hyena') {
-        inRange.sort((a, b) => (a.hp / a.maxHp) - (b.hp / b.maxHp));
-      } else {
-        inRange.sort((a, b) => b.dist - a.dist);
-      }
+      if (u.animalId === 'hyena') inRange.sort((a, b) => (a.hp / a.maxHp) - (b.hp / b.maxHp));
+      else inRange.sort((a, b) => b.dist - a.dist);
 
       const targets = [...inRange];
       if (bossInRange) {
-        if (u.animalId === 'wolf') targets.unshift(state.boss); // 늑대는 보스 최우선!
+        if (u.animalId === 'wolf') targets.unshift(state.boss);
         else targets.push(state.boss);
       }
 
@@ -1096,8 +1054,7 @@
       } else if (u.animalId === 'rabbit') {
         const shots = (tier === 3 ? 3 : (tier === 2 ? 2 : 1)) + extraT;
         for (let s = 0; s < shots; s++) {
-          const tgt = targets[s % targets.length];
-          pushProj('arrow', tgt, 380, dmg * (shots > 1 ? 0.68 : 1), 'Physical', '#f472b6');
+          pushProj('arrow', targets[s % targets.length], 380, dmg * (shots > 1 ? 0.68 : 1), 'Physical', '#f472b6');
         }
       } else if (u.animalId === 'fox') {
         const maxT = (tier === 3 ? 5 : (tier === 2 ? 3 : 2)) + extraT;
@@ -1142,7 +1099,6 @@
       }
     }
 
-    // 투사체 업데이트
     for (let i = state.projectiles.length - 1; i >= 0; i--) {
       const p = state.projectiles[i];
       if (!p.target || (p.isBossTarget ? p.target.dead : p.target.hp <= 0)) {
@@ -1179,7 +1135,6 @@
       }
     }
 
-    // 장판 업데이트
     for (let i = state.hazards.length - 1; i >= 0; i--) {
       const h = state.hazards[i];
       h.life -= dt; h.tick -= dt;
@@ -1235,13 +1190,12 @@
   }
 
   /* ==========================================================================
-     7. 캔버스 렌더링 (배경, 'ㄹ' 길, 포털, 30칸 그리드, 타워, 중앙 보스, 아지, VFX)
+     7. HD 캔버스 렌더링 (선명도 극대화 + 동물 타워/아지/보스 크기 확대)
      ========================================================================== */
   function canUnitsMerge(u1, u2) {
     if (!u1 || !u2 || u1.animalId !== u2.animalId) return false;
     if (u1.level >= 10 || u2.level >= 10) return false;
     if (u1.level === u2.level) return true;
-    // 전설 특성 '체급 압축': 레벨 ±1 차이도 강제 머지 가능
     if (state.rlMods.flexMerge && Math.abs(u1.level - u2.level) === 1) return true;
     return false;
   }
@@ -1250,6 +1204,8 @@
     if (!ctx) return;
     ctx.save();
     ctx.scale(dpr, dpr);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
 
     if (state.shakeTime > 0) {
       ctx.translate((Math.random() - 0.5) * 2 * state.shakeMag, (Math.random() - 0.5) * 2 * state.shakeMag);
@@ -1332,7 +1288,8 @@
       }
 
       if (tileImg) {
-        ctx.drawImage(tileImg, r.x + pad, r.y + pad, r.w - pad * 2, r.h - pad * 2);
+        const t = tileImg._trim || { sx: 0, sy: 0, sw: tileImg.naturalWidth, sh: tileImg.naturalHeight };
+        ctx.drawImage(tileImg, t.sx, t.sy, t.sw, t.sh, r.x + pad, r.y + pad, r.w - pad * 2, r.h - pad * 2);
       } else {
         ctx.fillStyle = 'rgba(26, 36, 52, 0.65)';
         ctx.strokeStyle = 'rgba(245, 214, 138, 0.34)';
@@ -1370,7 +1327,7 @@
       }
     }
 
-    // 사거리 원 미리보기 (드래그 중 초록색 / 선택 중 하늘색)
+    // 사거리 원 미리보기
     if (dragState.active && dragState.unit && dragState.hoverZone === 'grid' && dragState.hoverIndex >= 0 && !state.lockedCells[dragState.hoverIndex]) {
       const r = cellRects[dragState.hoverIndex];
       const rangePx = getTowerRangePx(dragState.unit.animalId, dragState.unit.level);
@@ -1399,8 +1356,10 @@
       ctx.restore();
     }
 
-    // 6. 그리드 타워 + 버프 오라 + 스턴 표시
-    const unitSize = getCellUnitSize() * 0.90;
+    // 6. 그리드 동물 타워 (크기 대폭 확대 + 진화별 살짝 성장 + 투명 여백 크롭 Fit!)
+    const cellW = cellRects.length ? cellRects[0].w : 52;
+    const cellH = cellRects.length ? cellRects[0].h : 34;
+    const baseUnitBox = Math.min(cellW * 0.96, cellH * 1.46);
     const hasAtkBuff = state.buffs.atk.active > 0;
     const hasSpdBuff = state.buffs.spd.active > 0;
 
@@ -1412,47 +1371,60 @@
       if (!r) continue;
 
       const tier = AJI.getTier(u.level);
+      const tierScale = tier === 3 ? 1.12 : (tier === 2 ? 1.06 : 1.0);
+      const drawBox = baseUnitBox * tierScale;
       const bob = u.stunTimer > 0 ? 0 : Math.sin(state.time * (hasSpdBuff ? 8.5 : 5) + u.bobOffset);
       const scaleX = 1 - bob * 0.04 + u.popAnim * 0.24;
       const scaleY = 1 + bob * 0.05 + u.recoil * 0.16 + u.popAnim * 0.24;
       const img = AJI.Assets.getAnimal(u.animalId, tier);
+
+      // 발밑 그림자 (캐릭터 입체감 강조)
+      ctx.save();
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
+      ctx.beginPath();
+      ctx.ellipse(r.cx, r.y + r.h * 0.88, drawBox * 0.34, drawBox * 0.11, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
 
       if (hasAtkBuff || hasSpdBuff) {
         ctx.save();
         const rp = 0.55 + 0.35 * Math.sin(state.time * 10 + i);
         if (hasAtkBuff) {
           ctx.strokeStyle = `rgba(248, 113, 113, ${rp})`; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.ellipse(r.cx, r.y + r.h * 0.82, unitSize * 0.45, unitSize * 0.2, 0, 0, Math.PI * 2); ctx.stroke();
+          ctx.beginPath(); ctx.ellipse(r.cx, r.y + r.h * 0.86, drawBox * 0.38, drawBox * 0.15, 0, 0, Math.PI * 2); ctx.stroke();
         }
         if (hasSpdBuff) {
           ctx.strokeStyle = `rgba(56, 189, 248, ${rp})`; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.ellipse(r.cx, r.y + r.h * 0.82, unitSize * 0.54, unitSize * 0.25, 0, 0, Math.PI * 2); ctx.stroke();
+          ctx.beginPath(); ctx.ellipse(r.cx, r.y + r.h * 0.86, drawBox * 0.46, drawBox * 0.19, 0, 0, Math.PI * 2); ctx.stroke();
         }
         ctx.restore();
       }
 
       ctx.save();
-      ctx.translate(r.cx, r.y + r.h * 0.88);
+      ctx.translate(r.cx, r.y + r.h * 0.92);
       ctx.scale(scaleX, scaleY);
       if (u.stunTimer > 0) ctx.globalAlpha = 0.65;
-      if (img) ctx.drawImage(img, -unitSize / 2, -unitSize, unitSize, unitSize);
-      else AJI.Sprites.drawDefaultAnimal(ctx, u.animalId, tier, unitSize);
+      if (img) {
+        AJI.Sprites.drawImageFit(ctx, img, -drawBox / 2, -drawBox, drawBox, drawBox, true);
+      } else {
+        AJI.Sprites.drawDefaultAnimal(ctx, u.animalId, tier, drawBox * 0.88);
+      }
       ctx.restore();
 
       if (u.stunTimer > 0) {
         ctx.save();
-        ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
-        ctx.fillText('💫', r.cx, r.y + 11);
+        ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('💫', r.cx, r.y + 4);
         ctx.restore();
       }
 
       // 레벨 배지
       ctx.save();
-      const bx = r.x + r.w - 3, by = r.y + r.h - 3;
+      const bx = r.x + r.w - 2, by = r.y + r.h - 2;
       ctx.font = 'bold 8.5px sans-serif';
       const label = `Lv.${u.level}`;
       const tw = ctx.measureText(label).width + 5;
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.84)';
       ctx.beginPath(); ctx.roundRect(bx - tw, by - 10.5, tw, 10.5, 3); ctx.fill();
       ctx.fillStyle = tier === 3 ? '#fde047' : (tier === 2 ? '#7dd3fc' : '#ffffff');
       ctx.textAlign = 'right';
@@ -1460,35 +1432,33 @@
       ctx.restore();
     }
 
-    // 7. 3단계 중앙 고정 보스 렌더링 (위/아래 그리드 정중앙)
+    // 7. 중앙 고정 보스 렌더링 (큼직하고 선명하게!)
     if (state.boss && !state.boss.dead) {
       const b = state.boss;
-      const bossSize = Math.max(58, unitSize * 1.85);
+      const bossSize = Math.max(70, getCellUnitSize() * 2.20);
 
-      // 점프 예고 붉은 경고 원
       if (b.telegraphTimer > 0) {
         const prog = 1 - b.telegraphTimer / 1.15;
         ctx.save();
-        ctx.beginPath(); ctx.arc(bossPos.x, bossPos.y, 26 + prog * 34, 0, Math.PI * 2);
+        ctx.beginPath(); ctx.arc(bossPos.x, bossPos.y, 28 + prog * 36, 0, Math.PI * 2);
         ctx.fillStyle = `rgba(239, 68, 68, ${0.18 + prog * 0.25})`; ctx.fill();
         ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 2.5; ctx.stroke();
         ctx.restore();
       }
 
-      // 보스 발밑 그림자
       ctx.save();
       ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
-      ctx.beginPath(); ctx.ellipse(bossPos.x, bossPos.y + 16, bossSize * 0.42, 10, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(bossPos.x, bossPos.y + 18, bossSize * 0.42, 11, 0, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
 
       const jumpOffsetY = b.jumpAnim > 0 ? Math.sin(b.jumpAnim * Math.PI) * 38 : Math.sin(state.time * 3.2) * 3;
       const bossImg = AJI.Assets.getBoss(state.chapter);
 
       ctx.save();
-      ctx.translate(bossPos.x, bossPos.y + 14 - jumpOffsetY);
+      ctx.translate(bossPos.x, bossPos.y + 16 - jumpOffsetY);
       if (bossImg) {
         if (b.hitFlash > 0) ctx.filter = 'brightness(1.75)';
-        ctx.drawImage(bossImg, -bossSize / 2, -bossSize * 0.92, bossSize, bossSize);
+        AJI.Sprites.drawImageFit(ctx, bossImg, -bossSize / 2, -bossSize * 0.94, bossSize, bossSize, true);
         ctx.filter = 'none';
       } else {
         AJI.Sprites.drawDefaultBoss(ctx, bossSize, state.time, b.hitFlash);
@@ -1496,41 +1466,51 @@
       ctx.restore();
     }
 
-    // 8. 우측 하단 아지 본체
+    // 8. 우측 하단 아지 본체 (듬직하게 확대 + 초선명 Fit!)
+    const ajiSize = Math.max(56, getCellUnitSize() * 1.82);
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+    ctx.beginPath();
+    ctx.ellipse(ajiPos.x - 2, ajiPos.y + 11, ajiSize * 0.34, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
     ctx.save();
     const ajiBob = Math.sin(state.time * 4.5) * 0.04;
-    ctx.translate(ajiPos.x, ajiPos.y + 8);
+    ctx.translate(ajiPos.x - 2, ajiPos.y + 13);
     ctx.scale(1 - ajiBob, 1 + ajiBob + state.ajiRecoil * 0.14);
-    const ajiSize = Math.max(38, unitSize * 1.16);
     const ajiImg = AJI.Assets.getAji();
-    if (ajiImg) ctx.drawImage(ajiImg, -ajiSize / 2, -ajiSize, ajiSize, ajiSize);
-    else AJI.Sprites.drawDefaultAji(ctx, ajiSize);
+    if (ajiImg) {
+      AJI.Sprites.drawImageFit(ctx, ajiImg, -ajiSize / 2, -ajiSize, ajiSize, ajiSize, true);
+    } else {
+      AJI.Sprites.drawDefaultAji(ctx, ajiSize * 0.88);
+    }
     ctx.restore();
 
     // 아지 HP + 보호막 바
     ctx.save();
-    const hpW = 36, hpH = 5;
-    ctx.fillStyle = 'rgba(0,0,0,0.78)';
-    ctx.fillRect(ajiPos.x - hpW / 2, ajiPos.y + 10, hpW, hpH);
+    const hpW = 42, hpH = 5;
+    ctx.fillStyle = 'rgba(0,0,0,0.82)';
+    ctx.fillRect(ajiPos.x - 2 - hpW / 2, ajiPos.y + 14, hpW, hpH);
     ctx.fillStyle = '#ff7eb6';
-    ctx.fillRect(ajiPos.x - hpW / 2, ajiPos.y + 10, hpW * (state.ajiHp / state.ajiMaxHp), hpH);
+    ctx.fillRect(ajiPos.x - 2 - hpW / 2, ajiPos.y + 14, hpW * (state.ajiHp / state.ajiMaxHp), hpH);
     if (state.ajiShield > 0) {
       ctx.fillStyle = '#38bdf8';
-      ctx.fillRect(ajiPos.x - hpW / 2, ajiPos.y + 10, hpW * Math.min(1, state.ajiShield / 50), 2);
+      ctx.fillRect(ajiPos.x - 2 - hpW / 2, ajiPos.y + 14, hpW * Math.min(1, state.ajiShield / 50), 2);
     }
     ctx.restore();
 
-    // 9. 적군 렌더링 (폴더 쫄몹 PNG 있으면 자동 사용, 없으면 도형 폴백)
+    // 9. 적군 렌더링 (투명 여백 크롭 Fit)
     for (const e of state.enemies) {
       ctx.save();
       const hop = Math.abs(Math.sin(state.time * 8 + e.wobble)) * 3;
       ctx.translate(e.x, e.y - hop);
 
       const mobImg = AJI.Assets.getCommon(`mob_${e.kind}`) || AJI.Assets.getCommon('mob_normal');
-      const sz = e.kind === 'tank' ? 26 : (e.kind === 'fast' ? 20 : 22);
+      const sz = e.kind === 'tank' ? 32 : (e.kind === 'fast' ? 24 : 28);
       if (mobImg) {
         if (e.hitFlash > 0) ctx.filter = 'brightness(1.8)';
-        ctx.drawImage(mobImg, -sz / 2, -sz * 0.72, sz, sz);
+        AJI.Sprites.drawImageFit(ctx, mobImg, -sz / 2, -sz * 0.78, sz, sz, true);
         ctx.filter = 'none';
       } else {
         ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : (e.stunTimer > 0 ? '#93c5fd' : (e.kind === 'tank' ? '#334155' : (e.kind === 'fast' ? '#7c3aed' : '#475569')));
@@ -1542,8 +1522,8 @@
       }
 
       const bw = 18;
-      ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(-bw / 2, -16, bw, 3);
-      ctx.fillStyle = '#ef4444'; ctx.fillRect(-bw / 2, -16, bw * Math.max(0, e.hp / e.maxHp), 3);
+      ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(-bw / 2, -18, bw, 3);
+      ctx.fillStyle = '#ef4444'; ctx.fillRect(-bw / 2, -18, bw * Math.max(0, e.hp / e.maxHp), 3);
       ctx.restore();
     }
 
@@ -1723,7 +1703,7 @@
         vis.innerHTML = '';
         if (u) {
           const tier = AJI.getTier(u.level);
-          vis.appendChild(AJI.Sprites.createSymbolCanvas(u.animalId, tier, 44));
+          vis.appendChild(AJI.Sprites.createSymbolCanvas(u.animalId, tier, 64));
           badge.className = 'lv-badge' + (tier === 3 ? ' t3' : (tier === 2 ? ' t2' : ''));
           badge.textContent = `Lv.${u.level}`;
           badge.style.display = 'block';
@@ -1779,7 +1759,7 @@
       <button id="btn-sell">판매 +${sellGold}G</button>
     `;
     const thumbBox = document.getElementById('insp-thumb-box');
-    if (thumbBox) thumbBox.appendChild(AJI.Sprites.createSymbolCanvas(u.animalId, tier, 30));
+    if (thumbBox) thumbBox.appendChild(AJI.Sprites.createSymbolCanvas(u.animalId, tier, 48));
     const sellBtn = document.getElementById('btn-sell');
     if (sellBtn) {
       sellBtn.onclick = () => {
@@ -1796,7 +1776,7 @@
   }
 
   /* ==========================================================================
-     9. 통합 포인터 상태 머신 (모바일 터치 & PC 드래그/탭-투-머지 100% 부드럽게)
+     9. 통합 포인터 상태 머신
      ========================================================================== */
   function cacheHitRects() {
     if (canvas) dragState.cachedCanvasRect = canvas.getBoundingClientRect();
@@ -1832,8 +1812,8 @@
 
   function updateGhostPos(clientX, clientY) {
     if (!dragGhost) return;
-    const yOffset = dragState.pointerType === 'touch' ? -28 : 0;
-    dragGhost.style.transform = `translate3d(${clientX - 28}px, ${clientY - 28 + yOffset}px, 0) scale(1.12)`;
+    const yOffset = dragState.pointerType === 'touch' ? -30 : 0;
+    dragGhost.style.transform = `translate3d(${clientX - 33}px, ${clientY - 33 + yOffset}px, 0) scale(1.12)`;
   }
 
   function resetDragState() {
@@ -1918,7 +1898,7 @@
       dragState.active = true;
       if (dragGhost) {
         dragGhost.innerHTML = '';
-        dragGhost.appendChild(AJI.Sprites.createSymbolCanvas(dragState.unit.animalId, AJI.getTier(dragState.unit.level), 56));
+        dragGhost.appendChild(AJI.Sprites.createSymbolCanvas(dragState.unit.animalId, AJI.getTier(dragState.unit.level), 72));
         dragGhost.style.display = 'block';
       }
       if (dragState.sourceZone === 'bench' && benchSlotEls[dragState.sourceIndex]) {
@@ -2008,7 +1988,7 @@
   }
 
   /* ==========================================================================
-     10. HUD, 일시정지, 5초 스킵, 승패 정산 (아지코인 & 앨범 저장)
+     10. HUD, 일시정지, 5초 스킵, 승패 정산
      ========================================================================== */
   function updateBuffButtonsUI() {
     ['atk', 'spd'].forEach(k => {
@@ -2132,7 +2112,7 @@
   }
 
   /* ==========================================================================
-     11. [🖼️ 이미지] 내 이미지 테스트 모달 (배경/발판/아지/보스 + 출전 7종)
+     11. [🖼️ 이미지] 내 이미지 테스트 모달 (업로드 즉시 자동 여백 크롭 적용)
      ========================================================================== */
   function createUploadSlotEl(type, key, tier, label, imgObj) {
     const slot = document.createElement('div');
@@ -2145,7 +2125,7 @@
       im.src = imgObj.src;
       thumb.appendChild(im);
     } else if (type === 'animal') {
-      thumb.appendChild(AJI.Sprites.createSymbolCanvas(key, tier, 38));
+      thumb.appendChild(AJI.Sprites.createSymbolCanvas(key, tier, 48));
     } else {
       const ico = key === 'bg' ? '🌲' : (key === 'tile' ? '🟫' : (key === 'boss' ? '👹' : '🐶'));
       thumb.innerHTML = `<span style="font-size:16px">${ico}</span>`;
@@ -2303,7 +2283,6 @@
     state.selected = null;
     resetDragState();
 
-    // 시작 동물 2마리 배치 (길 바로 앞 2번 칸 곰/첫 동물 + 대기실 두 번째 동물)
     state.grid[2] = makeUnit(state.deck[0] || 'bear', 1);
     state.bench[0] = makeUnit(state.deck[1] || 'rabbit', 1);
 
@@ -2312,7 +2291,6 @@
     const rlModal = document.getElementById('roguelike-modal');
     if (rlModal) rlModal.classList.remove('open');
 
-    // 화면 전환 보장
     const sb = document.getElementById('screen-battle');
     const sl = document.getElementById('screen-lobby');
     if (sb) sb.classList.add('active');
@@ -2391,8 +2369,6 @@
       if (AJI.Lobby && typeof AJI.Lobby.open === 'function') {
         state.paused = true;
         AJI.Lobby.open();
-      } else {
-        showBanner('🏠 로비(lobby.js)는 5회차에 연결됩니다!', 'tier2', 1800);
       }
     });
     bind('overlay-action-btn', () => {
@@ -2403,15 +2379,11 @@
       if (AJI.Lobby && typeof AJI.Lobby.open === 'function') {
         state.paused = true;
         AJI.Lobby.open();
-      } else {
-        showBanner('🏠 로비(lobby.js)는 5회차에 연결됩니다!', 'tier2', 1800);
       }
     });
 
-    // 로그라이크 리롤
     bind('btn-rl-reroll', rerollRoguelike);
 
-    // 내 이미지 테스트 모달
     bind('btn-custom-img', openAssetModal);
     bind('btn-modal-x', closeAssetModal);
     bind('btn-close-resume', closeAssetModal);
@@ -2440,6 +2412,8 @@
         const url = URL.createObjectURL(file);
         const img = new Image();
         img.onload = () => {
+          const allowTrim = !(pendingUploadTarget.type === 'common' && pendingUploadTarget.key === 'bg');
+          AJI.Assets.computeTrim(img, allowTrim);
           if (pendingUploadTarget.type === 'common') AJI.Assets.custom[pendingUploadTarget.key] = img;
           else AJI.Assets.custom.animals[`${pendingUploadTarget.key}_t${pendingUploadTarget.tier}`] = img;
           AJI.Assets.notify();
@@ -2473,9 +2447,6 @@
     }
   }
 
-  /* ==========================================================================
-     14. 외부 모듈(slot.js / lobby.js) 연동 API 공개
-     ========================================================================== */
   AJI.Battle = {
     state,
     init,
@@ -2491,11 +2462,8 @@
     addBottomFloatText: (msg, color = '#fde047') => addFloatingText(mapW * 0.5, mapH * 0.90, msg, color, 12),
     setModalPause: (isOpen) => {
       state.modalPaused = isOpen;
-      if (isOpen) {
-        state.paused = true;
-      } else if (!state.gameOver && !state.victory && !state.rlOpen) {
-        setPaused(false);
-      }
+      if (isOpen) state.paused = true;
+      else if (!state.gameOver && !state.victory && !state.rlOpen) setPaused(false);
     }
   };
 
