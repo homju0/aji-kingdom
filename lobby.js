@@ -1,28 +1,28 @@
 /* ============================================================================
    《아지왕국 원정대》 lobby.js
-   (5회차 최종 - 로비 5대 메뉴: 전투/편성/아지/앨범/상점 + 둥근 한글 폰트 자동 적용)
+   (로비 우선 시작 + 테스트 계정 대량 재화 + 둥근 한글 폰트 + 5대 메뉴 & 3종 가챠)
    ============================================================================ */
 (() => {
   'use strict';
 
   const AJI = (window.AJI = window.AJI || {});
 
-  const RARITY_KO = {
-    common:    { label: '일반', color: '#4ade80' },
-    rare:      { label: '희귀', color: '#38bdf8' },
-    epic:      { label: '영웅', color: '#c084fc' },
-    legendary: { label: '전설', color: '#facc15' }
-  };
+  const TEST_COIN = 999999;
+  const TEST_GEM = 999999;
+  const TEST_STAMP = 500;
+
+  const RARITY_KO = { common: '일반', rare: '희귀', epic: '영웅', legendary: '전설' };
+  const RARITY_ICON = { common: '🟢', rare: '🔵', epic: '🟣', legendary: '🟡' };
 
   /* ==========================================================================
-     1. 부드러운 둥근 한글 폰트(Jua + Gowun Dodum) 및 로비 전용 CSS 자동 주입
+     1. 둥근 한글 폰트(Jua) 및 로비 전용 스타일 자동 주입
      ========================================================================== */
-  function injectFontAndLobbyStyles() {
-    if (!document.getElementById('aji-google-fonts')) {
+  function injectLobbyFontAndCSS() {
+    if (!document.getElementById('aji-rounded-font')) {
       const link = document.createElement('link');
-      link.id = 'aji-google-fonts';
+      link.id = 'aji-rounded-font';
       link.rel = 'stylesheet';
-      link.href = 'https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Jua&display=swap';
+      link.href = 'https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@500;700;900&display=swap';
       document.head.appendChild(link);
     }
 
@@ -30,1164 +30,795 @@
     const style = document.createElement('style');
     style.id = 'aji-lobby-extra-css';
     style.textContent = `
-      /* 부드러운 동화·캐주얼 게임 글씨체 적용 */
-      body, button, input, select {
-        font-family: 'Gowun Dodum', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif !important;
+      body, button, select, input {
+        font-family: 'Jua', 'Noto Sans KR', 'Malgun Gothic', sans-serif !important;
+        letter-spacing: 0.2px;
       }
-      h1, h2, h3, .lobby-brand, .lobby-card-title, .lobby-btn-big,
-      .hud-pill, .hud-btn, .slot-btn, .hold-btn, .buff-label,
-      .bench-header, .overlay-btn, #evo-banner, .rl-choice-name,
-      .rarity-badge, .stage-chip, .chapter-pill, .gacha-btn {
-        font-family: 'Jua', 'Gowun Dodum', sans-serif !important;
-        letter-spacing: 0.3px;
-      }
-
-      /* 로비 공용 컴포넌트 스타일 */
-      .lobby-toast {
-        position: absolute;
-        top: 56px;
-        left: 50%;
-        transform: translateX(-50%) translateY(-10px);
-        background: linear-gradient(90deg, #b45309, #eab308, #b45309);
-        color: #1f1100;
-        border: 2px solid #fef08a;
-        border-radius: 999px;
-        padding: 5px 14px;
-        font-family: 'Jua', sans-serif;
-        font-size: 12px;
-        white-space: nowrap;
-        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6);
-        opacity: 0;
-        pointer-events: none;
-        z-index: 45;
-        transition: opacity 0.2s, transform 0.25s;
-      }
-      .lobby-toast.show {
-        opacity: 1;
-        transform: translateX(-50%) translateY(0);
-      }
-
-      /* 1) 전투(챕터/스테이지) 탭 */
-      .chapter-strip {
-        display: flex;
-        gap: 4px;
-        overflow-x: auto;
-        padding-bottom: 4px;
-      }
-      .chapter-pill {
-        flex-shrink: 0;
-        padding: 5px 9px;
-        border-radius: 99px;
-        border: 1.5px solid rgba(230, 184, 76, 0.4);
-        background: rgba(15, 23, 42, 0.85);
-        color: #cbd5e1;
-        font-size: 11px;
-        cursor: pointer;
-      }
-      .chapter-pill.active {
-        background: linear-gradient(180deg, #fbbf24, #d97706);
-        color: #231400;
-        border-color: #fef08a;
-      }
-
-      .chapter-banner {
-        border-radius: 12px;
-        border: 2px solid rgba(253, 224, 71, 0.55);
-        padding: 12px;
-        position: relative;
-        overflow: hidden;
-        min-height: 92px;
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-        background-size: cover;
-        background-position: center;
-      }
-      .chapter-banner::before {
-        content: '';
-        position: absolute;
-        inset: 0;
-        background: linear-gradient(180deg, rgba(10,14,26,0.35), rgba(10,14,26,0.82));
-        z-index: 0;
-      }
-      .chapter-banner > * { position: relative; z-index: 1; }
-      .chapter-banner-title { font-family: 'Jua', sans-serif; font-size: 16px; color: #fef08a; }
-      .chapter-banner-sub { font-size: 11px; color: #e2e8f0; margin-top: 2px; }
-
-      .stage-chip {
-        border-radius: 10px;
-        border: 1.5px solid rgba(148, 163, 184, 0.35);
-        background: rgba(15, 20, 34, 0.88);
-        color: #e2e8f0;
-        padding: 7px 4px;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 2px;
-        cursor: pointer;
-        font-size: 12px;
-      }
-      .stage-chip small { font-family: 'Gowun Dodum', sans-serif; font-size: 9px; color: #94a3b8; }
-      .stage-chip.boss { border-color: rgba(248, 113, 113, 0.65); background: rgba(69, 10, 10, 0.55); }
-      .stage-chip.cleared { border-color: rgba(74, 222, 128, 0.7); }
-      .stage-chip.active {
-        border-color: #fde047;
-        background: linear-gradient(180deg, rgba(245, 158, 11, 0.35), rgba(180, 83, 9, 0.45));
-        box-shadow: 0 0 10px rgba(250, 204, 21, 0.45);
-        color: #fef08a;
-      }
-
-      .stage-info-box {
-        background: rgba(12, 16, 28, 0.75);
-        border: 1px solid rgba(230, 184, 76, 0.28);
-        border-radius: 9px;
-        padding: 7px 9px;
-        font-size: 11px;
-        color: #dbeafe;
-        display: flex;
-        flex-direction: column;
-        gap: 3px;
-      }
-
-      .mini-deck-row {
-        display: grid;
-        grid-template-columns: repeat(7, 1fr);
-        gap: 4px;
-      }
-      .mini-deck-slot {
-        aspect-ratio: 1 / 1;
-        border-radius: 8px;
-        background: rgba(11, 15, 26, 0.85);
-        border: 1.5px solid rgba(230, 184, 76, 0.45);
+      .lobby-hero-box {
         display: flex;
         align-items: center;
-        justify-content: center;
-        position: relative;
-        overflow: hidden;
-        cursor: pointer;
-      }
-      .mini-deck-slot canvas { width: 88%; height: 88%; object-fit: contain; }
-      .mini-deck-slot .mini-lv {
-        position: absolute; bottom: 1px; right: 2px;
-        font-size: 8px; font-weight: 900; color: #fde047;
-        background: rgba(0,0,0,0.75); padding: 0 2px; border-radius: 3px;
-      }
-
-      /* 2) 편성 & 코스튬 탭 */
-      .set-bonus-strip {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 4px;
-        font-size: 10.5px;
-      }
-      .set-pill {
-        background: rgba(30, 41, 59, 0.9);
-        border: 1px solid #64748b;
-        border-radius: 99px;
-        padding: 2px 8px;
-        color: #cbd5e1;
-      }
-      .set-pill.active {
-        background: rgba(250, 204, 21, 0.22);
-        border-color: #fde047;
-        color: #fef08a;
-        font-weight: 800;
-      }
-
-      .animal-roster-item {
-        background: rgba(14, 18, 32, 0.85);
-        border: 1.5px solid rgba(148, 163, 184, 0.26);
-        border-radius: 10px;
-        padding: 7px;
-        display: flex;
-        gap: 8px;
-        align-items: center;
-      }
-      .animal-roster-item.in-deck {
-        border-color: #4ade80;
-        background: rgba(20, 42, 34, 0.55);
-      }
-      .animal-roster-item.locked {
-        opacity: 0.52;
-        filter: grayscale(0.7);
-      }
-      .roster-thumb {
-        width: 48px;
-        height: 48px;
-        border-radius: 9px;
-        background: #0d1220;
-        border: 1.5px solid rgba(230, 184, 76, 0.4);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        flex-shrink: 0;
-        overflow: hidden;
-      }
-      .roster-thumb canvas { width: 92%; height: 92%; object-fit: contain; }
-      .roster-info {
-        flex: 1;
-        min-width: 0;
-        display: flex;
-        flex-direction: column;
-        gap: 3px;
-      }
-      .roster-top {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 4px;
-        font-size: 12px;
-        font-weight: 800;
-      }
-      .roster-desc {
-        font-size: 10px;
-        color: #94a3b8;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-      .roster-actions {
-        display: flex;
-        align-items: center;
-        gap: 4px;
-        flex-wrap: wrap;
-        margin-top: 2px;
-      }
-
-      .mini-btn {
-        border-radius: 6px;
-        border: 1px solid #64748b;
-        background: #334155;
-        color: #f8fafc;
-        font-size: 10px;
-        font-weight: 800;
-        padding: 3px 7px;
-        cursor: pointer;
-        white-space: nowrap;
-      }
-      .mini-btn.green { background: #047857; border-color: #34d399; }
-      .mini-btn.red { background: #991b1b; border-color: #f87171; }
-      .mini-btn.gold { background: #b45309; border-color: #fde047; color: #fffbeb; }
-      .mini-btn:disabled { opacity: 0.45; cursor: not-allowed; }
-
-      .costume-select {
-        background: #0f172a;
-        color: #fde68a;
-        border: 1px solid rgba(230, 184, 76, 0.5);
-        border-radius: 6px;
-        font-size: 10px;
-        padding: 2.5px 4px;
-        max-width: 112px;
-      }
-
-      /* 3) 아지 본체 관리 탭 */
-      .aji-hero-stage {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        background: radial-gradient(circle at 30% 40%, rgba(250, 204, 21, 0.16), rgba(15, 20, 34, 0.85));
-        border: 1.5px solid rgba(253, 224, 71, 0.45);
-        border-radius: 12px;
+        gap: 10px;
+        background: linear-gradient(135deg, rgba(61, 35, 76, 0.92), rgba(24, 28, 48, 0.96));
+        border: 1.5px solid rgba(250, 204, 21, 0.55);
+        border-radius: 14px;
         padding: 10px;
       }
-      .aji-portrait-box {
-        width: 92px;
-        height: 92px;
+      .lobby-aji-frame {
+        width: 82px;
+        height: 82px;
         border-radius: 14px;
-        background: rgba(10, 14, 24, 0.78);
-        border: 2px solid #e6b84c;
+        background: radial-gradient(circle at 50% 45%, #3b2d54, #141726);
+        border: 2px solid #facc15;
         display: flex;
         align-items: center;
         justify-content: center;
         overflow: hidden;
         flex-shrink: 0;
       }
-      .aji-portrait-box img, .aji-portrait-box canvas {
-        width: 92%;
-        height: 92%;
-        object-fit: contain;
-        animation: idleBob 1.5s ease-in-out infinite;
+      .lobby-aji-frame canvas { width: 96%; height: 96%; object-fit: contain; }
+      .ch-nav-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+      .ch-arrow-btn {
+        width: 32px; height: 32px; border-radius: 9px;
+        border: 1.5px solid #e6b84c; background: #27223a; color: #fef08a;
+        font-size: 14px; cursor: pointer;
       }
-      .aji-stat-list {
-        flex: 1;
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-        font-size: 11.5px;
+      .ch-arrow-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+      .stage-pill-btn {
+        position: relative; background: rgba(15, 23, 42, 0.85);
+        border: 1.5px solid rgba(148, 163, 184, 0.38); border-radius: 10px;
+        padding: 7px 4px; color: #e2e8f0; font-size: 11.5px; cursor: pointer;
+        display: flex; flex-direction: column; align-items: center; gap: 2px;
       }
-      .aji-upg-row {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 8px;
-        background: rgba(12, 16, 28, 0.75);
-        border: 1px solid rgba(148, 163, 184, 0.25);
-        border-radius: 9px;
-        padding: 7px 9px;
-      }
-      .aji-cos-tile {
-        background: rgba(14, 18, 32, 0.85);
-        border: 1.5px solid rgba(148, 163, 184, 0.3);
-        border-radius: 10px;
-        padding: 6px 4px;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 3px;
-        cursor: pointer;
-        text-align: center;
-      }
-      .aji-cos-tile.equipped {
+      .stage-pill-btn.boss { border-color: rgba(248, 113, 113, 0.65); background: rgba(69, 10, 10, 0.45); }
+      .stage-pill-btn.selected {
         border-color: #fde047;
-        background: rgba(250, 204, 21, 0.2);
-        box-shadow: 0 0 10px rgba(250, 204, 21, 0.35);
+        background: linear-gradient(180deg, rgba(217, 119, 6, 0.48), rgba(146, 64, 14, 0.72));
+        box-shadow: 0 0 10px rgba(250, 204, 21, 0.45); color: #fffbeb;
       }
-      .aji-cos-tile.locked { opacity: 0.55; }
-      .aji-cos-thumb {
-        width: 48px;
-        height: 48px;
-        border-radius: 8px;
-        background: #0b101d;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        overflow: hidden;
+      .stage-pill-btn.cleared::after { content: '✅'; position: absolute; top: 2px; right: 3px; font-size: 9px; }
+      .deck-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+      .deck-mini-slot {
+        aspect-ratio: 1 / 1; background: #101422;
+        border: 1.5px solid rgba(230, 184, 76, 0.4); border-radius: 8px;
+        display: flex; align-items: center; justify-content: center;
+        position: relative; cursor: pointer; overflow: hidden;
       }
-      .aji-cos-thumb img { width: 100%; height: 100%; object-fit: contain; }
-
-      /* 4) 강아지 앨범 20장 탭 */
-      .album-card {
-        background: #f8fafc;
-        color: #1e293b;
-        border-radius: 8px;
-        padding: 4px 4px 7px;
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-        cursor: pointer;
-        box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45);
-        transition: transform 0.12s;
+      .deck-mini-slot.active { border-color: #38bdf8; box-shadow: 0 0 8px rgba(56, 189, 248, 0.75); }
+      .deck-mini-slot canvas { width: 94%; height: 94%; object-fit: contain; }
+      .deck-mini-lv {
+        position: absolute; bottom: 1px; right: 2px; font-size: 8.5px;
+        background: rgba(0, 0, 0, 0.82); color: #fde047; padding: 0 2px; border-radius: 3px;
       }
-      .album-card:active { transform: scale(0.96); }
-      .album-card.locked {
-        background: #1e293b;
-        color: #94a3b8;
-        border: 1px dashed #475569;
+      .roster-card {
+        background: rgba(15, 20, 34, 0.88); border: 1.5px solid rgba(148, 163, 184, 0.3);
+        border-radius: 10px; padding: 6px 4px;
+        display: flex; flex-direction: column; align-items: center; gap: 3px;
+        cursor: pointer; position: relative; text-align: center;
       }
-      .album-photo-box {
-        width: 100%;
-        aspect-ratio: 1 / 1;
-        border-radius: 5px;
-        background: #0f172a;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        overflow: hidden;
-        font-size: 20px;
+      .roster-card.in-deck { border-color: #facc15; background: rgba(120, 53, 15, 0.28); }
+      .roster-card.selected { border-color: #38bdf8; box-shadow: 0 0 8px rgba(56, 189, 248, 0.65); }
+      .roster-card.locked { opacity: 0.48; filter: grayscale(0.8); }
+      .roster-thumb { width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; }
+      .roster-thumb canvas { width: 100%; height: 100%; object-fit: contain; }
+      .tag-chip {
+        display: inline-block; font-size: 9px; padding: 1px 5px; border-radius: 99px;
+        background: rgba(255, 255, 255, 0.12); color: #e2e8f0;
       }
-      .album-photo-box img { width: 100%; height: 100%; object-fit: cover; }
-      .album-caption {
-        font-size: 9.5px;
-        font-weight: 800;
-        text-align: center;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
+      .tag-chip.gold { background: rgba(250, 204, 21, 0.22); color: #fde047; border: 1px solid rgba(250, 204, 21, 0.5); }
+      .mini-action-btn {
+        border-radius: 7px; border: 1px solid #fde68a;
+        background: linear-gradient(180deg, #b45309, #78350f);
+        color: #fffbeb; padding: 5px 8px; font-size: 10.5px; cursor: pointer;
       }
-
-      /* 5) 상점 & 가챠 탭 */
-      .gacha-box {
-        background: rgba(14, 18, 32, 0.85);
-        border: 1.5px solid rgba(230, 184, 76, 0.35);
-        border-radius: 11px;
-        padding: 9px;
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-      }
-      .gacha-btn-row {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 6px;
-      }
+      .mini-action-btn.blue { border-color: #7dd3fc; background: linear-gradient(180deg, #0284c7, #0c4a6e); }
+      .mini-action-btn.green { border-color: #6ee7b7; background: linear-gradient(180deg, #059669, #065f46); }
+      .mini-action-btn.red { border-color: #fca5a5; background: linear-gradient(180deg, #b91c1c, #7f1d1d); }
+      .mini-action-btn:disabled { opacity: 0.42; cursor: not-allowed; }
+      .gacha-btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
       .gacha-btn {
-        border-radius: 9px;
-        border: 1.5px solid #7dd3fc;
-        background: linear-gradient(180deg, #0284c7, #0c4a6e);
-        color: #fff;
-        padding: 7px 6px;
-        font-size: 11.5px;
-        cursor: pointer;
+        height: 38px; border-radius: 9px; border: 1.5px solid #7dd3fc;
+        background: linear-gradient(180deg, #0284c7, #0369a1);
+        color: #fff; font-size: 11.5px; cursor: pointer;
       }
       .gacha-btn.ten {
-        border-color: #fde047;
-        background: linear-gradient(180deg, #d97706, #92400e);
-        color: #fffbeb;
+        border-color: #fde047; background: linear-gradient(180deg, #d97706, #92400e); color: #fffbeb;
       }
       .gacha-btn:disabled { opacity: 0.45; cursor: not-allowed; }
-
-      .pity-bar-wrap {
-        height: 12px;
-        background: #0b101d;
-        border: 1px solid rgba(250, 204, 21, 0.45);
-        border-radius: 99px;
-        position: relative;
-        overflow: hidden;
-        display: flex;
-        align-items: center;
-        justify-content: center;
+      .gacha-result-box {
+        background: rgba(12, 16, 30, 0.95); border: 2px solid #fde047;
+        border-radius: 12px; padding: 8px; display: flex; flex-direction: column; gap: 6px;
       }
-      .pity-fill {
-        position: absolute; left: 0; top: 0; bottom: 0;
-        background: linear-gradient(90deg, #a855f7, #facc15);
+      .gacha-result-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; }
+      .gacha-item {
+        background: #1a2136; border: 1.5px solid #64748b; border-radius: 8px;
+        padding: 5px 6px; font-size: 10.5px; display: flex; flex-direction: column; gap: 2px;
       }
-      .pity-text {
-        position: relative; z-index: 2;
-        font-size: 9px; font-weight: 800; color: #fff;
-        text-shadow: 0 1px 2px #000;
+      .gacha-item.common { border-color: #4ade80; }
+      .gacha-item.rare { border-color: #38bdf8; }
+      .gacha-item.epic { border-color: #c084fc; }
+      .gacha-item.legendary { border-color: #facc15; background: rgba(161, 98, 7, 0.28); }
+      .test-bar {
+        display: flex; gap: 6px; flex-wrap: wrap; align-items: center; justify-content: space-between;
+        background: rgba(16, 185, 129, 0.14); border: 1.5px solid rgba(52, 211, 153, 0.55);
+        border-radius: 10px; padding: 8px;
       }
-
-      .gacha-results-grid {
-        display: grid;
-        grid-template-columns: repeat(5, 1fr);
-        gap: 4px;
+      .cos-pill {
+        background: #111626; border: 1.5px solid rgba(148, 163, 184, 0.35);
+        border-radius: 9px; padding: 6px 4px; text-align: center; font-size: 10.5px;
+        cursor: pointer; color: #e2e8f0; display: flex; flex-direction: column; gap: 2px;
       }
-      .gacha-res-chip {
-        background: #0f172a;
-        border: 1.5px solid #64748b;
-        border-radius: 7px;
-        padding: 4px 2px;
-        text-align: center;
-        font-size: 9px;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 2px;
+      .cos-pill.equipped { border-color: #fde047; background: rgba(217, 119, 6, 0.28); color: #fef08a; }
+      .cos-pill.locked { opacity: 0.42; cursor: not-allowed; }
+      .album-card {
+        background: #101524; border: 1.5px solid rgba(230, 184, 76, 0.35);
+        border-radius: 10px; padding: 5px;
+        display: flex; flex-direction: column; align-items: center; gap: 4px;
+        cursor: pointer; text-align: center;
       }
-      .gacha-res-chip.common { border-color: #4ade80; }
-      .gacha-res-chip.rare { border-color: #38bdf8; }
-      .gacha-res-chip.epic { border-color: #c084fc; box-shadow: 0 0 6px rgba(192,132,252,0.4); }
-      .gacha-res-chip.legendary { border-color: #facc15; box-shadow: 0 0 8px rgba(250,204,21,0.65); }
+      .album-card.locked { opacity: 0.55; }
+      .album-thumb {
+        width: 100%; aspect-ratio: 1 / 1; border-radius: 7px; background: #1e2438;
+        display: flex; align-items: center; justify-content: center; overflow: hidden; font-size: 22px;
+      }
+      .album-thumb img { width: 100%; height: 100%; object-fit: cover; }
     `;
     document.head.appendChild(style);
   }
 
   /* ==========================================================================
-     2. 로비 상태 & 토스트 알림
+     2. 헬퍼 함수 (HD 아지 미리보기 / 테스트 재화 지급 / 가챠 확률)
+     ========================================================================== */
+  function createAjiPreviewCanvas(px = 100) {
+    const dpr = Math.max(window.devicePixelRatio || 1, 2.5);
+    const realPx = Math.min(300, Math.max(160, Math.round(px * dpr)));
+    const c = document.createElement('canvas');
+    c.width = realPx;
+    c.height = realPx;
+    const g = c.getContext('2d');
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
+
+    const img = AJI.Assets && AJI.Assets.getAji();
+    if (img && AJI.Sprites && typeof AJI.Sprites.drawImageFit === 'function') {
+      const pad = Math.round(realPx * 0.03);
+      AJI.Sprites.drawImageFit(g, img, pad, pad, realPx - pad * 2, realPx - pad * 2, true);
+    } else if (img) {
+      g.drawImage(img, 4, 4, realPx - 8, realPx - 8);
+    } else if (AJI.Sprites && typeof AJI.Sprites.drawDefaultAji === 'function') {
+      g.translate(realPx / 2, realPx * 0.92);
+      AJI.Sprites.drawDefaultAji(g, realPx * 0.85);
+    }
+    return c;
+  }
+
+  function ensureTestAccountCurrencies() {
+    if (!AJI.Save || !AJI.Save.data) return;
+    const d = AJI.Save.data;
+    if (!d.testRichGranted) {
+      d.ajiCoin = Math.max(d.ajiCoin || 0, TEST_COIN);
+      d.gem = Math.max(d.gem || 0, TEST_GEM);
+      d.stamp = Math.max(d.stamp || 0, TEST_STAMP);
+      d.testRichGranted = true;
+      AJI.Save.save();
+    }
+  }
+
+  function getActiveCostumeSets() {
+    const d = AJI.Save.data;
+    const counts = {};
+    if (d.equippedAjiCostume) {
+      counts[d.equippedAjiCostume] = (counts[d.equippedAjiCostume] || 0) + 1;
+    }
+    d.deck.forEach(aid => {
+      const oa = d.ownedAnimals[aid];
+      if (oa && oa.costume) counts[oa.costume] = (counts[oa.costume] || 0) + 1;
+    });
+    return Object.entries(counts)
+      .filter(([, cnt]) => cnt >= 2)
+      .map(([tid, cnt]) => {
+        const theme = AJI.COSTUME_THEMES.find(t => t.id === tid);
+        const tier = cnt >= 6 ? '6세트' : (cnt >= 4 ? '4세트' : '2세트');
+        return `${theme ? theme.name : tid} ${tier}(${cnt}명)`;
+      });
+  }
+
+  function rollGachaRarity(pityCount) {
+    if (pityCount >= 49) return 'legendary';
+    const r = Math.random() * 100;
+    if (r < 4) return 'legendary';
+    if (r < 18) return 'epic';
+    if (r < 52) return 'rare';
+    return 'common';
+  }
+
+  /* ==========================================================================
+     3. LOBBY 메인 컨트롤러
      ========================================================================== */
   const Lobby = {
     currentTab: 'stage',
+    selectedDeckSlot: 0,
+    selectedRosterId: 'bear',
     lastGachaTitle: '',
-    lastGachaResults: [],
-    albumPreviewAll: false,
-    toastEl: null,
+    lastGachaResults: null,
 
-    showToast(msg) {
-      if (!this.toastEl) {
-        this.toastEl = document.createElement('div');
-        this.toastEl.className = 'lobby-toast';
-        const lobbyScreen = document.getElementById('screen-lobby');
-        if (lobbyScreen) lobbyScreen.appendChild(this.toastEl);
-      }
-      if (!this.toastEl) return;
-      this.toastEl.textContent = msg;
-      this.toastEl.classList.add('show');
-      clearTimeout(this.toastEl._t);
-      this.toastEl._t = setTimeout(() => this.toastEl.classList.remove('show'), 1900);
+    isVisible() {
+      const sl = document.getElementById('screen-lobby');
+      return Boolean(sl && sl.classList.contains('active'));
     },
 
-    open(tab = null) {
-      if (tab) this.currentTab = tab;
+    updateCurrencies() {
+      const d = AJI.Save.data;
+      const coinEl = document.getElementById('lobby-aji-coin');
+      const gemEl = document.getElementById('lobby-gem');
+      if (coinEl) coinEl.textContent = Math.floor(d.ajiCoin || 0).toLocaleString();
+      if (gemEl) gemEl.textContent = Math.floor(d.gem || 0).toLocaleString();
+    },
+
+    open(tabName = null) {
+      if (tabName) this.currentTab = tabName;
+
       const sb = document.getElementById('screen-battle');
       const sl = document.getElementById('screen-lobby');
       if (sb) sb.classList.remove('active');
       if (sl) sl.classList.add('active');
+
+      const overlay = document.getElementById('map-overlay');
+      if (overlay) overlay.classList.remove('visible');
+
       if (AJI.Battle && AJI.Battle.state) {
         AJI.Battle.state.paused = true;
       }
-      this.updateTabButtons();
-      this.render();
-    },
 
-    closeToBattle() {
-      const sb = document.getElementById('screen-battle');
-      const sl = document.getElementById('screen-lobby');
-      if (sl) sl.classList.remove('active');
-      if (sb) sb.classList.add('active');
-      if (AJI.Battle && AJI.Battle.state) {
-        const s = AJI.Battle.state;
-        if (!s.gameOver && !s.victory && !s.rlOpen) {
-          s.paused = false;
-          const ov = document.getElementById('map-overlay');
-          if (ov) ov.classList.remove('visible');
-          const pBtn = document.getElementById('btn-pause');
-          if (pBtn) { pBtn.classList.remove('paused'); pBtn.textContent = '⏸ 일시정지'; }
-        }
-        AJI.Battle.updateHUD();
-      }
-    },
-
-    updateTabButtons() {
-      document.querySelectorAll('#lobby-nav .lobby-tab').forEach(btn => {
+      document.querySelectorAll('.lobby-tab').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.tab === this.currentTab);
+      });
+
+      this.updateCurrencies();
+      this.renderTab();
+    },
+
+    launchStage(chapter, stage) {
+      if (!AJI.Battle || typeof AJI.Battle.startStage !== 'function') return;
+      AJI.Battle.startStage(chapter, stage, false);
+      // 로비 → 전투 화면 전환 직후 캔버스/슬롯/레버 치수 정확히 재계산
+      requestAnimationFrame(() => {
+        window.dispatchEvent(new Event('resize'));
+        if (AJI.Battle.renderBench) AJI.Battle.renderBench();
+        setTimeout(() => window.dispatchEvent(new Event('resize')), 60);
       });
     },
 
-    renderTopBar() {
-      const d = AJI.Save.data;
-      const cEl = document.getElementById('lobby-aji-coin');
-      const gEl = document.getElementById('lobby-gem');
-      if (cEl) cEl.textContent = Math.floor(d.ajiCoin).toLocaleString();
-      if (gEl) gEl.textContent = Math.floor(d.gem).toLocaleString();
+    renderTab() {
+      this.updateCurrencies();
+      const box = document.getElementById('lobby-content');
+      if (!box) return;
+      box.innerHTML = '';
+
+      if (this.currentTab === 'stage') this.renderStageTab(box);
+      else if (this.currentTab === 'team') this.renderTeamTab(box);
+      else if (this.currentTab === 'aji') this.renderAjiTab(box);
+      else if (this.currentTab === 'album') this.renderAlbumTab(box);
+      else if (this.currentTab === 'shop') this.renderShopTab(box);
     },
 
-    render() {
-      this.renderTopBar();
-      const body = document.getElementById('lobby-content');
-      if (!body) return;
-      body.innerHTML = '';
-
-      if (this.currentTab === 'stage') this.renderStageTab(body);
-      else if (this.currentTab === 'team') this.renderTeamTab(body);
-      else if (this.currentTab === 'aji') this.renderAjiTab(body);
-      else if (this.currentTab === 'album') this.renderAlbumTab(body);
-      else if (this.currentTab === 'shop') this.renderShopTab(body);
-    },
-
-    /* ========================================================================
-       TAB 1: 전투 (1~10챕터 × 1~8스테이지 선택 & 원정 출발)
-       ======================================================================== */
-    renderStageTab(body) {
+    /* ------------------------------------------------------------------------
+       TAB 1: ⚔️ 전투 (챕터 1~10 / 스테이지 1~8 선택 → 원정 출격)
+       ------------------------------------------------------------------------ */
+    renderStageTab(box) {
       const d = AJI.Save.data;
       const ch = d.selectedChapter || 1;
       const st = d.selectedStage || 1;
       const chInfo = AJI.CHAPTERS[ch - 1];
       const stCfg = AJI.getStageConfig(ch, st);
+      const outB = AJI.getOutgameBonuses();
 
-      // 1) 챕터 선택 카드
-      const chCard = document.createElement('div');
-      chCard.className = 'lobby-card';
+      const hero = document.createElement('div');
+      hero.className = 'lobby-hero-box';
+      const ajiFrame = document.createElement('div');
+      ajiFrame.className = 'lobby-aji-frame';
+      ajiFrame.appendChild(createAjiPreviewCanvas(84));
 
-      const chTitle = document.createElement('div');
-      chTitle.className = 'lobby-card-title';
-      chTitle.innerHTML = `<span>🗺️ 챕터 선택 (1~10)</span><span style="font-size:10.5px; color:#93c5fd;">Ch.${ch} ${chInfo.title}</span>`;
-      chCard.appendChild(chTitle);
+      const cosName = d.equippedAjiCostume
+        ? (AJI.COSTUME_THEMES.find(t => t.id === d.equippedAjiCostume)?.name || d.equippedAjiCostume)
+        : '기본 왕실 망토';
 
-      const strip = document.createElement('div');
-      strip.className = 'chapter-strip';
-      AJI.CHAPTERS.forEach(item => {
-        const pill = document.createElement('button');
-        pill.className = 'chapter-pill' + (item.ch === ch ? ' active' : '');
-        pill.textContent = `Ch.${item.ch}`;
-        pill.onclick = () => {
-          d.selectedChapter = item.ch;
-          AJI.Save.save();
-          this.render();
-        };
-        strip.appendChild(pill);
-      });
-      chCard.appendChild(strip);
-
-      // 챕터 배너 (내 bg_chXX.png 있으면 배경으로 자동 표시)
-      const banner = document.createElement('div');
-      banner.className = 'chapter-banner';
-      const bgImg = AJI.Assets.getBg(ch);
-      if (bgImg) {
-        banner.style.backgroundImage = `url("${bgImg.src}")`;
-      } else {
-        banner.style.background = `linear-gradient(135deg, ${chInfo.bgColor[0]}, ${chInfo.bgColor[1]})`;
-      }
-      banner.innerHTML = `
-        <div>
-          <div class="chapter-banner-title">Ch.${ch}. ${chInfo.title}</div>
-          <div class="chapter-banner-sub">👹 보스: ${chInfo.bossName} (4·8스테이지)</div>
+      const heroInfo = document.createElement('div');
+      heroInfo.style.cssText = 'flex:1; display:flex; flex-direction:column; gap:3px;';
+      heroInfo.innerHTML = `
+        <div style="font-size:14px; color:#fde047;">👑 아지 대장 원정대 <span class="tag-chip gold">테스트계정</span></div>
+        <div style="font-size:11px; color:#e2e8f0;">아지 코스튬: <strong style="color:#7dd3fc;">${cosName}</strong></div>
+        <div style="font-size:10.5px; color:#cbd5e1;">
+          영구 보너스: 공 +${Math.round(outB.allDmgPct * 100)}% · 속 +${Math.round(outB.allSpdPct * 100)}% · HP ${100 + outB.ajiMaxHpBonus}
         </div>
-        <div style="font-size:10.5px; color:#fde68a;">📸 앨범 보상: ${chInfo.album.join(' / ')}</div>
+        <div style="font-size:10px; color:#86efac;">
+          💡 하단 [🎁 상점]에서 대량 보석으로 뽑기부터 테스트해 보세요!
+        </div>
       `;
-      chCard.appendChild(banner);
-      body.appendChild(chCard);
+      hero.appendChild(ajiFrame);
+      hero.appendChild(heroInfo);
+      box.appendChild(hero);
 
-      // 2) 세부 스테이지 1~8 선택 카드
-      const stCard = document.createElement('div');
-      stCard.className = 'lobby-card';
-      stCard.innerHTML = `<div class="lobby-card-title"><span>🚩 세부 스테이지 (1~8)</span><span style="font-size:10px; color:#fca5a5;">4·8: 중앙 보스전</span></div>`;
+      // 챕터 & 세부 스테이지 선택 카드
+      const card = document.createElement('div');
+      card.className = 'lobby-card';
+      card.innerHTML = `
+        <div class="ch-nav-row">
+          <button class="ch-arrow-btn" id="btn-ch-prev" ${ch <= 1 ? 'disabled' : ''}>◀</button>
+          <div style="text-align:center;">
+            <div style="font-size:14.5px; color:#fde047;">Ch.${ch} ${chInfo.title}</div>
+            <div style="font-size:10.5px; color:#fca5a5;">보스: ${chInfo.bossName}</div>
+          </div>
+          <button class="ch-arrow-btn" id="btn-ch-next" ${ch >= 10 ? 'disabled' : ''}>▶</button>
+        </div>
+        <div class="lobby-grid-4" id="stage-grid-box"></div>
+        <div style="font-size:11px; color:#dbeafe; background:rgba(15,23,42,0.72); border-radius:8px; padding:7px 8px; line-height:1.45;">
+          <strong>선택 스테이지: ${stCfg.stageCode}</strong>
+          ${stCfg.isBoss
+            ? `<span style="color:#fca5a5;"> (👹 중앙 보스 타임어택 + 📸 앨범 #${stCfg.albumPhotoNum})</span>`
+            : ' (일반 30웨이브)'}<br>
+          초기 잠금: ${stCfg.lockedIndices.length}칸 · 시작 골드: ${stCfg.startGold + outB.startGoldBonus}G · 보상: 🪙${stCfg.clearAjiCoin}
+        </div>
+        <button class="lobby-btn-big" id="btn-start-expedition">🚀 ${stCfg.stageCode} 원정 출격하기!</button>
+      `;
+      box.appendChild(card);
 
-      const stGrid = document.createElement('div');
-      stGrid.className = 'lobby-grid-4';
+      const gridBox = card.querySelector('#stage-grid-box');
       for (let s = 1; s <= 8; s++) {
-        const code = `${ch}-${s}`;
         const isBoss = s === 4 || s === 8;
-        const cleared = Boolean(d.clearedStages[code]);
+        const code = `${ch}-${s}`;
         const btn = document.createElement('button');
-        btn.className = 'stage-chip' + (isBoss ? ' boss' : '') + (cleared ? ' cleared' : '') + (s === st ? ' active' : '');
-        const tag = s === 8 ? '👑 최종' : (s === 4 ? '👹 중간' : (cleared ? '✅ 완료' : '일반'));
-        btn.innerHTML = `<span>${code}</span><small>${tag}</small>`;
+        btn.className = 'stage-pill-btn'
+          + (isBoss ? ' boss' : '')
+          + (s === st ? ' selected' : '')
+          + (d.clearedStages[code] ? ' cleared' : '');
+        btn.innerHTML = `
+          <span>${code}</span>
+          <span style="font-size:9px; color:${isBoss ? '#fca5a5' : '#94a3b8'};">${s === 8 ? '최종보스' : (s === 4 ? '중간보스' : '일반')}</span>
+        `;
         btn.onclick = () => {
           d.selectedStage = s;
           AJI.Save.save();
-          this.render();
+          this.renderTab();
         };
-        stGrid.appendChild(btn);
+        gridBox.appendChild(btn);
       }
-      stCard.appendChild(stGrid);
 
-      const infoBox = document.createElement('div');
-      infoBox.className = 'stage-info-box';
-      infoBox.innerHTML = `
-        <div><strong>선택 스테이지:</strong> ${stCfg.stageCode} ${stCfg.isBoss ? `(${stCfg.bossName} 타임어택!)` : '(30웨이브 돌파)'}</div>
-        <div>🔒 초기 잠긴 칸: <strong>${stCfg.lockedIndices.length}칸</strong> (해금 ${stCfg.baseUnlockCost}G~) · 💰 시작 골드: <strong>${stCfg.startGold + AJI.getOutgameBonuses().startGoldBonus}G</strong></div>
-        <div>🎁 클리어 보상: <strong>🪙 아지코인 +${stCfg.clearAjiCoin}</strong>${stCfg.albumPhotoNum > 0 ? ` · <strong style="color:#fde047;">📸 강아지 앨범 #${stCfg.albumPhotoNum}</strong>` : ''}</div>
-      `;
-      stCard.appendChild(infoBox);
-
-      // 출전팀 7마리 요약
-      const deckWrap = document.createElement('div');
-      deckWrap.innerHTML = `<div style="font-size:10.5px; color:#fde68a; font-weight:800; margin-bottom:4px;">🐾 현재 출전팀 (7마리) — 클릭 시 편성 이동</div>`;
-      const deckRow = document.createElement('div');
-      deckRow.className = 'mini-deck-row';
-      d.deck.forEach(aid => {
-        const slot = document.createElement('div');
-        slot.className = 'mini-deck-slot';
-        slot.appendChild(AJI.Sprites.createSymbolCanvas(aid, 1, 38));
-        const lv = (d.ownedAnimals[aid] && d.ownedAnimals[aid].level) || 1;
-        const badge = document.createElement('span');
-        badge.className = 'mini-lv';
-        badge.textContent = `Lv.${lv}`;
-        slot.appendChild(badge);
-        slot.onclick = () => { this.currentTab = 'team'; this.updateTabButtons(); this.render(); };
-        deckRow.appendChild(slot);
-      });
-      deckWrap.appendChild(deckRow);
-      stCard.appendChild(deckWrap);
-
-      const startBtn = document.createElement('button');
-      startBtn.className = 'lobby-btn-big';
-      startBtn.textContent = `⚔️ ${stCfg.stageCode} 원정 출발!`;
-      startBtn.onclick = () => {
-        if (AJI.Battle && typeof AJI.Battle.startStage === 'function') {
-          AJI.Battle.startStage(ch, st, false);
+      card.querySelector('#btn-ch-prev').onclick = () => {
+        if (d.selectedChapter > 1) {
+          d.selectedChapter--;
+          d.selectedStage = 1;
+          AJI.Save.save();
+          this.renderTab();
         }
       };
-      stCard.appendChild(startBtn);
-
-      const resumeBtn = document.createElement('button');
-      resumeBtn.className = 'mini-btn';
-      resumeBtn.style.cssText = 'width:100%; padding:7px; font-size:11px;';
-      resumeBtn.textContent = '▶ 진행 중이던 전투 화면으로 바로 복귀';
-      resumeBtn.onclick = () => this.closeToBattle();
-      stCard.appendChild(resumeBtn);
-
-      body.appendChild(stCard);
-    },
-
-    /* ========================================================================
-       TAB 2: 출전팀 7마리 편성, 카드 레벨업 & 동물별 코스튬 세트 효과
-       ======================================================================== */
-    getThemeCounts() {
-      const d = AJI.Save.data;
-      const counts = {};
-      if (d.equippedAjiCostume) {
-        counts[d.equippedAjiCostume] = (counts[d.equippedAjiCostume] || 0) + 1;
-      }
-      d.deck.forEach(aid => {
-        const oa = d.ownedAnimals[aid];
-        if (oa && oa.costume) {
-          counts[oa.costume] = (counts[oa.costume] || 0) + 1;
+      card.querySelector('#btn-ch-next').onclick = () => {
+        if (d.selectedChapter < 10) {
+          d.selectedChapter++;
+          d.selectedStage = 1;
+          AJI.Save.save();
+          this.renderTab();
         }
-      });
-      return counts;
-    },
+      };
+      card.querySelector('#btn-start-expedition').onclick = () => {
+        this.launchStage(d.selectedChapter, d.selectedStage);
+      };
 
-    renderTeamTab(body) {
-      const d = AJI.Save.data;
-
-      // 1) 현재 출전 7마리 + 세트 효과 카드
-      const topCard = document.createElement('div');
-      topCard.className = 'lobby-card';
-      topCard.innerHTML = `<div class="lobby-card-title"><span>🐾 출전팀 편성 (${d.deck.length}/7)</span><span style="font-size:10px; color:#93c5fd;">스테이지 중 교체 불가</span></div>`;
-
-      const deckRow = document.createElement('div');
-      deckRow.className = 'mini-deck-row';
+      // 출전 7마리 미리보기
+      const deckCard = document.createElement('div');
+      deckCard.className = 'lobby-card';
+      deckCard.innerHTML = `
+        <div class="lobby-card-title">
+          <span>🐾 현재 출전 원정대 (7마리)</span>
+          <button class="mini-action-btn blue" id="btn-go-team">편성 변경</button>
+        </div>
+        <div class="deck-strip" id="stage-deck-preview"></div>
+      `;
+      const strip = deckCard.querySelector('#stage-deck-preview');
       d.deck.forEach(aid => {
         const slot = document.createElement('div');
-        slot.className = 'mini-deck-slot';
-        slot.appendChild(AJI.Sprites.createSymbolCanvas(aid, 1, 38));
-        const lv = (d.ownedAnimals[aid] && d.ownedAnimals[aid].level) || 1;
-        const badge = document.createElement('span');
-        badge.className = 'mini-lv';
-        badge.textContent = `Lv.${lv}`;
-        slot.appendChild(badge);
-        deckRow.appendChild(slot);
+        slot.className = 'deck-mini-slot';
+        slot.appendChild(AJI.Sprites.createSymbolCanvas(aid, 1, 56));
+        const lv = d.ownedAnimals[aid]?.level || 1;
+        const tag = document.createElement('span');
+        tag.className = 'deck-mini-lv';
+        tag.textContent = `Lv.${lv}`;
+        slot.appendChild(tag);
+        slot.onclick = () => this.open('team');
+        strip.appendChild(slot);
       });
-      topCard.appendChild(deckRow);
-
-      // 코스튬 세트 효과 표시
-      const counts = this.getThemeCounts();
-      const setStrip = document.createElement('div');
-      setStrip.className = 'set-bonus-strip';
-      const activeKeys = Object.keys(counts);
-      if (activeKeys.length === 0) {
-        setStrip.innerHTML = `<span class="set-pill">👗 장착된 코스튬 세트 없음 (2/4/6 동일 테마 착용 시 발동)</span>`;
-      } else {
-        activeKeys.forEach(tid => {
-          const theme = AJI.COSTUME_THEMES.find(t => t.id === tid);
-          const cnt = counts[tid];
-          const pill = document.createElement('span');
-          pill.className = 'set-pill' + (cnt >= 2 ? ' active' : '');
-          let bonusStr = cnt >= 6 ? '6세트 활성!' : (cnt >= 4 ? '4세트 활성!' : (cnt >= 2 ? '2세트 활성!' : '1/2'));
-          pill.textContent = `${theme ? theme.name : tid} (${cnt}명 · ${bonusStr})`;
-          setStrip.appendChild(pill);
-        });
-      }
-      topCard.appendChild(setStrip);
-      body.appendChild(topCard);
-
-      // 2) 전체 15종 동물 로스터 카드
-      const listCard = document.createElement('div');
-      listCard.className = 'lobby-card';
-      const ownedCount = Object.keys(d.ownedAnimals).length;
-      listCard.innerHTML = `<div class="lobby-card-title"><span>📋 전체 동물 도감 (${ownedCount}/15 보유)</span><span style="font-size:10px; color:#fde68a;">중복 카드로 레벨업!</span></div>`;
-
-      const ownedCosIds = Object.keys(d.ownedCostumes);
-
-      AJI.ANIMAL_IDS.forEach(aid => {
-        const def = AJI.ANIMALS[aid];
-        const oa = d.ownedAnimals[aid];
-        const inDeck = d.deck.includes(aid);
-
-        const row = document.createElement('div');
-        row.className = 'animal-roster-item' + (inDeck ? ' in-deck' : '') + (!oa ? ' locked' : '');
-
-        const thumb = document.createElement('div');
-        thumb.className = 'roster-thumb';
-        thumb.appendChild(AJI.Sprites.createSymbolCanvas(aid, 1, 44));
-        row.appendChild(thumb);
-
-        const info = document.createElement('div');
-        info.className = 'roster-info';
-
-        const elemCls = def.element === 'Magic' ? 'elem-magic' : (def.element === 'Utility' ? 'elem-util' : 'elem-phys');
-        const lvText = oa ? `Lv.${oa.level} (카드 ${oa.cards}/${oa.level * 5})` : '🔒 미보유';
-
-        info.innerHTML = `
-          <div class="roster-top">
-            <span>${def.name} <span class="elem-badge ${elemCls}">${def.elementKo}</span></span>
-            <span style="color:#fde047; font-size:10.5px;">${lvText}</span>
-          </div>
-          <div class="roster-desc">${def.desc}</div>
-        `;
-
-        const actions = document.createElement('div');
-        actions.className = 'roster-actions';
-
-        if (oa) {
-          // 편성/해제 버튼
-          const deckBtn = document.createElement('button');
-          deckBtn.className = 'mini-btn ' + (inDeck ? 'red' : 'green');
-          deckBtn.textContent = inDeck ? '출전 해제' : '출전 편성';
-          deckBtn.onclick = () => {
-            if (inDeck) {
-              if (d.deck.length <= 1) { this.showToast('최소 1마리는 편성해야 합니다!'); return; }
-              d.deck = d.deck.filter(x => x !== aid);
-            } else {
-              if (d.deck.length >= 7) {
-                this.showToast('7마리가 가득 찼습니다! 먼저 1마리를 해제해 주세요.');
-                return;
-              }
-              d.deck.push(aid);
-            }
-            AJI.Save.save();
-            this.render();
-          };
-          actions.appendChild(deckBtn);
-
-          // 카드 레벨업 버튼
-          const needCards = oa.level * 5;
-          const needCoin = oa.level * 60;
-          const canLvUp = oa.cards >= needCards && d.ajiCoin >= needCoin;
-          const lvBtn = document.createElement('button');
-          lvBtn.className = 'mini-btn gold';
-          lvBtn.disabled = !canLvUp;
-          lvBtn.textContent = `⬆️ LvUP (${needCoin}🪙)`;
-          lvBtn.onclick = () => {
-            if (oa.cards < needCards || d.ajiCoin < needCoin) return;
-            oa.cards -= needCards;
-            d.ajiCoin -= needCoin;
-            oa.level++;
-            AJI.Save.save();
-            this.showToast(`🎉 ${def.name} 카드 Lv.${oa.level} 달성! (기본 공격력 영구 상승)`);
-            this.render();
-          };
-          actions.appendChild(lvBtn);
-
-          // 코스튬 선택 드롭다운
-          const sel = document.createElement('select');
-          sel.className = 'costume-select';
-          sel.innerHTML = `<option value="">👗 코스튬 없음</option>`;
-          ownedCosIds.forEach(cid => {
-            const theme = AJI.COSTUME_THEMES.find(t => t.id === cid);
-            const cLv = d.ownedCostumes[cid].level || 1;
-            const opt = document.createElement('option');
-            opt.value = cid;
-            opt.textContent = `${theme ? theme.name : cid} Lv.${cLv}`;
-            if (oa.costume === cid) opt.selected = true;
-            sel.appendChild(opt);
-          });
-          sel.onchange = () => {
-            oa.costume = sel.value;
-            AJI.Save.save();
-            this.showToast(`${def.name} 코스튬 변경 완료!`);
-            this.render();
-          };
-          actions.appendChild(sel);
-        } else {
-          const lockTxt = document.createElement('span');
-          lockTxt.style.cssText = 'font-size:10px; color:#94a3b8;';
-          lockTxt.textContent = '🎁 상점 동물 뽑기에서 해금 가능';
-          actions.appendChild(lockTxt);
-        }
-
-        info.appendChild(actions);
-        row.appendChild(info);
-        listCard.appendChild(row);
-      });
-
-      body.appendChild(listCard);
+      deckCard.querySelector('#btn-go-team').onclick = () => this.open('team');
+      box.appendChild(deckCard);
     },
 
-    /* ========================================================================
-       TAB 3: 아지 본체 영구 강화 & 아지 전용 코스튬 옷장
-       ======================================================================== */
-    renderAjiTab(body) {
+    /* ------------------------------------------------------------------------
+       TAB 2: 🐾 편성 (출전 7마리 교체 + 카드 레벨업 + 동물 코스튬 장착)
+       ------------------------------------------------------------------------ */
+    renderTeamTab(box) {
       const d = AJI.Save.data;
-      const bonus = AJI.getOutgameBonuses();
 
-      // 1) 아지 대형 프리뷰 & 종합 스탯
-      const heroCard = document.createElement('div');
-      heroCard.className = 'lobby-card';
-
-      const curCosTheme = AJI.COSTUME_THEMES.find(t => t.id === d.equippedAjiCostume);
-      heroCard.innerHTML = `<div class="lobby-card-title"><span>👑 대장 아지 본체</span><span style="font-size:10.5px; color:#fde047;">${curCosTheme ? `착용: ${curCosTheme.name}` : '기본 왕관 아지'}</span></div>`;
-
-      const stage = document.createElement('div');
-      stage.className = 'aji-hero-stage';
-
-      const portrait = document.createElement('div');
-      portrait.className = 'aji-portrait-box';
-      const ajiImg = AJI.Assets.getAji();
-      if (ajiImg) {
-        const im = document.createElement('img');
-        im.src = ajiImg.src;
-        portrait.appendChild(im);
-      } else {
-        const c = document.createElement('canvas');
-        c.width = 88; c.height = 88;
-        const g = c.getContext('2d');
-        g.translate(44, 74);
-        AJI.Sprites.drawDefaultAji(g, 74);
-        portrait.appendChild(c);
-      }
-      stage.appendChild(portrait);
-
-      const statBox = document.createElement('div');
-      statBox.className = 'aji-stat-list';
-      statBox.innerHTML = `
-        <div>❤️ 최대 체력: <strong style="color:#ff85a2;">${100 + bonus.ajiMaxHpBonus}</strong></div>
-        <div>🐾 젤리 고정 피해: <strong style="color:#fde047;">기본 +${bonus.ajiDmgBonus}</strong> ${bonus.ajiDmgPct > 0 ? `(+${Math.round(bonus.ajiDmgPct * 100)}%)` : ''}</div>
-        <div>📣 액티브 버프 보너스: <strong style="color:#7dd3fc;">+${Math.round(bonus.ajiBuffBonus * 100)}%</strong></div>
-        <div>✨ 전체 영구 공격력: <strong style="color:#4ade80;">+${Math.round(bonus.allDmgPct * 100)}%</strong> · 공속 <strong>+${Math.round(bonus.allSpdPct * 100)}%</strong></div>
+      const deckCard = document.createElement('div');
+      deckCard.className = 'lobby-card';
+      deckCard.innerHTML = `
+        <div class="lobby-card-title">
+          <span>🐾 출전팀 7마리 (칸 선택 후 아래 동물로 교체)</span>
+          <span class="tag-chip gold">${this.selectedDeckSlot + 1}번 칸 선택중</span>
+        </div>
+        <div class="deck-strip" id="team-deck-slots"></div>
       `;
-      stage.appendChild(statBox);
-      heroCard.appendChild(stage);
-      body.appendChild(heroCard);
+      const slotsEl = deckCard.querySelector('#team-deck-slots');
+      d.deck.forEach((aid, idx) => {
+        const slot = document.createElement('div');
+        slot.className = 'deck-mini-slot' + (idx === this.selectedDeckSlot ? ' active' : '');
+        slot.appendChild(AJI.Sprites.createSymbolCanvas(aid, 1, 56));
+        const lv = d.ownedAnimals[aid]?.level || 1;
+        const tag = document.createElement('span');
+        tag.className = 'deck-mini-lv';
+        tag.textContent = `Lv.${lv}`;
+        slot.appendChild(tag);
+        slot.onclick = () => {
+          this.selectedDeckSlot = idx;
+          this.selectedRosterId = aid;
+          this.renderTab();
+        };
+        slotsEl.appendChild(slot);
+      });
+      box.appendChild(deckCard);
 
-      // 2) 아지코인 영구 강화 3종
-      const upgCard = document.createElement('div');
-      upgCard.className = 'lobby-card';
-      upgCard.innerHTML = `<div class="lobby-card-title"><span>⚒️ 아지 영구 강화 (아지코인 사용)</span><span style="font-size:10.5px; color:#ffd95e;">보유 ${Math.floor(d.ajiCoin)}🪙</span></div>`;
+      // 선택된 동물 상세 정보
+      const aid = this.selectedRosterId;
+      const def = AJI.ANIMALS[aid] || AJI.ANIMALS.bear;
+      const own = d.ownedAnimals[aid];
+      const inDeckIdx = d.deck.indexOf(aid);
+
+      const detailCard = document.createElement('div');
+      detailCard.className = 'lobby-card';
+
+      if (own) {
+        const needCards = own.level * 5;
+        const coinCost = own.level * 120;
+        const canUp = own.cards >= needCards && d.ajiCoin >= coinCost;
+        const ownedCosKeys = Object.keys(d.ownedCostumes || {});
+        let cosOpts = `<option value="">코스튬 미착용</option>`;
+        ownedCosKeys.forEach(cid => {
+          const ct = AJI.COSTUME_THEMES.find(t => t.id === cid);
+          const lv = d.ownedCostumes[cid]?.level || 1;
+          cosOpts += `<option value="${cid}" ${own.costume === cid ? 'selected' : ''}>${ct ? ct.name : cid} (Lv.${lv})</option>`;
+        });
+
+        const setList = getActiveCostumeSets();
+
+        detailCard.innerHTML = `
+          <div style="display:flex; gap:10px; align-items:center;">
+            <div id="team-sel-thumb" style="width:58px; height:58px; background:#0f172a; border:2px solid #facc15; border-radius:10px; display:flex; align-items:center; justify-content:center; flex-shrink:0;"></div>
+            <div style="flex:1; display:flex; flex-direction:column; gap:2px;">
+              <div style="font-size:13.5px; color:#fde047;">
+                ${def.name} <span style="color:#7dd3fc;">카드 Lv.${own.level}</span>
+                <span class="tag-chip">${def.elementKo}</span>
+              </div>
+              <div style="font-size:10.5px; color:#e2e8f0;">${def.names.join(' → ')}</div>
+              <div style="font-size:10px; color:#94a3b8;">${def.desc}</div>
+            </div>
+          </div>
+          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+            <button class="mini-action-btn green" id="btn-card-up" ${canUp ? '' : 'disabled'}>
+              ⬆️ 레벨업 (카드 ${own.cards}/${needCards} · 🪙${coinCost})
+            </button>
+            ${inDeckIdx < 0
+              ? `<button class="mini-action-btn blue" id="btn-put-deck">✅ ${this.selectedDeckSlot + 1}번 칸에 편성</button>`
+              : `<span class="tag-chip gold">출전중 (${inDeckIdx + 1}번 칸)</span>`}
+          </div>
+          <div style="display:flex; gap:6px; align-items:center; justify-content:space-between; font-size:10.5px;">
+            <span>👗 장착 코스튬:</span>
+            <select id="animal-cos-select" class="dev-select" style="max-width:170px;">${cosOpts}</select>
+          </div>
+          <div style="font-size:10px; color:#86efac;">
+            ✨ 발동 세트 효과: ${setList.length ? setList.join(' / ') : '없음 (동일 테마 2/4/6명 착용 시 발동)'}
+          </div>
+        `;
+        detailCard.querySelector('#team-sel-thumb').appendChild(AJI.Sprites.createSymbolCanvas(aid, 1, 56));
+
+        detailCard.querySelector('#btn-card-up').onclick = () => {
+          if (own.cards < needCards || d.ajiCoin < coinCost) return;
+          own.cards -= needCards;
+          d.ajiCoin -= coinCost;
+          own.level++;
+          AJI.Save.save();
+          this.renderTab();
+        };
+
+        const putBtn = detailCard.querySelector('#btn-put-deck');
+        if (putBtn) {
+          putBtn.onclick = () => {
+            d.deck[this.selectedDeckSlot] = aid;
+            AJI.Save.save();
+            this.renderTab();
+          };
+        }
+
+        detailCard.querySelector('#animal-cos-select').onchange = (e) => {
+          own.costume = e.target.value;
+          AJI.Save.save();
+          this.renderTab();
+        };
+      } else {
+        detailCard.innerHTML = `
+          <div style="display:flex; gap:10px; align-items:center;">
+            <div id="team-sel-thumb" style="width:58px; height:58px; background:#0f172a; border:2px dashed #64748b; border-radius:10px; display:flex; align-items:center; justify-content:center; flex-shrink:0;"></div>
+            <div style="flex:1;">
+              <div style="font-size:13.5px; color:#cbd5e1;">🔒 ${def.name} (미보유)</div>
+              <div style="font-size:10.5px; color:#94a3b8; margin-top:2px;">${def.desc}</div>
+              <button class="mini-action-btn" id="btn-go-shop-animal" style="margin-top:6px;">🎁 상점 동물 뽑기로 해금하기</button>
+            </div>
+          </div>
+        `;
+        detailCard.querySelector('#team-sel-thumb').appendChild(AJI.Sprites.createSymbolCanvas(aid, 1, 56));
+        detailCard.querySelector('#btn-go-shop-animal').onclick = () => this.open('shop');
+      }
+      box.appendChild(detailCard);
+
+      // 전체 15종 동물 도감 리스트
+      const rosterCard = document.createElement('div');
+      rosterCard.className = 'lobby-card';
+      const ownedCount = Object.keys(d.ownedAnimals).length;
+      rosterCard.innerHTML = `
+        <div class="lobby-card-title">
+          <span>📋 전체 동물 로스터 (${ownedCount}/15 보유)</span>
+        </div>
+        <div class="lobby-grid-3" id="roster-grid"></div>
+      `;
+      const rg = rosterCard.querySelector('#roster-grid');
+      AJI.ANIMAL_IDS.forEach(id => {
+        const aDef = AJI.ANIMALS[id];
+        const aOwn = d.ownedAnimals[id];
+        const isDeck = d.deck.includes(id);
+        const cardEl = document.createElement('div');
+        cardEl.className = 'roster-card'
+          + (isDeck ? ' in-deck' : '')
+          + (id === this.selectedRosterId ? ' selected' : '')
+          + (!aOwn ? ' locked' : '');
+
+        const th = document.createElement('div');
+        th.className = 'roster-thumb';
+        th.appendChild(AJI.Sprites.createSymbolCanvas(id, 1, 56));
+        cardEl.appendChild(th);
+
+        const meta = document.createElement('div');
+        meta.style.fontSize = '11px';
+        meta.innerHTML = `
+          <div>${aDef.name} ${isDeck ? '<span style="color:#fde047;">★</span>' : ''}</div>
+          <div style="font-size:9.5px; color:${aOwn ? '#7dd3fc' : '#94a3b8'};">
+            ${aOwn ? `Lv.${aOwn.level} (${aOwn.cards}장)` : '🔒 미보유'}
+          </div>
+        `;
+        cardEl.appendChild(meta);
+        cardEl.onclick = () => {
+          this.selectedRosterId = id;
+          this.renderTab();
+        };
+        rg.appendChild(cardEl);
+      });
+      box.appendChild(rosterCard);
+    },
+
+    /* ------------------------------------------------------------------------
+       TAB 3: 👑 아지 (본체 영구 강화 3종 + 아지 전신 코스튬 갈아입히기)
+       ------------------------------------------------------------------------ */
+    renderAjiTab(box) {
+      const d = AJI.Save.data;
+      const outB = AJI.getOutgameBonuses();
+
+      const hero = document.createElement('div');
+      hero.className = 'lobby-hero-box';
+      const frame = document.createElement('div');
+      frame.className = 'lobby-aji-frame';
+      frame.style.width = '96px';
+      frame.style.height = '96px';
+      frame.appendChild(createAjiPreviewCanvas(104));
+
+      const info = document.createElement('div');
+      info.style.cssText = 'flex:1; display:flex; flex-direction:column; gap:4px;';
+      info.innerHTML = `
+        <div style="font-size:15px; color:#fde047;">👑 강아지 대장 아지</div>
+        <div style="font-size:11px; color:#e2e8f0;">최대 체력: <strong style="color:#ff85a2;">${100 + outB.ajiMaxHpBonus}</strong></div>
+        <div style="font-size:11px; color:#e2e8f0;">젤리 고정 피해 보너스: <strong style="color:#fde047;">+${outB.ajiDmgBonus}</strong></div>
+        <div style="font-size:11px; color:#e2e8f0;">액티브 버프 효율: <strong style="color:#7dd3fc;">+${Math.round(outB.ajiBuffBonus * 100)}%</strong></div>
+      `;
+      hero.appendChild(frame);
+      hero.appendChild(info);
+      box.appendChild(hero);
+
+      // 아지 본체 3종 영구 강화
+      const upCard = document.createElement('div');
+      upCard.className = 'lobby-card';
+      upCard.innerHTML = `<div class="lobby-card-title"><span>⚡ 아지 본체 영구 강화 (아지코인 사용)</span></div>`;
 
       const specs = [
-        { key: 'ajiHpLv',   label: '❤️ 아지 최대 체력',     desc: '레벨당 아지 본체 HP +15',      cost: 80 + (d.ajiHpLv - 1) * 50 },
-        { key: 'ajiDmgLv',  label: '🐾 마법 젤리 고정 피해', desc: '레벨당 방어무시 피해 +4',      cost: 80 + (d.ajiDmgLv - 1) * 50 },
-        { key: 'ajiBuffLv', label: '📣 액티브 버프 효율',    desc: '레벨당 공/공속 버프 +5% 추가', cost: 100 + (d.ajiBuffLv - 1) * 60 }
+        { key: 'ajiHpLv',   label: '❤️ 최대 체력',      valStr: `+${(d.ajiHpLv - 1) * 15} → +${d.ajiHpLv * 15}` },
+        { key: 'ajiDmgLv',  label: '🐾 젤리 고정 피해', valStr: `+${(d.ajiDmgLv - 1) * 4} → +${d.ajiDmgLv * 4}` },
+        { key: 'ajiBuffLv', label: '🔥 버프 효율',      valStr: `+${(d.ajiBuffLv - 1) * 5}% → +${d.ajiBuffLv * 5}%` }
       ];
-
       specs.forEach(sp => {
+        const lv = d[sp.key] || 1;
+        const cost = lv * 100;
         const row = document.createElement('div');
-        row.className = 'aji-upg-row';
+        row.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:6px; background:rgba(15,23,42,0.72); padding:7px 8px; border-radius:9px;';
         row.innerHTML = `
           <div>
-            <div style="font-size:12px; font-weight:800;">${sp.label} <span style="color:#fde047;">Lv.${d[sp.key]}</span></div>
-            <div style="font-size:10px; color:#94a3b8;">${sp.desc}</div>
+            <div style="font-size:12px; color:#fff;">${sp.label} <span style="color:#fde047;">Lv.${lv}</span></div>
+            <div style="font-size:10px; color:#94a3b8;">${sp.valStr}</div>
           </div>
+          <button class="mini-action-btn green" ${d.ajiCoin >= cost ? '' : 'disabled'}>강화 🪙${cost}</button>
         `;
-        const btn = document.createElement('button');
-        btn.className = 'mini-btn gold';
-        btn.style.padding = '5px 10px';
-        btn.disabled = d.ajiCoin < sp.cost;
-        btn.textContent = `강화 ${sp.cost}🪙`;
-        btn.onclick = () => {
-          if (d.ajiCoin < sp.cost) return;
-          d.ajiCoin -= sp.cost;
-          d[sp.key]++;
+        row.querySelector('button').onclick = () => {
+          if (d.ajiCoin < cost) return;
+          d.ajiCoin -= cost;
+          d[sp.key] = lv + 1;
           AJI.Save.save();
-          this.showToast(`✨ ${sp.label} Lv.${d[sp.key]} 강화 완료!`);
-          this.render();
+          this.renderTab();
         };
-        row.appendChild(btn);
-        upgCard.appendChild(row);
+        upCard.appendChild(row);
       });
-      body.appendChild(upgCard);
+      box.appendChild(upCard);
 
-      // 3) 아지 전용 코스튬 옷장 (사용자 aji_테마.png 완성본 자동 인식!)
+      // 아지 전용 코스튬 옷장
       const cosCard = document.createElement('div');
       cosCard.className = 'lobby-card';
-      cosCard.innerHTML = `<div class="lobby-card-title"><span>👗 아지 전용 코스튬 옷장</span><span style="font-size:10px; color:#93c5fd;">aji_테마.png 자동 표시</span></div>`;
+      cosCard.innerHTML = `
+        <div class="lobby-card-title">
+          <span>👗 아지 전용 코스튬 옷장</span>
+          <span class="tag-chip">상점 뽑기로 해금</span>
+        </div>
+        <div class="lobby-grid-3" id="aji-cos-grid"></div>
+      `;
+      const cg = cosCard.querySelector('#aji-cos-grid');
 
-      const cosGrid = document.createElement('div');
-      cosGrid.className = 'lobby-grid-3';
-
-      // 기본 아지 슬롯
-      const baseTile = document.createElement('div');
-      baseTile.className = 'aji-cos-tile' + (!d.equippedAjiCostume ? ' equipped' : '');
-      const baseThumb = document.createElement('div');
-      baseThumb.className = 'aji-cos-thumb';
-      if (AJI.Assets.folder.common.aji) {
-        const im = document.createElement('img');
-        im.src = AJI.Assets.folder.common.aji.src;
-        baseThumb.appendChild(im);
-      } else {
-        baseThumb.textContent = '🐶';
-      }
-      baseTile.appendChild(baseThumb);
-      baseTile.innerHTML += `<div style="font-size:10.5px; font-weight:800;">기본 아지</div><div style="font-size:9px; color:#4ade80;">${!d.equippedAjiCostume ? '착용중' : '기본 보유'}</div>`;
-      baseTile.onclick = () => {
+      const defaultPill = document.createElement('div');
+      defaultPill.className = 'cos-pill' + (!d.equippedAjiCostume ? ' equipped' : '');
+      defaultPill.innerHTML = `<div>👑 기본</div><div style="font-size:9px; color:#94a3b8;">${!d.equippedAjiCostume ? '착용중' : '선택'}</div>`;
+      defaultPill.onclick = () => {
         d.equippedAjiCostume = '';
         AJI.Save.save();
-        this.showToast('기본 왕관 아지로 변경했습니다!');
-        this.render();
+        this.renderTab();
       };
-      cosGrid.appendChild(baseTile);
+      cg.appendChild(defaultPill);
 
-      // 9종 테마 코스튬
       AJI.COSTUME_THEMES.forEach(t => {
-        const owned = d.ownedCostumes[t.id];
-        const hasPng = Boolean(AJI.Assets.folder.ajiCostumes[t.id]);
-        const isEq = d.equippedAjiCostume === t.id;
-        // 상점에서 뽑았거나 내 images 폴더에 완성본 PNG가 들어있는 경우 바로 착용 테스트 가능!
-        const canEquip = Boolean(owned || hasPng);
-
-        const tile = document.createElement('div');
-        tile.className = 'aji-cos-tile' + (isEq ? ' equipped' : '') + (!canEquip ? ' locked' : '');
-
-        const thumb = document.createElement('div');
-        thumb.className = 'aji-cos-thumb';
-        if (hasPng) {
-          const im = document.createElement('img');
-          im.src = AJI.Assets.folder.ajiCostumes[t.id].src;
-          thumb.appendChild(im);
-        } else {
-          thumb.innerHTML = `<span style="font-size:18px;">${canEquip ? '👑' : '🔒'}</span>`;
-        }
-        tile.appendChild(thumb);
-
-        const rColor = (RARITY_KO[t.rarity] && RARITY_KO[t.rarity].color) || '#fff';
-        const subText = isEq
-          ? '✅ 착용중'
-          : (owned ? `Lv.${owned.level} 보유` : (hasPng ? '🖼️ PNG감지(착용가능)' : '상점 뽑기'));
-
-        const nameDiv = document.createElement('div');
-        nameDiv.style.cssText = `font-size:10.5px; font-weight:800; color:${rColor};`;
-        nameDiv.textContent = t.name;
-
-        const subDiv = document.createElement('div');
-        subDiv.style.cssText = 'font-size:8.5px; color:#cbd5e1;';
-        subDiv.textContent = subText;
-
-        tile.appendChild(nameDiv);
-        tile.appendChild(subDiv);
-
-        tile.onclick = () => {
-          if (!canEquip) {
-            this.showToast(`상점 코스튬 뽑기에서 [${t.name}]을 먼저 획득해 주세요!`);
-            return;
-          }
+        const own = d.ownedCostumes[t.id];
+        const eq = d.equippedAjiCostume === t.id;
+        const pill = document.createElement('div');
+        pill.className = 'cos-pill' + (eq ? ' equipped' : '') + (!own ? ' locked' : '');
+        pill.innerHTML = `
+          <div>${RARITY_ICON[t.rarity]} ${t.name}</div>
+          <div style="font-size:9px; color:${own ? '#fde047' : '#94a3b8'};">
+            ${eq ? '착용중' : (own ? `Lv.${own.level} · 공+${Math.round(t.atkPct * 100)}%` : '🔒 미보유')}
+          </div>
+        `;
+        pill.onclick = () => {
+          if (!own) return;
           d.equippedAjiCostume = t.id;
           AJI.Save.save();
-          this.showToast(`👑 아지 [${t.name}] 코스튬 착용!`);
-          this.render();
+          this.renderTab();
         };
-        cosGrid.appendChild(tile);
+        cg.appendChild(pill);
       });
-
-      cosCard.appendChild(cosGrid);
-      body.appendChild(cosCard);
+      box.appendChild(cosCard);
     },
 
-    /* ========================================================================
-       TAB 4: 강아지 앨범 (실제 반려견 사진 20장 컬렉션)
-       ======================================================================== */
-    openAlbumViewer(photo) {
-      const modal = document.getElementById('album-viewer-modal');
-      const titleEl = document.getElementById('album-viewer-title');
-      const bodyEl = document.getElementById('album-viewer-body');
-      if (!modal || !bodyEl) return;
-
-      if (titleEl) titleEl.textContent = `📸 #${photo.num} ${photo.title}`;
-      bodyEl.innerHTML = '';
-
-      const frame = document.createElement('div');
-      frame.style.cssText = 'width:100%; max-width:300px; background:#f8fafc; color:#1e293b; border-radius:12px; padding:10px 10px 14px; text-align:center; box-shadow:0 10px 30px rgba(0,0,0,0.65);';
-
-      const img = document.createElement('img');
-      img.src = photo.file;
-      img.style.cssText = 'width:100%; aspect-ratio:1/1; object-fit:cover; border-radius:8px; background:#0f172a; display:block;';
-      img.onerror = () => {
-        img.replaceWith(Object.assign(document.createElement('div'), {
-          style: 'width:100%; aspect-ratio:1/1; border-radius:8px; background:linear-gradient(135deg,#1e293b,#312e81); color:#fde68a; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; padding:14px;',
-          innerHTML: `<div style="font-size:44px;">🐶📸</div><div style="font-size:13px; font-weight:800;">${photo.title}</div><div style="font-size:10.5px; color:#cbd5e1;">GitHub의 <strong>${photo.file}</strong> 위치에 실제 강아지 사진을 넣으면 이곳에 크게 표시됩니다!</div>`
-        }));
-      };
-
-      const cap = document.createElement('div');
-      cap.style.cssText = 'margin-top:8px; font-size:13px; font-weight:900;';
-      cap.textContent = `Ch.${photo.chapter}-${photo.stage} 클리어 기념 · ${photo.title}`;
-
-      frame.appendChild(img);
-      frame.appendChild(cap);
-      bodyEl.appendChild(frame);
-      modal.classList.add('open');
-    },
-
-    renderAlbumTab(body) {
+    /* ------------------------------------------------------------------------
+       TAB 4: 📸 강아지 앨범 (20장 컬렉션 + 확대 뷰어)
+       ------------------------------------------------------------------------ */
+    renderAlbumTab(box) {
       const d = AJI.Save.data;
-      const unlockedCount = Object.keys(d.unlockedAlbums).filter(k => d.unlockedAlbums[k]).length;
+      const unlockedCnt = Object.keys(d.unlockedAlbums || {}).length;
 
       const card = document.createElement('div');
       card.className = 'lobby-card';
+      card.innerHTML = `
+        <div class="lobby-card-title">
+          <span>📸 아지 추억 앨범 (${unlockedCnt}/20장 수집)</span>
+          <button class="mini-action-btn blue" id="btn-test-unlock-album">🧪 테스트 1장 해금</button>
+        </div>
+        <div style="font-size:10.5px; color:#cbd5e1;">
+          각 챕터 x-4(중간보스), x-8(최종보스) 클리어 시 실제 강아지 사진이 해금됩니다!
+        </div>
+        <div class="lobby-grid-4" id="album-grid"></div>
+      `;
 
-      const header = document.createElement('div');
-      header.className = 'lobby-card-title';
-      header.innerHTML = `<span>📸 강아지 앨범 (${unlockedCount} / 20)</span>`;
-
-      const prevToggle = document.createElement('button');
-      prevToggle.className = 'mini-btn ' + (this.albumPreviewAll ? 'gold' : '');
-      prevToggle.textContent = this.albumPreviewAll ? '🔓 미리보기 ON' : '👁️ 테스트 미리보기';
-      prevToggle.onclick = () => {
-        this.albumPreviewAll = !this.albumPreviewAll;
-        this.render();
-      };
-      header.appendChild(prevToggle);
-      card.appendChild(header);
-
-      const hint = document.createElement('div');
-      hint.style.cssText = 'font-size:10.5px; color:#cbd5e1;';
-      hint.textContent = '각 챕터의 4스테이지(중간보스)와 8스테이지(최종보스)를 클리어하면 실제 강아지 사진이 해금됩니다!';
-      card.appendChild(hint);
-
-      const grid = document.createElement('div');
-      grid.className = 'lobby-grid-3';
-
-      AJI.ALBUM_PHOTOS.forEach(photo => {
-        const unlocked = Boolean(d.unlockedAlbums[photo.num] || this.albumPreviewAll);
-        const el = document.createElement('div');
-        el.className = 'album-card' + (unlocked ? '' : ' locked');
-
-        const box = document.createElement('div');
-        box.className = 'album-photo-box';
-
-        if (unlocked) {
-          const im = document.createElement('img');
-          im.src = photo.file;
-          im.onerror = () => {
-            box.innerHTML = `<span style="font-size:22px;">🐶</span>`;
-          };
-          box.appendChild(im);
-        } else {
-          box.innerHTML = `<span style="font-size:18px;">🔒</span>`;
+      card.querySelector('#btn-test-unlock-album').onclick = () => {
+        const locked = AJI.ALBUM_PHOTOS.find(p => !d.unlockedAlbums[p.num]);
+        if (locked) {
+          d.unlockedAlbums[locked.num] = true;
+          AJI.Save.save();
+          this.renderTab();
         }
+      };
 
-        const cap = document.createElement('div');
-        cap.className = 'album-caption';
-        cap.textContent = unlocked ? `#${photo.num} ${photo.title}` : `${photo.chapter}-${photo.stage} 보스`;
-
-        el.appendChild(box);
-        el.appendChild(cap);
-        el.onclick = () => {
-          if (!unlocked) {
-            this.showToast(`Ch.${photo.chapter}-${photo.stage} 보스를 처치하면 해금됩니다!`);
-            return;
-          }
+      const ag = card.querySelector('#album-grid');
+      AJI.ALBUM_PHOTOS.forEach(photo => {
+        const unlocked = Boolean(d.unlockedAlbums[photo.num]);
+        const item = document.createElement('div');
+        item.className = 'album-card' + (unlocked ? '' : ' locked');
+        item.innerHTML = `
+          <div class="album-thumb">
+            ${unlocked
+              ? `<img src="${photo.file}" alt="${photo.title}" onerror="this.style.display='none'; this.parentElement.textContent='🐶'">`
+              : '🔒'}
+          </div>
+          <div style="font-size:9px; color:${unlocked ? '#fde68a' : '#94a3b8'}; line-height:1.2;">
+            #${photo.num} ${photo.chapter}-${photo.stage}
+          </div>
+        `;
+        item.onclick = () => {
+          if (!unlocked) return;
           this.openAlbumViewer(photo);
         };
-        grid.appendChild(el);
+        ag.appendChild(item);
       });
-
-      card.appendChild(grid);
-      body.appendChild(card);
+      box.appendChild(card);
     },
 
-    /* ========================================================================
-       TAB 5: 상점 (3종 가챠 + 50회 천장 + 확정 구매 + 스탬프 교환소)
-       ======================================================================== */
-    rollRarity4(pityCount) {
-      if (pityCount >= 49) return 'legendary'; // 50회 천장 확정!
-      const r = Math.random() * 100;
-      if (r < 3) return 'legendary';
-      if (r < 15) return 'epic';
-      if (r < 45) return 'rare';
-      return 'common';
+    openAlbumViewer(photo) {
+      const modal = document.getElementById('album-viewer-modal');
+      const title = document.getElementById('album-viewer-title');
+      const body = document.getElementById('album-viewer-body');
+      if (!modal || !body) return;
+      if (title) title.textContent = `📸 #${photo.num} ${photo.title}`;
+      body.innerHTML = `
+        <img src="${photo.file}" alt="${photo.title}"
+          style="max-width:100%; max-height:360px; border-radius:12px; border:2px solid #facc15; object-fit:contain;"
+          onerror="this.outerHTML='<div style=\\'padding:26px; text-align:center; color:#fde68a;\\'>🐶 아직 ${photo.file} 파일이 올라가지 않았습니다.<br><span style=\\'font-size:11px; color:#94a3b8;\\'>images/album/ 폴더에 사진을 넣으면 바로 보입니다!</span></div>'">
+        <div style="font-size:12px; color:#e2e8f0; margin-top:6px;">Ch.${photo.chapter}-${photo.stage} 보스 클리어 기념 사진</div>
+      `;
+      modal.classList.add('open');
     },
 
-    doAnimalGacha(count) {
+    /* ------------------------------------------------------------------------
+       TAB 5: 🎁 상점 (테스트 재화 리필 + 3종 가챠 + 50천장 + 마일리지 교환소)
+       ------------------------------------------------------------------------ */
+    pullAnimalGacha(count) {
+      const cost = count === 10 ? 900 : 100;
       const d = AJI.Save.data;
-      const cost = count === 10 ? 450 : 50;
-      if (d.gem < cost) { this.showToast(`보석이 부족합니다! (${cost}💎 필요)`); return; }
-
+      if (d.gem < cost) return;
       d.gem -= cost;
-      d.stamp += count;
-      const results = [];
+      d.stamp = (d.stamp || 0) + count;
 
+      const results = [];
       for (let i = 0; i < count; i++) {
         const aid = AJI.ANIMAL_IDS[Math.floor(Math.random() * AJI.ANIMAL_IDS.length)];
         const def = AJI.ANIMALS[aid];
         const isNew = !d.ownedAnimals[aid];
-        if (isNew) {
-          d.ownedAnimals[aid] = { level: 1, cards: 1, costume: '' };
-        } else {
-          d.ownedAnimals[aid].cards += 1;
-        }
+        const cardsGain = isNew ? 1 : (2 + Math.floor(Math.random() * 4));
+        if (isNew) d.ownedAnimals[aid] = { level: 1, cards: 1, costume: '' };
+        else d.ownedAnimals[aid].cards += cardsGain;
+
         results.push({
-          rarity: isNew ? 'epic' : 'common',
-          icon: '🐾',
-          name: def.name,
-          tag: isNew ? 'NEW!' : '+1카드'
+          rarity: isNew ? 'epic' : (cardsGain >= 4 ? 'rare' : 'common'),
+          title: `${def.name} (${def.names[0]})`,
+          sub: isNew ? '🎉 NEW 해금! (Lv.1)' : `카드 +${cardsGain}장 (총 ${d.ownedAnimals[aid].cards}장)`
         });
       }
-
       AJI.Save.save();
-      this.lastGachaTitle = `🐾 동물 뽑기 ${count}회 결과 (스탬프 +${count})`;
+      this.lastGachaTitle = `🐾 동물 뽑기 ${count}회 결과 (🎟️ 스탬프 +${count})`;
       this.lastGachaResults = results;
-      this.render();
+      this.renderTab();
     },
 
-    doCostumeGacha(count) {
+    pullCostumeGacha(count) {
+      const cost = count === 10 ? 1350 : 150;
       const d = AJI.Save.data;
-      const cost = count === 10 ? 720 : 80;
-      if (d.gem < cost) { this.showToast(`보석이 부족합니다! (${cost}💎 필요)`); return; }
-
+      if (d.gem < cost) return;
       d.gem -= cost;
-      d.stamp += count;
-      const results = [];
+      d.stamp = (d.stamp || 0) + count;
 
+      const results = [];
       for (let i = 0; i < count; i++) {
-        const rarity = this.rollRarity4(d.costumePity);
+        const pityHit = (d.costumePity || 0) >= 49;
+        const rarity = rollGachaRarity(d.costumePity || 0);
         if (rarity === 'legendary') d.costumePity = 0;
-        else d.costumePity++;
+        else d.costumePity = (d.costumePity || 0) + 1;
 
         const pool = AJI.COSTUME_THEMES.filter(t => t.rarity === rarity);
         const pick = pool[Math.floor(Math.random() * pool.length)] || AJI.COSTUME_THEMES[0];
-
         const isNew = !d.ownedCostumes[pick.id];
         if (isNew) {
           d.ownedCostumes[pick.id] = { level: 1, count: 1 };
@@ -1195,37 +826,35 @@
           d.ownedCostumes[pick.id].count++;
           d.ownedCostumes[pick.id].level++;
         }
+
         results.push({
           rarity: pick.rarity,
-          icon: '👗',
-          name: pick.name,
-          tag: isNew ? 'NEW!' : `Lv.${d.ownedCostumes[pick.id].level}↑`
+          title: `${RARITY_ICON[pick.rarity]} ${pick.name} 코스튬`,
+          sub: (pityHit ? '👑천장! ' : '') + (isNew ? 'NEW 획득!' : `중복 Lv.${d.ownedCostumes[pick.id].level} UP!`)
         });
       }
-
       AJI.Save.save();
-      this.lastGachaTitle = `👗 코스튬 뽑기 ${count}회 결과 (스탬프 +${count})`;
+      this.lastGachaTitle = `👗 코스튬 뽑기 ${count}회 결과 (천장 ${d.costumePity}/50)`;
       this.lastGachaResults = results;
-      this.render();
+      this.renderTab();
     },
 
-    doTreasureGacha(count) {
+    pullTreasureGacha(count) {
+      const cost = count === 10 ? 1350 : 150;
       const d = AJI.Save.data;
-      const cost = count === 10 ? 720 : 80;
-      if (d.gem < cost) { this.showToast(`보석이 부족합니다! (${cost}💎 필요)`); return; }
-
+      if (d.gem < cost) return;
       d.gem -= cost;
-      d.stamp += count;
-      const results = [];
+      d.stamp = (d.stamp || 0) + count;
 
+      const results = [];
       for (let i = 0; i < count; i++) {
-        const rarity = this.rollRarity4(d.treasurePity);
+        const pityHit = (d.treasurePity || 0) >= 49;
+        const rarity = rollGachaRarity(d.treasurePity || 0);
         if (rarity === 'legendary') d.treasurePity = 0;
-        else d.treasurePity++;
+        else d.treasurePity = (d.treasurePity || 0) + 1;
 
         const pool = AJI.TREASURES.filter(t => t.rarity === rarity);
         const pick = pool[Math.floor(Math.random() * pool.length)] || AJI.TREASURES[0];
-
         const isNew = !d.ownedTreasures[pick.id];
         if (isNew) {
           d.ownedTreasures[pick.id] = { level: 1, count: 1 };
@@ -1233,229 +862,188 @@
           d.ownedTreasures[pick.id].count++;
           d.ownedTreasures[pick.id].level++;
         }
+
         results.push({
           rarity: pick.rarity,
-          icon: pick.icon,
-          name: pick.name.slice(0, 6),
-          tag: isNew ? 'NEW!' : `Lv.${d.ownedTreasures[pick.id].level}↑`
+          title: `${pick.icon} ${pick.name}`,
+          sub: (pityHit ? '👑천장! ' : '') + (isNew ? 'NEW 패시브!' : `중복 Lv.${d.ownedTreasures[pick.id].level} UP!`)
         });
       }
-
       AJI.Save.save();
-      this.lastGachaTitle = `🧸 애착보물 뽑기 ${count}회 결과 (스탬프 +${count})`;
+      this.lastGachaTitle = `🧸 애착보물 뽑기 ${count}회 결과 (천장 ${d.treasurePity}/50)`;
       this.lastGachaResults = results;
-      this.render();
+      this.renderTab();
     },
 
-    renderShopTab(body) {
+    renderShopTab(box) {
       const d = AJI.Save.data;
 
-      // 최근 뽑기 결과 카드
-      if (this.lastGachaResults.length > 0) {
-        const resCard = document.createElement('div');
-        resCard.className = 'lobby-card';
-        resCard.innerHTML = `<div class="lobby-card-title"><span>🎉 ${this.lastGachaTitle}</span></div>`;
-        const grid = document.createElement('div');
-        grid.className = 'gacha-results-grid';
-        this.lastGachaResults.forEach(r => {
-          const chip = document.createElement('div');
-          chip.className = `gacha-res-chip ${r.rarity}`;
-          chip.innerHTML = `<div style="font-size:15px;">${r.icon}</div><div style="font-weight:800; color:#fff;">${r.name}</div><div style="color:#fde047; font-size:8px;">${r.tag}</div>`;
-          grid.appendChild(chip);
+      // 테스트 계정 전용 재화 리필 바
+      const testBar = document.createElement('div');
+      testBar.className = 'test-bar';
+      testBar.innerHTML = `
+        <div style="font-size:11px; color:#a7f3d0;">
+          🧪 테스트 계정 모드 · 🎟️ 스탬프 <strong style="color:#fde047;">${d.stamp || 0}</strong>
+        </div>
+        <div style="display:flex; gap:5px;">
+          <button class="mini-action-btn green" id="btn-test-refill">💰 재화 +10만 리필</button>
+          <button class="mini-action-btn red" id="btn-test-reset">🔄 초기화</button>
+        </div>
+      `;
+      testBar.querySelector('#btn-test-refill').onclick = () => {
+        d.ajiCoin += 100000;
+        d.gem += 100000;
+        d.stamp = (d.stamp || 0) + 100;
+        AJI.Save.save();
+        this.renderTab();
+      };
+      testBar.querySelector('#btn-test-reset').onclick = () => {
+        if (!confirm('세이브를 초기화하고 테스트 재화를 다시 채울까요?')) return;
+        AJI.Save.reset();
+        ensureTestAccountCurrencies();
+        this.lastGachaResults = null;
+        this.renderTab();
+      };
+      box.appendChild(testBar);
+
+      // 최근 가챠 결과 박스
+      if (this.lastGachaResults && this.lastGachaResults.length > 0) {
+        const resBox = document.createElement('div');
+        resBox.className = 'gacha-result-box';
+        resBox.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; font-size:12px; color:#fde047;">
+            <span>${this.lastGachaTitle}</span>
+            <button class="mini-action-btn" id="btn-close-gacha-res">닫기</button>
+          </div>
+          <div class="gacha-result-grid" id="gacha-res-grid"></div>
+        `;
+        const rg = resBox.querySelector('#gacha-res-grid');
+        this.lastGachaResults.forEach(item => {
+          const el = document.createElement('div');
+          el.className = `gacha-item ${item.rarity}`;
+          el.innerHTML = `
+            <div style="color:#fff;">${item.title}</div>
+            <div style="font-size:9.5px; color:#fde68a;">${item.sub}</div>
+          `;
+          rg.appendChild(el);
         });
-        resCard.appendChild(grid);
-        body.appendChild(resCard);
+        resBox.querySelector('#btn-close-gacha-res').onclick = () => {
+          this.lastGachaResults = null;
+          this.renderTab();
+        };
+        box.appendChild(resBox);
       }
 
-      // 1) 3종 가챠 카드
-      const gachaCard = document.createElement('div');
-      gachaCard.className = 'lobby-card';
-      gachaCard.innerHTML = `<div class="lobby-card-title"><span>🎁 스페셜 뽑기</span><span style="font-size:10.5px; color:#fde68a;">🐾 스탬프: ${d.stamp}개</span></div>`;
-
-      // 동물 뽑기
-      const b1 = document.createElement('div');
-      b1.className = 'gacha-box';
-      b1.innerHTML = `<div style="font-size:12px; font-weight:800; color:#93c5fd;">🐾 동물 동료 뽑기 (15종 · 중복 카드 누적 레벨업)</div>`;
-      const r1 = document.createElement('div');
-      r1.className = 'gacha-btn-row';
-      const a1 = document.createElement('button'); a1.className = 'gacha-btn'; a1.textContent = '1회 뽑기 (50💎)'; a1.onclick = () => this.doAnimalGacha(1);
-      const a10 = document.createElement('button'); a10.className = 'gacha-btn ten'; a10.textContent = '10회 뽑기 (450💎)'; a10.onclick = () => this.doAnimalGacha(10);
-      r1.appendChild(a1); r1.appendChild(a10); b1.appendChild(r1);
-      gachaCard.appendChild(b1);
-
-      // 코스튬 뽑기 (50회 천장)
-      const b2 = document.createElement('div');
-      b2.className = 'gacha-box';
-      b2.innerHTML = `
-        <div style="font-size:12px; font-weight:800; color:#f472b6;">👗 코스튬 뽑기 (9종 테마 · 중복 자동 레벨업)</div>
-        <div class="pity-bar-wrap">
-          <div class="pity-fill" style="width:${(d.costumePity / 50) * 100}%"></div>
-          <span class="pity-text">전설 확정 천장: ${d.costumePity} / 50회</span>
+      // ① 동물 뽑기 (천장 없음)
+      const c1 = document.createElement('div');
+      c1.className = 'lobby-card';
+      c1.innerHTML = `
+        <div class="lobby-card-title">
+          <span>🐾 동물 동료 뽑기 (15종 전체)</span>
+          <span class="tag-chip">미보유 즉시 해금</span>
+        </div>
+        <div style="font-size:10.5px; color:#cbd5e1;">미보유 동물 첫 획득 시 Lv.1 합류 · 중복 카드는 편성 탭에서 레벨업!</div>
+        <div class="gacha-btn-row">
+          <button class="gacha-btn" id="btn-gacha-animal-1" ${d.gem >= 100 ? '' : 'disabled'}>1회 뽑기 · 💎100</button>
+          <button class="gacha-btn ten" id="btn-gacha-animal-10" ${d.gem >= 900 ? '' : 'disabled'}>10회 뽑기 · 💎900</button>
         </div>
       `;
-      const r2 = document.createElement('div');
-      r2.className = 'gacha-btn-row';
-      const c1 = document.createElement('button'); c1.className = 'gacha-btn'; c1.textContent = '1회 뽑기 (80💎)'; c1.onclick = () => this.doCostumeGacha(1);
-      const c10 = document.createElement('button'); c10.className = 'gacha-btn ten'; c10.textContent = '10회 뽑기 (720💎)'; c10.onclick = () => this.doCostumeGacha(10);
-      r2.appendChild(c1); r2.appendChild(c10); b2.appendChild(r2);
-      gachaCard.appendChild(b2);
+      c1.querySelector('#btn-gacha-animal-1').onclick = () => this.pullAnimalGacha(1);
+      c1.querySelector('#btn-gacha-animal-10').onclick = () => this.pullAnimalGacha(10);
+      box.appendChild(c1);
 
-      // 애착보물 뽑기 (50회 천장)
-      const b3 = document.createElement('div');
-      b3.className = 'gacha-box';
-      b3.innerHTML = `
-        <div style="font-size:12px; font-weight:800; color:#fde047;">🧸 애착보물 뽑기 (8종 전체 패시브 · 중복 레벨업)</div>
-        <div class="pity-bar-wrap">
-          <div class="pity-fill" style="width:${(d.treasurePity / 50) * 100}%"></div>
-          <span class="pity-text">전설 확정 천장: ${d.treasurePity} / 50회</span>
+      // ② 코스튬 뽑기 (4등급 + 50회 천장)
+      const c2 = document.createElement('div');
+      c2.className = 'lobby-card';
+      c2.innerHTML = `
+        <div class="lobby-card-title">
+          <span>👗 코스튬 뽑기 (9종 테마 · 2/4/6세트)</span>
+          <span class="tag-chip gold">전설 천장 ${d.costumePity || 0}/50</span>
+        </div>
+        <div style="font-size:10.5px; color:#cbd5e1;">일반/희귀/영웅/전설 4등급 · 중복 시 자동 레벨업 · 50회 전설 확정!</div>
+        <div class="gacha-btn-row">
+          <button class="gacha-btn" id="btn-gacha-cos-1" ${d.gem >= 150 ? '' : 'disabled'}>1회 뽑기 · 💎150</button>
+          <button class="gacha-btn ten" id="btn-gacha-cos-10" ${d.gem >= 1350 ? '' : 'disabled'}>10회 뽑기 · 💎1,350</button>
         </div>
       `;
-      const r3 = document.createElement('div');
-      r3.className = 'gacha-btn-row';
-      const t1 = document.createElement('button'); t1.className = 'gacha-btn'; t1.textContent = '1회 뽑기 (80💎)'; t1.onclick = () => this.doTreasureGacha(1);
-      const t10 = document.createElement('button'); t10.className = 'gacha-btn ten'; t10.textContent = '10회 뽑기 (720💎)'; t10.onclick = () => this.doTreasureGacha(10);
-      r3.appendChild(t1); r3.appendChild(t10); b3.appendChild(r3);
-      gachaCard.appendChild(b3);
+      c2.querySelector('#btn-gacha-cos-1').onclick = () => this.pullCostumeGacha(1);
+      c2.querySelector('#btn-gacha-cos-10').onclick = () => this.pullCostumeGacha(10);
+      box.appendChild(c2);
 
-      body.appendChild(gachaCard);
+      // ③ 애착보물 뽑기 (4등급 + 50회 천장)
+      const c3 = document.createElement('div');
+      c3.className = 'lobby-card';
+      c3.innerHTML = `
+        <div class="lobby-card-title">
+          <span>🧸 애착보물 뽑기 (전체 영구 패시브)</span>
+          <span class="tag-chip gold">전설 천장 ${d.treasurePity || 0}/50</span>
+        </div>
+        <div style="font-size:10.5px; color:#cbd5e1;">보유만 해도 전체 공격력·공속·시작골드·아지 체력 영구 상승!</div>
+        <div class="gacha-btn-row">
+          <button class="gacha-btn" id="btn-gacha-tr-1" ${d.gem >= 150 ? '' : 'disabled'}>1회 뽑기 · 💎150</button>
+          <button class="gacha-btn ten" id="btn-gacha-tr-10" ${d.gem >= 1350 ? '' : 'disabled'}>10회 뽑기 · 💎1,350</button>
+        </div>
+      `;
+      c3.querySelector('#btn-gacha-tr-1').onclick = () => this.pullTreasureGacha(1);
+      c3.querySelector('#btn-gacha-tr-10').onclick = () => this.pullTreasureGacha(10);
+      box.appendChild(c3);
 
-      // 2) 보유 애착보물 현황 카드
-      const trCard = document.createElement('div');
-      trCard.className = 'lobby-card';
-      const trOwnedCnt = Object.keys(d.ownedTreasures).length;
-      trCard.innerHTML = `<div class="lobby-card-title"><span>🧸 보유 애착보물 패시브 (${trOwnedCnt}/${AJI.TREASURES.length})</span></div>`;
-      const trGrid = document.createElement('div');
-      trGrid.className = 'lobby-grid-2';
-      AJI.TREASURES.forEach(tr => {
-        const own = d.ownedTreasures[tr.id];
-        const cell = document.createElement('div');
-        cell.style.cssText = `background:rgba(12,16,28,0.8); border:1px solid ${own ? RARITY_KO[tr.rarity].color : '#334155'}; border-radius:8px; padding:6px; opacity:${own ? 1 : 0.45};`;
-        const val = own ? (tr.base + (own.level - 1) * tr.step) : tr.base;
-        const valStr = tr.stat.includes('Pct') ? `+${Math.round(val * 100)}%` : `+${val}`;
-        cell.innerHTML = `
-          <div style="font-size:11px; font-weight:800;">${tr.icon} ${tr.name} ${own ? `<span style="color:#fde047;">Lv.${own.level}</span>` : ''}</div>
-          <div style="font-size:9.5px; color:#cbd5e1;">${tr.desc} (${valStr})</div>
-        `;
-        trGrid.appendChild(cell);
-      });
-      trCard.appendChild(trGrid);
-      body.appendChild(trCard);
-
-      // 3) 보석 확정 구매 & 스탬프 교환소
-      const exCard = document.createElement('div');
-      exCard.className = 'lobby-card';
-      exCard.innerHTML = `<div class="lobby-card-title"><span>💎 확정 픽업 &amp; 🐾 아지 스탬프 교환소</span></div>`;
-
-      const deals = [
-        {
-          label: '👑 전설 코스튬 [천사] 확정 교환',
-          sub: '스탬프 30개 소모',
-          can: d.stamp >= 30,
-          btnTxt: '30🐾 교환',
-          run: () => {
-            d.stamp -= 30;
-            if (!d.ownedCostumes.angel) d.ownedCostumes.angel = { level: 1, count: 1 };
-            else { d.ownedCostumes.angel.level++; d.ownedCostumes.angel.count++; }
-            AJI.Save.save();
-            this.showToast('👑 전설 코스튬 [천사] 획득 완료!');
-            this.render();
-          }
-        },
-        {
-          label: '⚙️ 전설 애착보물 [미니 무한의 태엽]',
-          sub: '스탬프 30개 소모 · 전체 공격력 극대화',
-          can: d.stamp >= 30,
-          btnTxt: '30🐾 교환',
-          run: () => {
-            d.stamp -= 30;
-            if (!d.ownedTreasures.tr_core) d.ownedTreasures.tr_core = { level: 1, count: 1 };
-            else { d.ownedTreasures.tr_core.level++; d.ownedTreasures.tr_core.count++; }
-            AJI.Save.save();
-            this.showToast('⚙️ 전설 보물 [미니 무한의 태엽] 획득 완료!');
-            this.render();
-          }
-        },
-        {
-          label: '🐺 오늘의 픽업 동물 [늑대] 확정 영입',
-          sub: '보석 250개 · 보스 특화 치명타 딜러',
-          can: d.gem >= 250,
-          btnTxt: '250💎 구매',
-          run: () => {
-            d.gem -= 250;
-            if (!d.ownedAnimals.wolf) d.ownedAnimals.wolf = { level: 1, cards: 1, costume: '' };
-            else d.ownedAnimals.wolf.cards += 5;
-            AJI.Save.save();
-            this.showToast('🐺 [늑대] 확정 영입 완료!');
-            this.render();
-          }
-        }
-      ];
-
-      deals.forEach(dl => {
-        const row = document.createElement('div');
-        row.className = 'aji-upg-row';
-        row.innerHTML = `<div><div style="font-size:11.5px; font-weight:800;">${dl.label}</div><div style="font-size:9.5px; color:#94a3b8;">${dl.sub}</div></div>`;
-        const btn = document.createElement('button');
-        btn.className = 'mini-btn gold';
-        btn.disabled = !dl.can;
-        btn.textContent = dl.btnTxt;
-        btn.onclick = dl.run;
-        row.appendChild(btn);
-        exCard.appendChild(row);
-      });
-      body.appendChild(exCard);
-
-      // 4) 1인 개발자용 테스트 도구 카드
-      const devCard = document.createElement('div');
-      devCard.className = 'lobby-card';
-      devCard.innerHTML = `<div class="lobby-card-title"><span>🛠️ 개발자 테스트 도구</span><span style="font-size:9.5px; color:#94a3b8;">기능 테스트용</span></div>`;
-      const devRow = document.createElement('div');
-      devRow.className = 'dev-tools-row';
-
-      const mkDev = (txt, cls, fn) => {
-        const b = document.createElement('button');
-        b.className = `mini-btn ${cls}`;
-        b.textContent = txt;
-        b.onclick = fn;
-        return b;
+      // ④ 마일리지 확정 교환소 & 보유 보물 요약
+      const ownedTrs = AJI.TREASURES.filter(t => d.ownedTreasures[t.id]);
+      const c4 = document.createElement('div');
+      c4.className = 'lobby-card';
+      c4.innerHTML = `
+        <div class="lobby-card-title">
+          <span>🎟️ 아지 스탬프 확정 교환소 (보유: ${d.stamp || 0}개)</span>
+        </div>
+        <div class="lobby-grid-2">
+          <button class="mini-action-btn blue" id="btn-ex-legend-cos" ${(d.stamp || 0) >= 50 ? '' : 'disabled'}>🟡 전설 코스튬 확정 (🎟️50)</button>
+          <button class="mini-action-btn green" id="btn-ex-legend-tr" ${(d.stamp || 0) >= 50 ? '' : 'disabled'}>🟡 전설 애착보물 확정 (🎟️50)</button>
+        </div>
+        <div style="font-size:10px; color:#cbd5e1; margin-top:4px; line-height:1.4;">
+          <strong>보유 애착보물 (${ownedTrs.length}/${AJI.TREASURES.length}):</strong>
+          ${ownedTrs.length
+            ? ownedTrs.map(t => `${t.icon}${t.name}(Lv.${d.ownedTreasures[t.id].level})`).join(' · ')
+            : '아직 없음 — 위에서 애착보물 10회 뽑기를 눌러보세요!'}
+        </div>
+      `;
+      c4.querySelector('#btn-ex-legend-cos').onclick = () => {
+        if ((d.stamp || 0) < 50) return;
+        d.stamp -= 50;
+        const pool = AJI.COSTUME_THEMES.filter(t => t.rarity === 'legendary');
+        const pick = pool[Math.floor(Math.random() * pool.length)];
+        if (!d.ownedCostumes[pick.id]) d.ownedCostumes[pick.id] = { level: 1, count: 1 };
+        else { d.ownedCostumes[pick.id].count++; d.ownedCostumes[pick.id].level++; }
+        AJI.Save.save();
+        this.lastGachaTitle = '🎟️ 마일리지 확정 교환 완료!';
+        this.lastGachaResults = [{ rarity: 'legendary', title: `🟡 ${pick.name} 코스튬`, sub: `Lv.${d.ownedCostumes[pick.id].level} 획득!` }];
+        this.renderTab();
       };
-
-      devRow.appendChild(mkDev('+500🪙 코인', 'gold', () => {
-        d.ajiCoin += 500; AJI.Save.save(); this.showToast('+500 아지코인 지급!'); this.render();
-      }));
-      devRow.appendChild(mkDev('+1000💎 보석', 'green', () => {
-        d.gem += 1000; AJI.Save.save(); this.showToast('+1,000 보석 지급!'); this.render();
-      }));
-      devRow.appendChild(mkDev('15종 전체 해금', '', () => {
-        AJI.ANIMAL_IDS.forEach(aid => {
-          if (!d.ownedAnimals[aid]) d.ownedAnimals[aid] = { level: 1, cards: 5, costume: '' };
-          else d.ownedAnimals[aid].cards += 5;
-        });
-        AJI.Save.save(); this.showToast('🐾 15종 전체 동물 해금 & 카드 +5!'); this.render();
-      }));
-      devRow.appendChild(mkDev('세이브 초기화', 'red', () => {
-        if (!confirm('모든 세이브 데이터를 초기화할까요?')) return;
-        AJI.Save.reset();
-        this.lastGachaResults = [];
-        this.showToast('세이브 데이터가 초기화되었습니다.');
-        this.render();
-      }));
-
-      devCard.appendChild(devRow);
-      body.appendChild(devCard);
+      c4.querySelector('#btn-ex-legend-tr').onclick = () => {
+        if ((d.stamp || 0) < 50) return;
+        d.stamp -= 50;
+        const pool = AJI.TREASURES.filter(t => t.rarity === 'legendary');
+        const pick = pool[Math.floor(Math.random() * pool.length)];
+        if (!d.ownedTreasures[pick.id]) d.ownedTreasures[pick.id] = { level: 1, count: 1 };
+        else { d.ownedTreasures[pick.id].count++; d.ownedTreasures[pick.id].level++; }
+        AJI.Save.save();
+        this.lastGachaTitle = '🎟️ 마일리지 확정 교환 완료!';
+        this.lastGachaResults = [{ rarity: 'legendary', title: `${pick.icon} ${pick.name}`, sub: `Lv.${d.ownedTreasures[pick.id].level} 획득!` }];
+        this.renderTab();
+      };
+      box.appendChild(c4);
     },
 
     /* ========================================================================
-       3. 초기화 & 이벤트 연결
+       4. 초기화: 이벤트 바인딩 + 로비 우선 시작!
        ======================================================================== */
     init() {
-      injectFontAndLobbyStyles();
+      injectLobbyFontAndCSS();
+      ensureTestAccountCurrencies();
 
-      document.querySelectorAll('#lobby-nav .lobby-tab').forEach(btn => {
+      document.querySelectorAll('.lobby-tab').forEach(btn => {
         btn.addEventListener('click', () => {
-          this.currentTab = btn.dataset.tab;
-          this.updateTabButtons();
-          this.render();
+          this.open(btn.dataset.tab);
         });
       });
 
@@ -1468,23 +1056,24 @@
         });
       }
 
-      const closeViewer = () => {
-        const m = document.getElementById('album-viewer-modal');
-        if (m) m.classList.remove('open');
+      const closeAlbum = () => {
+        const modal = document.getElementById('album-viewer-modal');
+        if (modal) modal.classList.remove('open');
       };
-      const vx = document.getElementById('btn-album-viewer-x');
-      const vc = document.getElementById('btn-album-viewer-close');
-      if (vx) vx.addEventListener('click', closeViewer);
-      if (vc) vc.addEventListener('click', closeViewer);
+      const ax = document.getElementById('btn-album-viewer-x');
+      const ac = document.getElementById('btn-album-viewer-close');
+      if (ax) ax.addEventListener('click', closeAlbum);
+      if (ac) ac.addEventListener('click', closeAlbum);
 
+      // 이미지 비동기 로드 완료 시 로비 미리보기 즉시 갱신
       if (AJI.Assets && typeof AJI.Assets.onChange === 'function') {
         AJI.Assets.onChange(() => {
-          const sl = document.getElementById('screen-lobby');
-          if (sl && sl.classList.contains('active')) this.render();
+          if (this.isVisible()) this.renderTab();
         });
       }
 
-      this.renderTopBar();
+      // ★ 게임 접속 시 1-1 전투가 아닌 로비 화면부터 시작!
+      this.open('stage');
     }
   };
 
