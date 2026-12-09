@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>아지왕국 원정대 - 빠칭고 슬롯 타워디펜스</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div id="game-shell">
+
+  <!-- =========================================================
+       SCREEN A: BATTLE SCREEN (1~3단계 인게임 전투 화면)
+       ========================================================= -->
+  <div id="screen-battle" class="game-screen active">
+
+    <!-- 1. TOP HUD -->
+    <header id="top-hud">
+      <div class="hud-row">
+        <div class="hud-pill stage" id="hud-stage">1-1</div>
+        <div class="hud-pill wave" id="hud-wave">W 1/30</div>
+        <div class="wave-bar-wrap" title="다음 웨이브 자동 진행">
+          <div id="wave-progress-fill"></div>
+        </div>
+        <div class="hud-pill gold">💰 <span id="hud-gold">120</span>G</div>
+        <div class="hud-pill hp">❤️ <span id="hud-hp">100</span></div>
+      </div>
+      <div class="hud-row">
+        <button class="hud-btn lobby" id="btn-to-lobby">🏠 로비</button>
+        <button class="hud-btn" id="btn-pause">⏸ 일시정지</button>
+        <button class="hud-btn" id="btn-skip" disabled>⏩ 5s</button>
+        <button class="hud-btn boss" id="btn-boss-test">👹 보스전</button>
+        <button class="hud-btn img" id="btn-custom-img">🖼️ 이미지</button>
+      </div>
+    </header>
+
+    <!-- 2. BATTLE MAP AREA -->
+    <main id="map-container">
+      <canvas id="battle-canvas"></canvas>
+
+      <!-- Stage 3: Central Boss HP HUD (보스전 시 자동 표시) -->
+      <div id="boss-hud">
+        <div class="boss-hud-top">
+          <span id="boss-name">👹 톱니바퀴 나무꾼 로봇</span>
+          <span id="boss-skill-tag">점프 스턴 15s</span>
+        </div>
+        <div class="boss-hp-track">
+          <div id="boss-hp-fill"></div>
+          <span id="boss-hp-text">50,000 / 50,000</span>
+        </div>
+      </div>
+
+      <!-- Non-blocking Evolution & Alert Banner -->
+      <div id="evo-banner">✨ 2단계 진화! ✨</div>
+
+      <!-- Pause / Victory / Defeat Overlay -->
+      <div id="map-overlay">
+        <h2 id="overlay-title">일시정지</h2>
+        <p id="overlay-desc">전투와 타이머가 멈춰 있습니다.</p>
+        <div id="overlay-rewards"></div>
+        <div class="overlay-btn-row">
+          <button class="overlay-btn" id="overlay-action-btn">계속하기</button>
+          <button class="overlay-btn sub" id="overlay-lobby-btn" style="display:none;">로비로</button>
+        </div>
+      </div>
+    </main>
+
+    <!-- 3. MIDDLE TACTICAL STRIP (SLIM INSPECTOR + 2 AJI ACTIVE BUFFS) -->
+    <section id="middle-strip">
+      <div id="inspector-bar">
+        <div class="insp-empty">타워·대기실 탭: 정보/머지 | 잠긴 칸(🔒) 탭: 골드 해금</div>
+      </div>
+      <div id="buff-group">
+        <button class="buff-btn" id="btn-buff-atk" title="8초간 전체 타워 공격력 +40% (쿨타임 20초)">
+          <div class="buff-cd-fill" id="cd-fill-atk"></div>
+          <span class="buff-label">⚔️ 공버프</span>
+          <span class="buff-sub" id="sub-buff-atk">30G</span>
+        </button>
+        <button class="buff-btn" id="btn-buff-spd" title="8초간 전체 타워 공격속도 +50% (쿨타임 20초)">
+          <div class="buff-cd-fill" id="cd-fill-spd"></div>
+          <span class="buff-label">⚡ 공속버프</span>
+          <span class="buff-sub" id="sub-buff-spd">30G</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- 4. BOTTOM DOCK (ORNATE CLOCKWORK SLOT + VERTICAL LEVER + 2x4 BENCH) -->
+    <section id="bottom-area">
+      <!-- Left: Magical Clockwork Slot Machine + Ruby Lever -->
+      <div id="slot-section">
+        <div class="slot-machine-wrap">
+          <div class="treasure-cabinet" id="treasure-cabinet">
+            <span class="rivet tl"></span><span class="rivet tr"></span>
+            <span class="rivet bl"></span><span class="rivet br"></span>
+
+            <div class="cabinet-inner">
+              <!-- Ornate Crown: Clockwork Gear + Gems + Fever Gauge + Level + Info -->
+              <div class="slot-crown">
+                <div class="crown-left">
+                  <svg class="clockwork-gear" viewBox="0 0 24 24" fill="#fbbf24">
+                    <path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.61-.22l-2.39.96a7.28 7.28 0 0 0-1.63-.94l-.36-2.54a.5.5 0 0 0-.49-.42h-3.84a.5.5 0 0 0-.49.42l-.36 2.54c-.59.24-1.13.56-1.63.94l-2.39-.96a.5.5 0 0 0-.61.22L2.72 8.84a.5.5 0 0 0 .12.64l2.03 1.58c-.05.3-.07.62-.07.94s.02.64.07.94l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.12.22.37.3.61.22l2.39-.96c.5.38 1.04.7 1.63.94l.36 2.54c.05.24.25.42.49.42h3.84c.24 0 .44-.18.49-.42l.36-2.54c.59-.24 1.13-.56 1.63-.94l2.39.96c.24.08.49 0 .61-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"/>
+                  </svg>
+                  <div class="crown-gems">
+                    <span class="gem ruby"></span>
+                    <span class="gem sapphire"></span>
+                    <span class="gem emerald"></span>
+                  </div>
+                </div>
+
+                <div class="fever-wrap locked" id="fever-wrap" title="Lv.4 해금: 꽝 누적 100% 시 다음 스핀 1줄 확정 빙고">
+                  <div id="fever-fill"></div>
+                  <span id="fever-text">🔥 Lv.4</span>
+                </div>
+
+                <div class="crown-right">
+                  <span id="slot-lv-badge">Lv.1</span>
+                  <button id="btn-slot-info" title="슬롯머신 1~10단계 정보 및 강화">i 정보</button>
+                </div>
+              </div>
+
+              <!-- 3x3 Recessed Ivory-Gold Drum Reels -->
+              <div class="reel-window" id="reel-window">
+                <div class="reel-col" id="reel-col-0">
+                  <span class="hold-lock-badge">🔒</span>
+                  <div class="reel-strip" id="reel-strip-0"></div>
+                </div>
+                <div class="reel-col" id="reel-col-1">
+                  <span class="hold-lock-badge">🔒</span>
+                  <div class="reel-strip" id="reel-strip-1"></div>
+                </div>
+                <div class="reel-col" id="reel-col-2">
+                  <span class="hold-lock-badge">🔒</span>
+                  <div class="reel-strip" id="reel-strip-2"></div>
+                </div>
+                <svg id="bingo-svg" viewBox="0 0 300 300" preserveAspectRatio="none"></svg>
+              </div>
+
+              <!-- 3 Compact Brass HOLD Buttons -->
+              <div class="hold-row">
+                <button class="hold-btn" id="btn-hold-0" data-col="0">🔓 1열 고정</button>
+                <button class="hold-btn" id="btn-hold-1" data-col="1">🔓 2열 고정</button>
+                <button class="hold-btn" id="btn-hold-2" data-col="2">🔓 3열 고정</button>
+              </div>
+
+              <div id="slot-status">레버를 당겨 소환!</div>
+
+              <!-- Spin & Upgrade Buttons -->
+              <div class="slot-action-row">
+                <button class="slot-btn" id="btn-spin-main">🎰 스핀 10G</button>
+                <button class="slot-btn" id="btn-slot-upgrade">⚙️ 강화 Lv.1→2 · 50G</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Front-View Vertical-Pull Ruby Lever -->
+          <div id="lever-assembly" title="손잡이를 아래로 당겨 스핀">
+            <div class="lever-socket"></div>
+            <div id="lever-shaft"></div>
+            <div id="lever-knob"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: 2x4 Waiting Bench (8 Slots) -->
+      <div id="bench-section">
+        <div class="bench-header">
+          <span>대기실</span>
+          <span id="bench-count">(0/8)</span>
+        </div>
+        <div id="bench-grid"></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- =========================================================
+       SCREEN B: OUTGAME LOBBY HUB (4단계 로비 5대 메뉴)
+       ========================================================= -->
+  <div id="screen-lobby" class="game-screen">
+    <header id="lobby-top-bar">
+      <div class="lobby-brand">🐾 아지왕국 원정대</div>
+      <div class="lobby-currencies">
+        <span class="hud-pill gold">🪙 <span id="lobby-aji-coin">0</span></span>
+        <span class="hud-pill gem">💎 <span id="lobby-gem">0</span></span>
+        <button class="hud-btn img" id="btn-lobby-img">🖼️ 이미지</button>
+      </div>
+    </header>
+
+    <main id="lobby-content">
+      <!-- lobby.js가 선택된 탭(전투/편성/아지/앨범/상점)을 렌더링 -->
+    </main>
+
+    <nav id="lobby-nav">
+      <button class="lobby-tab active" data-tab="stage"><span>⚔️</span><em>전투</em></button>
+      <button class="lobby-tab" data-tab="team"><span>🐾</span><em>편성</em></button>
+      <button class="lobby-tab" data-tab="aji"><span>👑</span><em>아지</em></button>
+      <button class="lobby-tab" data-tab="album"><span>📸</span><em>앨범</em></button>
+      <button class="lobby-tab" data-tab="shop"><span>🎁</span><em>상점</em></button>
+    </nav>
+  </div>
+
+  <!-- =========================================================
+       MODALS (1: 내 이미지, 2: 슬롯 정보, 3: 로그라이크 3택, 4: 앨범 뷰어)
+       ========================================================= -->
+
+  <!-- MODAL 1: CUSTOM IMAGE ASSET TESTER -->
+  <div id="asset-modal" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>🖼️ 내 이미지 테스트 (즉시 교체)</h3>
+        <button class="modal-close-x" id="btn-modal-x">✕</button>
+      </div>
+      <div class="modal-body" id="asset-modal-body"></div>
+      <div class="modal-footer">
+        <div class="dev-tools-row">
+          <select class="dev-select" id="dev-animal-select"></select>
+          <button class="dev-btn" id="dev-spawn-1">Lv.1</button>
+          <button class="dev-btn" id="dev-spawn-5">Lv.5</button>
+          <button class="dev-btn" id="dev-spawn-8">Lv.8</button>
+          <button class="dev-btn gold" id="dev-add-gold">+500G</button>
+          <button class="dev-btn" id="dev-open-rl">특성3택</button>
+        </div>
+        <div class="dev-tools-row">
+          <button class="dev-btn danger" id="btn-reset-all-img">이미지 초기화</button>
+          <button class="dev-btn primary" id="btn-close-resume">닫기 및 게임 재개</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: SLOT MACHINE 1~10 TIER INFO & UPGRADE -->
+  <div id="slot-info-modal" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>⚙️ 슬롯머신 정보 &amp; 강화 (Lv.1~10)</h3>
+        <button class="modal-close-x" id="btn-slot-info-x">✕</button>
+      </div>
+      <div class="modal-body" id="slot-info-body"></div>
+      <div class="modal-footer">
+        <div class="slot-modal-actions">
+          <button class="dev-btn gold" id="btn-modal-upgrade">강화</button>
+          <button class="dev-btn primary" id="btn-slot-info-close">닫기</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: STAGE 3 ROGUELIKE 3-CHOICE TRAIT POPUP -->
+  <div id="roguelike-modal" class="modal-backdrop">
+    <div class="modal-card rl-card-shell">
+      <div class="modal-head">
+        <div class="rl-head-title">
+          <h3>✨ 원정 특성 선택</h3>
+          <span id="rl-rarity-badge" class="rarity-badge common">하급</span>
+        </div>
+        <span id="rl-wave-tag" class="rl-wave-tag">W3 돌파</span>
+      </div>
+      <div class="modal-body" id="rl-body">
+        <p id="rl-subtitle" class="rl-subtitle">동일 등급 특성 3개 중 1개를 선택하세요!</p>
+        <div id="rl-cards" class="rl-cards-list"></div>
+        <div id="rl-owned-summary" class="rl-owned-summary"></div>
+      </div>
+      <div class="modal-footer">
+        <div class="slot-modal-actions">
+          <button class="dev-btn gold" id="btn-rl-reroll" style="flex:1; height:40px;">🎲 동일 등급 리롤 (20G)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 4: STAGE 4 ALBUM PHOTO VIEWER -->
+  <div id="album-viewer-modal" class="modal-backdrop">
+    <div class="modal-card" style="max-height:78%;">
+      <div class="modal-head">
+        <h3 id="album-viewer-title">📸 강아지 앨범</h3>
+        <button class="modal-close-x" id="btn-album-viewer-x">✕</button>
+      </div>
+      <div class="modal-body" id="album-viewer-body" style="align-items:center; justify-content:center;"></div>
+      <div class="modal-footer">
+        <button class="dev-btn primary" id="btn-album-viewer-close">닫기</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Global Drag Ghost & Hidden File Input -->
+<div id="drag-ghost"></div>
+<input type="file" id="hidden-file-input" accept="image/*" style="display:none">
+
+<!-- 4 JS Modules Loaded in Order (No CORS Issues on Local file:// or GitHub Pages) -->
+<script src="data.js"></script>
+<script src="slot.js"></script>
+<script src="battle.js"></script>
+<script src="lobby.js"></script>
+</body>
+</html>
