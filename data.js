@@ -1,13 +1,3 @@
-/* ============================================================================
-   《아지왕국 원정대》 data.js
-   [3파츠 시트 자동 3분할 + 곰 모험가 확정 좌표 + 유물 PNG 자동 로더 통합본]
-   1) images/costumes/{동물ID}_{테마ID}_sheet.png 자동 3등분(좌:head / 중:face / 우:back)
-      + 투명 여백 자동 크롭 + 안경/고글 렌즈 내부 반투명 처리 + 개별 PNG 폴백
-   2) AJI.PART_TRANSFORMS: 동물별 3파츠(x, y, scale, rot, flipH) 미세 좌표 테이블
-      (곰 확정 수치 반영: head 0.105/-0.490/0.38/2°, face 0.025/-0.210/0.45/2°, back 0.215/0.080/0.60/-4°)
-   3) AJI.Sprites.drawAnimalWithParts & createPartPreviewCanvas: 로비·전장 동일 비율 합성
-   4) images/treasures/{tr_id}.png 유물(애착보물) 자동 로더 추가
-   ============================================================================ */
 (() => {
   'use strict';
 
@@ -113,7 +103,7 @@
       spd: 1.0, range: [3.8, 3.8, 4.0], dmg: [0, 0, 200],
       color: '#0f766e', accent: '#99f6e4',
       tutorialDefault: false, tutorialReward: false,
-      desc: '주변 적 물리 방깎 오라 (3단 포탄 공격 추가)'
+      desc: '주변 적 방어력 감소(방깎) 오라 (3단 포탄 공격 추가)'
     },
     wolf: {
       id: 'wolf', name: '늑대', role: 'RangedDps', element: 'Physical', elementKo: '물리',
@@ -321,7 +311,7 @@
     { id: 'c07', rarity: 'common', name: '끈적한 바닥',     desc: '적 전체 이동속도 3% 감소',                    type: 'enemySlowPct', val: 0.03 },
     { id: 'c08', rarity: 'common', name: '망원경 I',        desc: '모든 타워 공격 사거리 +0.5칸',                type: 'allRangeAdd',  val: 0.5 },
     { id: 'c09', rarity: 'common', name: '소매치기 젤리',   desc: '아지 본체 타격 시 2% 확률로 1G 획득',         type: 'ajiGoldCh',    val: 0.02 },
-    { id: 'c10', rarity: 'common', name: '약점 노출',       desc: '적 전체 물리/마법 방어력 1 감소',             type: 'enemyDefDown', val: 1 },
+    { id: 'c10', rarity: 'common', name: '약점 노출',       desc: '적 전체 방어력 1 감소',                       type: 'enemyDefDown', val: 1 },
     { id: 'c11', rarity: 'common', name: '동물 복제기 I',   desc: '대기실의 Lv.1~2 동물 1마리 즉시 복제',        type: 'cloneBench',   val: 1, val2: 2 },
 
     { id: 'r01', rarity: 'rare',   name: '단골 할인',       desc: '슬롯 스핀 비용 2G 감소',                      type: 'spinDiscount', val: 2 },
@@ -331,8 +321,8 @@
     { id: 'r05', rarity: 'rare',   name: '망원경 II',       desc: '모든 타워 공격 사거리 +1.0칸',                type: 'allRangeAdd',  val: 1.0 },
     { id: 'r06', rarity: 'rare',   name: '영토 확장',       desc: '잠겨있는 배치 그리드 1칸 무료 영구 개방',     type: 'freeUnlock',   val: 1 },
     { id: 'r07', rarity: 'rare',   name: '마법 젤리',       desc: '아지 본체 젤리 발바닥 고정 피해 +20',         type: 'ajiDmgAdd',    val: 20 },
-    { id: 'r08', rarity: 'rare',   name: '관통탄',          desc: '물리 방어력 10% 무시',                        type: 'physPenPct',   val: 0.10 },
-    { id: 'r09', rarity: 'rare',   name: '마력 관통',       desc: '마법 방어력 10% 무시',                        type: 'magicPenPct',  val: 0.10 },
+    { id: 'r08', rarity: 'rare',   name: '관통탄',          desc: '물리 공격 시 적 방어력 10% 무시',             type: 'physPenPct',   val: 0.10 },
+    { id: 'r09', rarity: 'rare',   name: '마력 관통',       desc: '마법 공격 시 적 방어력 10% 추가 무시(기본50%+)', type: 'magicPenPct',  val: 0.10 },
     { id: 'r10', rarity: 'rare',   name: '밀렵꾼',          desc: '동물 타워 판매 시 획득 골드 +50%',            type: 'sellBonusPct', val: 0.50 },
     { id: 'r11', rarity: 'rare',   name: '동물 복제기 II',  desc: '대기실의 Lv.3~4 동물 1마리 즉시 복제',        type: 'cloneBench',   val: 3, val2: 4 },
 
@@ -993,10 +983,21 @@
     return (base + cardBonus) * (1 + (level - 1) * 0.25) * AJI.getTierMult(tier) * (1 + outBonus + extraPct);
   };
 
+  // ★ 전투 상성 안 B (단일 방어력 + 비대칭 물리/마법 + 아지 고정피해)
+  AJI.COMBAT_RULES = {
+    mode: 'singleDef_asymmetric',
+    magicBasePenPct: 0.50, // 마법 공격은 적 방어력 50% 기본 관통
+    maxTotalPenPct: 0.90,  // 관통 합계 상한 90%
+    defenseConst: 100      // 100 / (100 + effDef)
+  };
+
   AJI.calcActualDamage = function (baseDmg, defense, element, penPct = 0) {
     if (element === 'TrueDamage') return baseDmg;
-    const effDef = Math.max(0, defense * (1 - Math.min(0.8, penPct)));
-    return baseDmg * (100 / (100 + effDef));
+    const rules = AJI.COMBAT_RULES;
+    const innatePen = element === 'Magic' ? rules.magicBasePenPct : 0;
+    const totalPen = Math.min(rules.maxTotalPenPct, innatePen + Math.max(0, penPct || 0));
+    const effDef = Math.max(0, (defense || 0) * (1 - totalPen));
+    return baseDmg * (rules.defenseConst / (rules.defenseConst + effDef));
   };
 
   /* ==========================================================================
