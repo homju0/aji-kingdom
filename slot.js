@@ -1,5 +1,8 @@
 /* ============================================================================
-   《아지왕국 원정대》 slot.js (3회차 - 3x3 빠칭고 슬롯, 수직 레버, 10단계 기믹, 1줄 고정)
+   《아지왕국 원정대》 slot.js (5단계 업데이트 - sound.js 연동 + 2배속 대응)
+   - 3x3 빠칭고 드럼 릴 순차 정지(1→2→3열) + 정면 수직 루비 레버
+   - 1~10단계 슬롯 업그레이드 기믹 전체 + 세로 1줄 고정(HOLD)
+   - AJI.Sound 연동: 레버, 1/2/3열 정지음, 빙고/잭팟, 동전 환급, 강화, 클릭/에러
    ============================================================================ */
 (() => {
   'use strict';
@@ -18,17 +21,30 @@
     { cells: [[0, 2], [1, 1], [2, 0]], isDiag: true  }  // 대각선 ↗
   ];
 
-  // 4회차 battle.js 업로드 전 단독 테스트용 폴백 상태
+  // 단독 테스트용 폴백 상태
   const fallbackState = {
     gold: 300,
     benchCount: 0
   };
 
   /* ==========================================================================
-     1. battle.js / data.js 연결 브리지 (로드 순서 무관 안전 연동)
+     1. 공용 사운드 및 battle.js / data.js 연결 브리지
      ========================================================================== */
+  function playSfx(name, opts) {
+    if (AJI.Sound && typeof AJI.Sound.play === 'function') {
+      AJI.Sound.play(name, opts);
+    }
+  }
+
   function hasBattle() {
     return Boolean(AJI.Battle && AJI.Battle.state);
+  }
+
+  function getSpeedScale() {
+    if (hasBattle() && (AJI.Battle.state.speedMult || 1) >= 2) {
+      return 0.68; // 2배속 전투 중에는 슬롯 회전도 경쾌하게 가속
+    }
+    return 1.0;
   }
 
   function getDeck() {
@@ -205,7 +221,6 @@
       const botY = h * 0.84;
       const knobY = topY + (botY - topY) * t;
 
-      // 정면에서 당길 때 중간 지점에서 구슬이 살짝 커지는 입체감
       const midDepth = Math.sin(Math.max(0, Math.min(1, t)) * Math.PI);
       const scale = 1 + midDepth * 0.14;
 
@@ -221,9 +236,10 @@
     animateLeverPull() {
       if (this.leverAnimId) cancelAnimationFrame(this.leverAnimId);
       const startTs = performance.now();
-      const pullDownMs = 150;
-      const holdMs = 120;
-      const springUpMs = 260;
+      const spd = getSpeedScale();
+      const pullDownMs = Math.round(150 * spd);
+      const holdMs = Math.round(110 * spd);
+      const springUpMs = Math.round(250 * spd);
 
       const step = (now) => {
         const elapsed = now - startTs;
@@ -275,7 +291,7 @@
           cell.className = 'reel-cell';
           cell.style.height = `${cellH}px`;
           if (AJI.Sprites && typeof AJI.Sprites.createSymbolCanvas === 'function') {
-            cell.appendChild(AJI.Sprites.createSymbolCanvas(this.reelGrid[c][r], 1, 36));
+            cell.appendChild(AJI.Sprites.createSymbolCanvas(this.reelGrid[c][r], 1, 56, false));
           }
           strip.appendChild(cell);
         }
@@ -376,8 +392,12 @@
     },
 
     toggleHold(col) {
-      if (this.spinning || this.holdCooldown || isBattleBlocked()) return;
+      if (this.spinning || this.holdCooldown || isBattleBlocked()) {
+        playSfx('error');
+        return;
+      }
       this.heldCol = (this.heldCol === col) ? -1 : col;
+      playSfx('click');
       this.updateUI();
     },
 
@@ -387,7 +407,10 @@
 
       const spec = this.getTierSpec();
       const cost = spec.nextCost;
-      if (!isFree && getGold() < cost) return false;
+      if (!isFree && getGold() < cost) {
+        playSfx('error');
+        return false;
+      }
 
       if (!isFree) addGold(-cost);
       this.level++;
@@ -399,6 +422,7 @@
         cab.classList.add('upgrade-flash');
       }
 
+      playSfx('upgrade');
       const newSpec = this.getTierSpec();
       this.renderStaticReels();
       this.updateUI(`✨ 슬롯 Lv.${this.level} 강화!`, 'win');
@@ -444,9 +468,7 @@
     },
 
     pickRandomSymbol(col) {
-      // Lv.6 조커 심볼 (모든 동물과 연결)
       if (this.level >= 6 && Math.random() < 0.075) return 'joker';
-      // Lv.3 동전 심볼 (꽝 시 환급)
       if (this.level >= 3 && Math.random() < 0.105) return 'coin';
       return this.pickWeightedAnimal(col);
     },
@@ -490,7 +512,6 @@
           if (cc !== heldCol) res[cc][rr] = pickAnimal;
         });
       } else if (heldCol < 0 && Math.random() < 0.48) {
-        // 기본 손맛을 살리는 자연 1라인 보정
         const pickAnimal = this.pickWeightedAnimal(1);
         const line = PAYLINES[Math.floor(Math.random() * PAYLINES.length)];
         line.cells.forEach(([cc, rr]) => {
@@ -533,12 +554,13 @@
     },
 
     /* ========================================================================
-       6. 메인 스핀 실행 & 결과 정산
+       6. 메인 스핀 실행 & 결과 정산 (사운드 완벽 동기화)
        ======================================================================== */
     spin() {
       const spinCost = this.getCurrentSpinCost();
       if (this.spinning || isBattleBlocked()) return;
       if (isBenchFull()) {
+        playSfx('error');
         this.updateUI(
           hasBattle() ? '대기실 가득 참 (8/8)!' : '대기실 가득 참! (우측 대기실 클릭 시 비우기)',
           'warn'
@@ -546,6 +568,7 @@
         return;
       }
       if (getGold() < spinCost) {
+        playSfx('error');
         this.updateUI(`골드 부족 (${spinCost}G 필요)!`, 'warn');
         return;
       }
@@ -563,6 +586,7 @@
       const cab = document.getElementById('treasure-cabinet');
       if (cab) cab.classList.add('spinning');
 
+      playSfx('lever');
       this.updateUI(usedFever ? '🔥 FEVER 확정 빙고 회전 중!' : '무한의 태엽 회전 중...', usedFever ? 'win' : '');
       this.animateLeverPull();
 
@@ -571,7 +595,13 @@
       const winEl = document.getElementById('reel-window');
       const winH = (winEl && winEl.clientHeight) || 90;
       const cellH = Math.max(20, (winH - 6) / 3);
-      const stopDelays = [540, 900, suspense ? 1520 : 1240];
+
+      const spd = getSpeedScale();
+      const stopDelays = [
+        Math.round(520 * spd),
+        Math.round(860 * spd),
+        Math.round((suspense ? 1440 : 1180) * spd)
+      ];
       let maxDelay = 0;
 
       for (let c = 0; c < 3; c++) {
@@ -599,7 +629,7 @@
           cell.className = 'reel-cell';
           cell.style.height = `${cellH}px`;
           if (AJI.Sprites && typeof AJI.Sprites.createSymbolCanvas === 'function') {
-            cell.appendChild(AJI.Sprites.createSymbolCanvas(sym, 1, 36));
+            cell.appendChild(AJI.Sprites.createSymbolCanvas(sym, 1, 56, false));
           }
           strip.appendChild(cell);
         });
@@ -609,10 +639,18 @@
         strip.style.transition = `transform ${stopDelays[c]}ms cubic-bezier(0.18, 0.89, 0.28, 1.06)`;
         strip.style.transform = `translateY(${targetY}px)`;
 
+        // 각 열 정지 타이밍에 맞춰 '탁!' 릴 정지 사운드 예약
+        const colIdx = c;
+        setTimeout(() => {
+          if (this.spinning && this.spinToken === myToken) {
+            playSfx('reelStop', { col: colIdx });
+          }
+        }, Math.max(60, stopDelays[c] - 35));
+
         if (c === 2 && suspense && colEl) {
           setTimeout(() => {
             if (this.spinning && this.spinToken === myToken) colEl.classList.add('suspense');
-          }, stopDelays[1] - 60);
+          }, Math.max(80, stopDelays[1] - 50));
         }
       }
 
@@ -627,7 +665,6 @@
           this.reelGrid[c] = [...nextResult[c]];
         }
 
-        // 세로 1줄 고정 사용 시: 자동 해제 + 일반 스핀 1회 쿨타임 부여
         if (usedHeldCol >= 0) {
           this.heldCol = -1;
           this.holdCooldown = true;
@@ -637,7 +674,6 @@
 
         this.renderStaticReels();
 
-        // 8라인 빙고 판정
         const wins = [];
         let usedJoker = false;
         PAYLINES.forEach(line => {
@@ -661,13 +697,11 @@
           if (usedFever) callouts.push('🔥FEVER');
           if (usedJoker) callouts.push('🃏조커');
 
-          // Lv.7 스핀 리베이트: 3라인 이상 빙고 시 스핀비 100% 환급
           if (this.level >= 7 && wins.length >= 3) {
             addGold(spinCost);
             callouts.push(`💰리베이트+${spinCost}G`);
           }
 
-          // Lv.10 슈퍼 잭팟: 3라인 이상 빙고 시 고레벨(+1~2) 확정
           const superBonus = (this.level >= 10 && wins.length >= 3) ? (Math.random() < 0.5 ? 2 : 1) : 0;
           if (superBonus > 0) callouts.push(`👑슈퍼잭팟Lv+${superBonus}`);
 
@@ -677,12 +711,10 @@
 
           for (const w of wins) {
             let spawnLv = spec.minLv + Math.floor(Math.random() * (spec.maxLv - spec.minLv + 1));
-            // Lv.5 대각선 보너스
             if (this.level >= 5 && w.line.isDiag) {
               spawnLv = Math.min(10, spawnLv + 1);
               diagTriggered = true;
             }
-            // 로그라이크 전설 특성 '잭팟 축복' (+1레벨)
             if (mods.bingoLvUp) {
               spawnLv = Math.min(10, spawnLv + mods.bingoLvUp);
             }
@@ -690,7 +722,6 @@
               spawnLv = Math.min(10, spawnLv + superBonus);
             }
 
-            // Lv.8 더블 잭팟: 15% 확률로 동일 동물 2마리 소환
             const copies = (this.level >= 8 && Math.random() < 0.15) ? 2 : 1;
             if (copies === 2) doubleTriggered = true;
 
@@ -704,11 +735,14 @@
           if (diagTriggered) callouts.push('↗️대각선Lv+1');
           if (doubleTriggered) callouts.push('✨더블잭팟x2');
 
+          // 3라인 이상 / 피버 / 더블·슈퍼 잭팟은 화려한 jackpot 사운드, 그 외 bingo 사운드
+          const isBigJackpot = wins.length >= 3 || usedFever || doubleTriggered || superBonus > 0;
+          playSfx(isBigJackpot ? 'jackpot' : 'bingo');
+
           const extraStr = callouts.length ? ` [${callouts.join(' ')}]` : '';
           this.updateUI(`🎉 ${wins.length}라인! +${placed}마리${extraStr}`, 'win');
           if (callouts.length) notifyFloat(callouts.join(' '), '#fde047');
         } else {
-          // 꽝 처리: Lv.3 동전 환급 & Lv.4/10 피버 충전
           let coinCount = 0;
           for (let c = 0; c < 3; c++) {
             for (let r = 0; r < 3; r++) {
@@ -717,9 +751,11 @@
           }
 
           let msg = '아쉽! 다시 당겨보세요';
+          let gotCoin = false;
           if (this.level >= 3 && coinCount > 0) {
             const refund = coinCount * 4;
             addGold(refund);
+            gotCoin = true;
             msg = `🪙 동전 환급 +${refund}G`;
             notifyFloat(msg, '#fde047');
           }
@@ -730,9 +766,14 @@
               msg = '🔥 FEVER 100%! 다음 스핀 확정 빙고!';
             }
           }
+
+          if (this.fever >= 100) playSfx('unlock');
+          else if (gotCoin) playSfx('coin');
+          else playSfx('miss');
+
           this.updateUI(msg, this.fever >= 100 ? 'win' : '');
         }
-      }, maxDelay + 80);
+      }, maxDelay + 70);
     },
 
     /* ========================================================================
@@ -794,6 +835,7 @@
       const focusSel = document.getElementById('focus-animal-select');
       if (focusSel) {
         focusSel.addEventListener('change', (e) => {
+          playSfx('click');
           this.focusAnimalId = e.target.value;
         });
       }
@@ -812,6 +854,7 @@
     },
 
     openInfoModal() {
+      playSfx('click');
       if (AJI.Battle && typeof AJI.Battle.setModalPause === 'function') {
         AJI.Battle.setModalPause(true);
       }
@@ -821,6 +864,7 @@
     },
 
     closeInfoModal() {
+      playSfx('click');
       const modal = document.getElementById('slot-info-modal');
       if (modal) modal.classList.remove('open');
       if (AJI.Battle && typeof AJI.Battle.setModalPause === 'function') {
@@ -865,7 +909,6 @@
         }
       }
 
-      // 4회차 battle.js 업로드 전 단독 테스트 시: 대기실 클릭으로 테스트 카운트 초기화
       if (benchSection) {
         benchSection.addEventListener('click', () => {
           if (!hasBattle() && fallbackState.benchCount > 0) {
@@ -876,7 +919,6 @@
         });
       }
 
-      // 이미지 로드 완료 시 릴 아이콘 자동 갱신
       if (AJI.Assets && typeof AJI.Assets.onChange === 'function') {
         AJI.Assets.onChange(() => this.renderStaticReels());
       }
