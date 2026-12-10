@@ -1,8 +1,10 @@
 /* ============================================================================
-   《아지왕국 원정대》 data.js (완전 검증 복구본)
+   《아지왕국 원정대》 data.js (완전 보완 최종본)
    - 15종 동물 + 전투 상성 안 B (단일 방어력 + 마법 방어 50% 기본 관통)
    - 공용 9장 마스터 시트(images/costumes/{테마ID}_sheet.png) 자동 3등분 + 15종 좌표
-   - 유물(images/treasures/*.png) + 아지 전신 코스튬 9종 + 로컬 세이브 전체 포함
+   - 신규 11종 에셋 자동 로더(마법 마차·잠긴 발판·젤리 발바닥·재화/버프 아이콘)
+   - 유물(images/treasures/*.png) + 아지 전신 코스튬 9종 + 로컬 세이브
+   - AJI.Sprites 전체 포함 (HD Fit, 3파츠 실시간 레이어 합성, 심볼·파츠 미리보기, 폴백 벡터)
    ============================================================================ */
 (() => {
   'use strict';
@@ -10,7 +12,7 @@
   const AJI = (window.AJI = window.AJI || {});
 
   /* ==========================================================================
-     0. 슬롯·대기실·드래그 고스트 확대용 경량 CSS 자동 주입
+     0. 슬롯·대기실·드래그 고스트 및 신규 UI 아이콘용 경량 CSS 자동 주입
      ========================================================================== */
   function injectCrispSizeCSS() {
     if (document.getElementById('aji-crisp-size-css')) return;
@@ -288,10 +290,7 @@
     }
   };
 
-  // 필요 시 특정 동물+테마 조합만 미세 덮어쓰기
   AJI.PART_TRANSFORMS_BY_THEME = {};
-
-  // 예외적으로 특정 동물 전용 시트({animalId}_{theme}_sheet.png)를 따로 만든 경우만 여기에 등록
   AJI.CUSTOM_ANIMAL_SHEETS = [];
 
   AJI.getPartTransform = function (animalId, part, theme = '') {
@@ -503,7 +502,6 @@
     { id: 'devil',      name: '악마',       icon: '😈', color: '#dc2626', rarity: 'legendary', atkPct: 0.18 }
   ];
 
-  // 안경/고글 렌즈 내부를 은은한 반투명 유리로 자동 처리할 얼굴 파츠 테마
   const EYEWEAR_LENS_THEMES = new Set(['adventurer', 'suit', 'uniform', 'hanbok', 'devil']);
 
   AJI.COSTUME_PARTS = [
@@ -1162,7 +1160,16 @@
     folder: { bg: {}, boss: {}, ajiCostumes: {}, animals: {}, common: {}, commonParts: {}, parts: {}, treasures: {} },
     sheetTried: {},
     partTried: {},
-    custom: { bg: null, tile: null, aji: null, boss: null, animals: {} },
+    custom: {
+      bg: null,
+      tile: null,
+      tile_locked: null,
+      aji: null,
+      aji_carriage: null,
+      proj_jelly: null,
+      boss: null,
+      animals: {}
+    },
     listeners: [],
 
     onChange(fn) { this.listeners.push(fn); },
@@ -1259,7 +1266,7 @@
       this.notify();
     },
 
-    // ★ 공용 9장 마스터 시트 로드: images/costumes/{테마ID}_sheet.png
+    // 공용 9장 마스터 시트 로드: images/costumes/{테마ID}_sheet.png
     loadCommonCostumeSheet(theme) {
       const key = `common_${theme}`;
       if (this.sheetTried[key]) return;
@@ -1334,7 +1341,7 @@
       this.tryLoadAny(['images/common/sym_coin.png', 'images/sym_coin.png'], img => { this.folder.common.sym_coin = img; }, true);
       this.tryLoadAny(['images/common/sym_joker.png', 'images/sym_joker.png'], img => { this.folder.common.sym_joker = img; }, true);
 
-      // 신규 재화·마일리지·버프 버튼 아이콘 자동 탐색 (images/common/ 우선, images/ui/ 예비)
+      // 신규 재화·마일리지·버프 버튼 아이콘 자동 탐색
       this.tryLoadAny(['images/common/icon_gold.png', 'images/ui/icon_gold.png'], img => { this.folder.common.icon_gold = img; }, true);
       this.tryLoadAny(['images/common/icon_ajicoin.png', 'images/ui/icon_ajicoin.png'], img => { this.folder.common.icon_ajicoin = img; }, true);
       this.tryLoadAny(['images/common/icon_gem.png', 'images/ui/icon_gem.png'], img => { this.folder.common.icon_gem = img; }, true);
@@ -1394,9 +1401,8 @@
       const k = `${aid}_t${tier}`;
       return this.custom.animals[k] || this.folder.animals[k] || null;
     },
-    getCommon(key) { return this.folder.common[key] || null; },
+    getCommon(key) { return this.custom[key] || this.folder.common[key] || null; },
 
-    // 재화·마일리지 등 PNG 아이콘이 있으면 <img>, 아직 없으면 기본 이모지를 반환하는 공용 헬퍼
     iconHtml(key, fallbackEmoji, sizePx = 15) {
       const img = this.getCommon(key);
       if (img && img.src) {
@@ -1405,7 +1411,6 @@
       return fallbackEmoji;
     },
 
-    // index.html 고정 HUD(골드·아지코인·보석) 및 버프 버튼 아이콘을 PNG 로드 시 자동 교체
     applyDomIcons() {
       if (typeof document === 'undefined') return;
 
@@ -1459,6 +1464,351 @@
 
       applyBuffArt('btn-buff-atk', 'btn_buff_atk', '공버프');
       applyBuffArt('btn-buff-spd', 'btn_buff_spd', '공속버프');
+    }
+  };
+
+  /* ==========================================================================
+     10. ★ 공유 스프라이트 & 3파츠 실시간 레이어 합성 렌더러 (AJI.Sprites)
+     ========================================================================== */
+  AJI.Sprites = {
+    // 비율을 유지하며 투명 여백 없이 목표 박스에 초선명하게 맞춤 (실제 그려진 박스 좌표 반환)
+    drawImageFit(ctx, img, dx, dy, boxW, boxH, alignBottom = false) {
+      if (!img) return null;
+      const natW = img.naturalWidth || img.width || 0;
+      const natH = img.naturalHeight || img.height || 0;
+      if (!natW || !natH) return null;
+      const t = img._trim || { sx: 0, sy: 0, sw: natW, sh: natH };
+      const scale = Math.min(boxW / t.sw, boxH / t.sh);
+      const dw = t.sw * scale;
+      const dh = t.sh * scale;
+      const ox = dx + (boxW - dw) * 0.5;
+      const oy = alignBottom ? (dy + boxH - dh) : (dy + (boxH - dh) * 0.5);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, t.sx, t.sy, t.sw, t.sh, ox, oy, dw, dh);
+      return { ox, oy, dw, dh, cx: ox + dw * 0.5, cy: oy + dh * 0.5 };
+    },
+
+    // 장착된 단일 파츠(head / face / back)를 동물 박스 좌표 기준으로 합성
+    drawEquippedPartLayer(ctx, animalId, partId, box) {
+      if (!AJI.Costume || !AJI.Assets || !box) return;
+      const eq = AJI.Costume.getEquippedAnimalPart(animalId, partId);
+      if (!eq || !eq.theme) return;
+      const pc = AJI.Assets.getAnimalPartImg(animalId, eq.theme, partId);
+      if (!pc || !pc.width || !pc.height) return;
+
+      const tr = AJI.getPartTransform(animalId, partId, eq.theme);
+      const targetSize = Math.max(box.dw, box.dh) * tr.scale;
+      const sc = Math.min(targetSize / pc.width, targetSize / pc.height);
+      const pw = pc.width * sc;
+      const ph = pc.height * sc;
+      const px = box.cx + tr.x * box.dw;
+      const py = box.cy + tr.y * box.dh;
+
+      ctx.save();
+      ctx.translate(px, py);
+      if (tr.rot) ctx.rotate((tr.rot * Math.PI) / 180);
+      if (tr.flipH) ctx.scale(-1, 1);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(pc, -pw / 2, -ph / 2, pw, ph);
+      ctx.restore();
+    },
+
+    // 동물 + 장착 3파츠 전체 레이어 그리기 (순서: 등 → 동물 본체 → 얼굴 → 머리)
+    drawAnimalWithParts(ctx, animalId, tier, dx, dy, boxW, boxH, alignBottom = true, includeParts = true) {
+      const img = AJI.Assets.getAnimal(animalId, tier);
+      let box;
+
+      if (img && (img.naturalWidth || img.width)) {
+        const natW = img.naturalWidth || img.width;
+        const natH = img.naturalHeight || img.height;
+        const t = img._trim || { sx: 0, sy: 0, sw: natW, sh: natH };
+        const scale = Math.min(boxW / t.sw, boxH / t.sh);
+        const dw = t.sw * scale;
+        const dh = t.sh * scale;
+        const ox = dx + (boxW - dw) * 0.5;
+        const oy = alignBottom ? (dy + boxH - dh) : (dy + (boxH - dh) * 0.5);
+        box = { ox, oy, dw, dh, cx: ox + dw * 0.5, cy: oy + dh * 0.5 };
+      } else {
+        const dw = boxW * 0.85;
+        const dh = boxH * 0.85;
+        const ox = dx + (boxW - dw) * 0.5;
+        const oy = alignBottom ? (dy + boxH - dh) : (dy + (boxH - dh) * 0.5);
+        box = { ox, oy, dw, dh, cx: ox + dw * 0.5, cy: oy + dh * 0.5 };
+      }
+
+      // 1) 등 장식 (캐릭터 뒤쪽)
+      if (includeParts) {
+        this.drawEquippedPartLayer(ctx, animalId, 'back', box);
+      }
+
+      // 2) 동물 본체
+      if (img) {
+        this.drawImageFit(ctx, img, dx, dy, boxW, boxH, alignBottom);
+      } else {
+        ctx.save();
+        ctx.translate(box.cx, alignBottom ? (dy + boxH) : (box.oy + box.dh * 0.96));
+        this.drawDefaultAnimal(ctx, animalId, tier, Math.min(boxW, boxH) * 0.88);
+        ctx.restore();
+      }
+
+      // 3) 얼굴 장식 → 4) 머리 장식
+      if (includeParts) {
+        this.drawEquippedPartLayer(ctx, animalId, 'face', box);
+        this.drawEquippedPartLayer(ctx, animalId, 'head', box);
+      }
+      return box;
+    },
+
+    // 악세사리 슬롯·보유 목록·상점 뽑기 팝업용 개별 파츠 고화질 미리보기 캔버스
+    createPartPreviewCanvas(animalId, theme, part, px = 64) {
+      const pc = AJI.Assets && AJI.Assets.getAnimalPartImg
+        ? AJI.Assets.getAnimalPartImg(animalId, theme, part)
+        : null;
+      if (!pc || !pc.width || !pc.height) return null;
+
+      const dpr = Math.max(window.devicePixelRatio || 1, 2.5);
+      const realPx = Math.min(256, Math.max(128, Math.round(px * dpr)));
+      const c = document.createElement('canvas');
+      c.width = realPx;
+      c.height = realPx;
+      const g = c.getContext('2d');
+      g.imageSmoothingEnabled = true;
+      g.imageSmoothingQuality = 'high';
+
+      const pad = Math.round(realPx * 0.06);
+      const avail = realPx - pad * 2;
+      const sc = Math.min(avail / pc.width, avail / pc.height);
+      const dw = pc.width * sc;
+      const dh = pc.height * sc;
+      g.drawImage(pc, (realPx - dw) * 0.5, (realPx - dh) * 0.5, dw, dh);
+      return c;
+    },
+
+    drawSpecialSymbol(ctx, symId, size) {
+      const folderImg = symId === 'coin' ? AJI.Assets.getCommon('sym_coin') : AJI.Assets.getCommon('sym_joker');
+      if (folderImg) {
+        const pad = Math.round(size * 0.03);
+        this.drawImageFit(ctx, folderImg, pad, pad, size - pad * 2, size - pad * 2, false);
+        return;
+      }
+      const r = size * 0.42;
+      ctx.save();
+      ctx.translate(size / 2, size / 2);
+      if (symId === 'coin') {
+        const grad = ctx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.1, 0, 0, r);
+        grad.addColorStop(0, '#fef08a'); grad.addColorStop(0.55, '#eab308'); grad.addColorStop(1, '#a16207');
+        ctx.fillStyle = grad; ctx.strokeStyle = '#713f12'; ctx.lineWidth = Math.max(2, size * 0.04);
+        ctx.beginPath(); ctx.arc(0, 0, r * 0.92, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#713f12'; ctx.font = `900 ${Math.round(size * 0.42)}px sans-serif`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('G', 0, 1);
+      } else {
+        const grad = ctx.createLinearGradient(-r, -r, r, r);
+        grad.addColorStop(0, '#c084fc'); grad.addColorStop(0.5, '#f472b6'); grad.addColorStop(1, '#facc15');
+        ctx.fillStyle = grad; ctx.strokeStyle = '#fffbeb'; ctx.lineWidth = Math.max(2, size * 0.04);
+        ctx.beginPath(); ctx.roundRect(-r * 0.85, -r * 0.92, r * 1.7, r * 1.84, size * 0.12); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#1e1b4b'; ctx.font = `900 ${Math.round(size * 0.44)}px sans-serif`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('★', 0, -size * 0.04);
+        ctx.font = `900 ${Math.round(size * 0.18)}px sans-serif`; ctx.fillText('JOKER', 0, r * 0.58);
+      }
+      ctx.restore();
+    },
+
+    drawDefaultAnimal(ctx, id, tier, size) {
+      const def = AJI.ANIMALS[id] || AJI.ANIMALS.bear;
+      const r = size * 0.42;
+      ctx.save();
+
+      if (tier === 2) {
+        ctx.beginPath(); ctx.arc(0, -r * 0.85, r * 1.18, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.25)'; ctx.fill();
+      } else if (tier === 3) {
+        ctx.beginPath(); ctx.arc(0, -r * 0.85, r * 1.25, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.34)'; ctx.fill();
+      }
+
+      ctx.translate(0, -r * 0.85);
+      ctx.fillStyle = def.color;
+      ctx.strokeStyle = '#1e1b24';
+      ctx.lineWidth = Math.max(1.4, size * 0.045);
+
+      if (id === 'bear' || id === 'lion' || id === 'otter' || id === 'monkey') {
+        ctx.beginPath(); ctx.arc(-r * 0.65, -r * 0.62, r * 0.32, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.arc(r * 0.65, -r * 0.62, r * 0.32, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      } else if (id === 'rabbit') {
+        ctx.beginPath(); ctx.ellipse(-r * 0.36, -r * 0.95, r * 0.22, r * 0.55, -0.15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(r * 0.36, -r * 0.95, r * 0.22, r * 0.55, 0.15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      } else if (id === 'fox' || id === 'cat' || id === 'wolf' || id === 'hyena' || id === 'cheetah') {
+        ctx.beginPath(); ctx.moveTo(-r * 0.78, -r * 0.2); ctx.lineTo(-r * 0.52, -r * 1.02); ctx.lineTo(-r * 0.05, -r * 0.62); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(r * 0.78, -r * 0.2); ctx.lineTo(r * 0.52, -r * 1.02); ctx.lineTo(r * 0.05, -r * 0.62); ctx.closePath(); ctx.fill(); ctx.stroke();
+      } else if (id === 'hedgehog') {
+        for (let i = -3; i <= 3; i++) {
+          const ang = -Math.PI / 2 + i * 0.38;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(ang - 0.18) * r * 0.7, Math.sin(ang - 0.18) * r * 0.7);
+          ctx.lineTo(Math.cos(ang) * r * 1.28, Math.sin(ang) * r * 1.28);
+          ctx.lineTo(Math.cos(ang + 0.18) * r * 0.7, Math.sin(ang + 0.18) * r * 0.7);
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+        }
+      } else if (id === 'eagle') {
+        ctx.beginPath(); ctx.moveTo(-r * 0.6, 0); ctx.lineTo(-r * 1.32, -r * 0.35); ctx.lineTo(-r * 0.85, r * 0.45); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(r * 0.6, 0); ctx.lineTo(r * 1.32, -r * 0.35); ctx.lineTo(r * 0.85, r * 0.45); ctx.closePath(); ctx.fill(); ctx.stroke();
+      } else if (id === 'deer') {
+        ctx.strokeStyle = '#78350f'; ctx.lineWidth = Math.max(2, size * 0.06);
+        ctx.beginPath(); ctx.moveTo(-r * 0.35, -r * 0.6); ctx.lineTo(-r * 0.6, -r * 1.25); ctx.moveTo(r * 0.35, -r * 0.6); ctx.lineTo(r * 0.6, -r * 1.25); ctx.stroke();
+        ctx.strokeStyle = '#1e1b24'; ctx.lineWidth = Math.max(1.4, size * 0.045);
+      } else if (id === 'snake') {
+        ctx.beginPath();
+        ctx.arc(0, r * 0.35, r * 0.92, 0.15 * Math.PI, 0.85 * Math.PI);
+        ctx.lineWidth = r * 0.42; ctx.strokeStyle = '#15803d'; ctx.stroke();
+        ctx.lineWidth = Math.max(1.4, size * 0.045); ctx.strokeStyle = '#1e1b24';
+      }
+
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.85, 0, Math.PI * 2); ctx.fillStyle = def.color; ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(0, r * 0.24, r * 0.46, r * 0.34, 0, 0, Math.PI * 2); ctx.fillStyle = def.accent; ctx.fill();
+
+      ctx.fillStyle = '#111827';
+      ctx.beginPath(); ctx.arc(-r * 0.3, -r * 0.12, r * 0.13, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(r * 0.3, -r * 0.12, r * 0.13, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(-r * 0.34, -r * 0.16, r * 0.05, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(r * 0.26, -r * 0.16, r * 0.05, 0, Math.PI * 2); ctx.fill();
+
+      if (id === 'eagle') {
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath(); ctx.moveTo(-r * 0.16, 0); ctx.lineTo(r * 0.16, 0); ctx.lineTo(0, r * 0.28); ctx.closePath(); ctx.fill(); ctx.stroke();
+      } else {
+        ctx.fillStyle = '#1e1b24';
+        ctx.beginPath(); ctx.ellipse(0, r * 0.12, r * 0.12, r * 0.08, 0, 0, Math.PI * 2); ctx.fill();
+      }
+
+      if (tier === 2) {
+        ctx.fillStyle = '#38bdf8'; ctx.fillRect(-r * 0.55, -r * 0.72, r * 1.1, r * 0.22); ctx.strokeRect(-r * 0.55, -r * 0.72, r * 1.1, r * 0.22);
+      } else if (tier === 3) {
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.45, -r * 0.65); ctx.lineTo(-r * 0.55, -r * 1.15); ctx.lineTo(-r * 0.15, -r * 0.85);
+        ctx.lineTo(0, -r * 1.25); ctx.lineTo(r * 0.15, -r * 0.85); ctx.lineTo(r * 0.55, -r * 1.15); ctx.lineTo(r * 0.45, -r * 0.65);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+      }
+      ctx.restore();
+    },
+
+    drawDefaultAji(ctx, size) {
+      const r = size * 0.45;
+      ctx.save();
+      ctx.fillStyle = '#b45309'; ctx.strokeStyle = '#fde68a'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.roundRect(-r * 1.05, -r * 0.5, r * 2.1, r * 0.8, 6); ctx.fill(); ctx.stroke();
+      ctx.translate(0, -r * 0.55);
+      ctx.fillStyle = '#18181b'; ctx.strokeStyle = '#52525b'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(-r * 0.65, -r * 0.2); ctx.lineTo(-r * 0.45, -r * 0.95); ctx.lineTo(-r * 0.08, -r * 0.55); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(r * 0.65, -r * 0.2); ctx.lineTo(r * 0.45, -r * 0.95); ctx.lineTo(r * 0.08, -r * 0.55); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(-r * 0.25, -r * 0.1, r * 0.12, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(r * 0.25, -r * 0.1, r * 0.12, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#09090b';
+      ctx.beginPath(); ctx.arc(-r * 0.25, -r * 0.1, r * 0.07, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(r * 0.25, -r * 0.1, r * 0.07, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ff7eb6'; ctx.beginPath(); ctx.arc(0, r * 0.2, r * 0.14, 0, Math.PI); ctx.fill();
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath(); ctx.moveTo(-r * 0.3, -r * 0.6); ctx.lineTo(-r * 0.35, -r * 0.95); ctx.lineTo(0, -r * 0.78);
+      ctx.lineTo(r * 0.35, -r * 0.95); ctx.lineTo(r * 0.3, -r * 0.6); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    },
+
+    drawDefaultBoss(ctx, size, time, hitFlash) {
+      const r = size * 0.46;
+      ctx.save();
+      ctx.fillStyle = hitFlash > 0 ? '#ffffff' : '#7f1d1d';
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.roundRect(-r * 0.95, -r * 1.1, r * 1.9, r * 1.65, 10);
+      ctx.fill(); ctx.stroke();
+      ctx.save();
+      ctx.translate(0, -r * 0.1);
+      ctx.rotate(time * 2.5);
+      ctx.fillStyle = '#f59e0b';
+      for (let i = 0; i < 6; i++) {
+        ctx.rotate(Math.PI / 3);
+        ctx.fillRect(-3, -r * 0.42, 6, r * 0.84);
+      }
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.26, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(-r * 0.55, -r * 0.78, r * 0.36, r * 0.18);
+      ctx.fillRect(r * 0.19, -r * 0.78, r * 0.36, r * 0.18);
+      ctx.restore();
+    },
+
+    drawMonsterPortalGate(ctx, x, y, time, pulse) {
+      ctx.save();
+      ctx.translate(x, y);
+      const glowR = 22 + Math.sin(time * 4) * 2 + pulse * 10;
+      const aura = ctx.createRadialGradient(0, 0, 3, 0, 0, glowR);
+      aura.addColorStop(0, `rgba(192, 38, 211, ${0.65 + pulse * 0.3})`);
+      aura.addColorStop(0.6, `rgba(126, 34, 206, ${0.35 + pulse * 0.2})`);
+      aura.addColorStop(1, 'rgba(88, 28, 135, 0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath(); ctx.arc(0, 0, glowR, 0, Math.PI * 2); ctx.fill();
+
+      ctx.fillStyle = '#292524'; ctx.strokeStyle = '#d49e38'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(0, 2, 16, Math.PI, 0, false); ctx.lineTo(16, 13); ctx.lineTo(-16, 13); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+
+      ctx.save();
+      ctx.beginPath(); ctx.arc(0, 2, 11.5, Math.PI, 0, false); ctx.lineTo(11.5, 11); ctx.lineTo(-11.5, 11); ctx.closePath();
+      ctx.clip();
+      const vg = ctx.createRadialGradient(0, 4, 1, 0, 4, 13);
+      vg.addColorStop(0, '#f43f5e'); vg.addColorStop(0.5, '#7e22ce'); vg.addColorStop(1, '#1e1b4b');
+      ctx.fillStyle = vg; ctx.fillRect(-14, -14, 28, 28);
+      ctx.translate(0, 4); ctx.rotate(-time * 3.2);
+      ctx.strokeStyle = 'rgba(244, 114, 182, 0.75)'; ctx.lineWidth = 1.6;
+      for (let i = 0; i < 3; i++) {
+        ctx.rotate((Math.PI * 2) / 3);
+        ctx.beginPath(); ctx.arc(3, 0, 5.5, 0, Math.PI * 1.15); ctx.stroke();
+      }
+      ctx.restore();
+
+      const drawGear = (gx, gy, dir) => {
+        ctx.save(); ctx.translate(gx, gy); ctx.rotate(time * 2.2 * dir);
+        ctx.fillStyle = '#eab308'; ctx.strokeStyle = '#451a03'; ctx.lineWidth = 1;
+        for (let t = 0; t < 6; t++) { ctx.rotate(Math.PI / 3); ctx.fillRect(-1.5, -5.5, 3, 11); }
+        ctx.beginPath(); ctx.arc(0, 0, 3.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.restore();
+      };
+      drawGear(-14, -6, 1); drawGear(14, -6, -1);
+      ctx.restore();
+    },
+
+    // HD 초선명 심볼 캔버스 (includeParts=true일 때 착용 중인 3파츠까지 실시간 합성!)
+    createSymbolCanvas(symId, tier = 1, px = 52, includeParts = false) {
+      const dpr = Math.max(window.devicePixelRatio || 1, 2.5);
+      const realPx = Math.min(256, Math.max(144, Math.round(px * dpr)));
+      const c = document.createElement('canvas');
+      c.width = realPx;
+      c.height = realPx;
+      const g = c.getContext('2d');
+      g.imageSmoothingEnabled = true;
+      g.imageSmoothingQuality = 'high';
+
+      if (symId === 'coin' || symId === 'joker') {
+        this.drawSpecialSymbol(g, symId, realPx);
+      } else {
+        const hasParts = Boolean(includeParts && AJI.Costume && AJI.Costume.hasAnyEquippedPart(symId));
+        const padX = hasParts ? Math.round(realPx * 0.14) : Math.round(realPx * 0.02);
+        const padTop = hasParts ? Math.round(realPx * 0.19) : Math.round(realPx * 0.02);
+        const padBot = hasParts ? Math.round(realPx * 0.06) : Math.round(realPx * 0.02);
+        this.drawAnimalWithParts(
+          g, symId, tier,
+          padX, padTop,
+          realPx - padX * 2, realPx - padTop - padBot,
+          true, includeParts
+        );
+      }
+      return c;
     }
   };
 
