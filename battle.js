@@ -1,14 +1,20 @@
 /* ============================================================================
    《아지왕국 원정대》 battle.js
-   [3단계: 전장 30칸 타워 · 대기실 · 드래그 · 상세 팝업 3파츠 코스튬 실시간 착용 연동]
-   - 보스 체력바 상단 도킹(포털/윗줄 가림 0%) + 중간/최종보스 전용 이펙트 유지
-   - 간소화 인스펙터 바 & 탭 상세 팝업(착용 파츠 정보 포함) 유지
-   - 전장 타워, 대기실(8칸), 드래그 고스트, 인스펙터/상세 팝업에 3파츠 실시간 합성
+   [7단계 최종 업데이트: 1x/2x 2배속 + AJI.Sound 전투 사운드 + 전투 상성 안 B]
+   - 인게임 ⚡ 1x / 2x 배속 전환 (2스텝 정밀 시뮬레이션) + 🔊 사운드 토글
+   - 전투 상성 안 B: 단일 방어력 + 마법 50% 기본 관통 + 아지 100% 고정 피해
+   - 3파츠 코스튬 실시간 착용 · 보스 도킹 바 · 간소화 인스펙터 & 상세 팝업 유지
    ============================================================================ */
 (() => {
   'use strict';
 
   const AJI = (window.AJI = window.AJI || {});
+
+  function playSfx(name, opts) {
+    if (AJI.Sound && typeof AJI.Sound.play === 'function') {
+      AJI.Sound.play(name, opts);
+    }
+  }
 
   const WAVE_DURATION = 18;
   const SKIP_UNLOCK_SEC = 5;
@@ -159,6 +165,29 @@
         color: #e2e8f0;
         line-height: 1.45;
       }
+
+      /* 2배속 & 전투 사운드 버튼 스타일 */
+      #btn-speed {
+        background: linear-gradient(180deg, #334155, #1e293b);
+        color: #e2e8f0;
+        border: 1px solid #64748b;
+      }
+      #btn-speed.fast {
+        background: linear-gradient(180deg, #f59e0b, #b45309);
+        color: #fffbeb;
+        border-color: #fde047;
+        box-shadow: 0 0 8px rgba(250, 204, 21, 0.55);
+      }
+      #btn-battle-sound {
+        background: linear-gradient(180deg, #334155, #1e293b);
+        color: #fef08a;
+        border: 1px solid #64748b;
+        padding: 2.5px 5.5px;
+      }
+      #btn-battle-sound.muted {
+        opacity: 0.58;
+        color: #94a3b8;
+      }
     `;
     document.head.appendChild(style);
   }
@@ -238,6 +267,7 @@
     waveTimer: WAVE_DURATION,
     waveElapsed: 0,
     frostTimer: 15,
+    speedMult: 1, // 1x / 2x 배속 상태
 
     paused: false,
     modalPaused: false,
@@ -525,8 +555,7 @@
       isFinalBoss: isFinal,
       hp: cfg.bossHp,
       maxHp: cfg.bossHp,
-      physDef: cfg.bossDef,
-      magicDef: cfg.bossDef,
+      defense: cfg.bossDef, // 안 B: 단일 방어력
       jumpInterval: cfg.bossJumpInterval || 15,
       jumpTimer: cfg.bossJumpInterval || 15,
       telegraphTimer: 0,
@@ -561,6 +590,7 @@
       });
     }
     spawnParticles(bossPos.x, bossPos.y, isFinal ? '#facc15' : '#ef4444', isFinal ? 26 : 18, 125);
+    playSfx('bossSlam');
     showBanner(
       isFinal ? `👑 최종보스 각성 강림! [${state.boss.name}]` : `🔥 중간보스 출현! [${state.boss.name}]`,
       isFinal ? 'tier3' : 'warn',
@@ -653,8 +683,7 @@
         kind,
         hp: Math.max(8, Math.round(baseHp * hpMult)),
         maxHp: Math.max(8, Math.round(baseHp * hpMult)),
-        physDef: baseDef + defBonus,
-        magicDef: baseDef + (kind === 'tank' ? 4 : 0),
+        defense: baseDef + defBonus, // 안 B: 단일 방어력
         speed: baseSpeed * spdMult,
         gold: goldReward + (kind === 'tank' ? 2 : 0)
       });
@@ -675,7 +704,7 @@
       kind: spec.kind || 'normal',
       dist: 0, x: start.x, y: start.y,
       hp: spec.hp, maxHp: spec.maxHp,
-      physDef: spec.physDef, magicDef: spec.magicDef,
+      defense: spec.defense || 0, // 안 B: 단일 방어력
       speed: spec.speed, gold: spec.gold,
       stunTimer: 0, slowTimer: 0, burnTimer: 0, burnDps: 0,
       armorShred: 0, magicAmp: 0,
@@ -694,15 +723,27 @@
     const isCrit = critChance > 0 && Math.random() < critChance;
     let dmgIn = rawDmg * (isCrit ? (sourceUnit && sourceUnit.animalId === 'wolf' && AJI.getTier(sourceUnit.level) === 3 ? 2.6 : 2.0) : 1.0);
 
-    let def = 0;
+    // ★ 전투 상성 안 B: 단일 방어력 - 거북이 방깎 적용, 마법은 data.js에서 50% 기본 관통
+    const def = Math.max(0, (target.defense || 0) - (!isBoss ? (target.armorShred || 0) : 0));
     let pen = 0;
     if (element === 'Magic') {
-      def = target.magicDef || 0;
       pen = mods.magicPenPct || 0;
       if (!isBoss && target.magicAmp > 0) dmgIn *= (1 + target.magicAmp);
     } else if (element === 'Physical') {
-      def = Math.max(0, (target.physDef || 0) - (!isBoss ? (target.armorShred || 0) : 0));
       pen = mods.physPenPct || 0;
+    }
+
+    const dmg = Math.max(1, AJI.calcActualDamage(dmgIn, def, element, pen));
+    target.hp -= dmg;
+    target.hitFlash = 0.12;
+
+    if (isCrit) {
+      playSfx('crit');
+      const tx = isBoss ? bossPos.x + (Math.random() - 0.5) * 34 : target.x;
+      const ty = isBoss ? bossPos.y - 34 : target.y - 14;
+      addFloatingText(tx, ty, `💥${Math.round(dmg)}`, '#fde047', 11);
+    } else {
+      playSfx('hit');
     }
 
     const dmg = Math.max(1, AJI.calcActualDamage(dmgIn, def, element, pen));
@@ -727,6 +768,7 @@
       const tx = isBoss ? bossPos.x : target.x;
       const ty = isBoss ? bossPos.y - 26 : target.y - 12;
       addFloatingText(tx, ty, `+${gain}G`, '#fde047', 10);
+      playSfx('coin');
       if (tier === 3 && Math.random() < 0.04) {
         AJI.Save.data.ajiCoin += 1;
         AJI.Save.save();
@@ -871,8 +913,12 @@
   }
 
   function rerollRoguelike() {
-    if (!state.rlOpen || state.gold < RL_REROLL_COST) return;
+    if (!state.rlOpen || state.gold < RL_REROLL_COST) {
+      playSfx('error');
+      return;
+    }
     state.gold -= RL_REROLL_COST;
+    playSfx('click');
     state.rlCurrentChoices = roll3ChoicesOfRarity(state.rlCurrentRarity);
     renderRoguelikeModal();
     updateHUD();
@@ -966,6 +1012,7 @@
     state.rlOpen = false;
     state.modalPaused = false;
     setPaused(false);
+    playSfx(tr.rarity === 'legendary' ? 'jackpot' : 'upgrade');
     renderBench();
     updateInspector();
     updateHUD();
@@ -980,6 +1027,7 @@
     const b = state.buffs[type];
     if (b.cd > 0) return;
     if (state.gold < b.cost) {
+      playSfx('error');
       showBanner(`골드 부족! (${b.cost}G 필요)`, 'warn', 1400);
       return;
     }
@@ -988,9 +1036,7 @@
     b.active = b.dur;
     b.cd = b.maxCd;
     state.ajiRecoil = 1.0;
-
-    const isAtk = type === 'atk';
-    const outB = AJI.getOutgameBonuses().ajiBuffBonus;
+    playSfx('buff');
     const pct = Math.round(((isAtk ? 0.40 : 0.50) + outB) * 100);
     state.shockwaves.push({
       x: ajiPos.x, y: ajiPos.y, r: 12, maxR: Math.max(mapW, mapH) * 1.15,
@@ -1084,6 +1130,7 @@
             color: b.isFinalBoss ? '250, 204, 21' : '251, 146, 60', life: 0.45, maxLife: 0.45
           });
           spawnParticles(bossPos.x, bossPos.y, b.isFinalBoss ? '#facc15' : '#ef4444', 24, 135);
+          playSfx('bossSlam');
           addFloatingText(bossPos.x, bossPos.y - 44, `💥 보스 점프! 전체 타워 ${b.stunSec}s 스턴!`, '#fca5a5', 12);
           for (let i = 0; i < 30; i++) {
             if (state.grid[i]) state.grid[i].stunTimer = Math.max(state.grid[i].stunTimer, b.stunSec);
@@ -1093,6 +1140,7 @@
         b.jumpTimer -= dt;
         if (b.jumpTimer <= 0) {
           b.telegraphTimer = 1.15;
+          playSfx('bossWarn');
           showBanner('⚠️ 보스 점프 예고! 곧 충격파가 발생합니다!', 'warn', 1100);
         }
       }
@@ -1193,6 +1241,7 @@
         const ajiDmg = (14 + state.wave * 2 + outB.ajiDmgBonus + state.rlMods.ajiDmgAdd) * (1 + outB.ajiDmgPct) * state.rlMods.ajiDmgMult;
         state.ajiCooldown = 0.85;
         state.ajiRecoil = 1.0;
+        playSfx('jelly');
         state.projectiles.push({
           type: 'jelly', x: ajiPos.x, y: ajiPos.y - 12,
           target: best, isBossTarget: best === state.boss,
@@ -1990,6 +2039,7 @@
       state.shakeTime = 0.28;
       state.shakeMag = newTier === 3 ? 6 : 4;
       spawnParticles(vx, vy, newTier === 3 ? '#fde047' : '#38bdf8', 22, 120);
+      playSfx(newTier === 3 ? 'evo3' : 'evo2');
       const evoName = AJI.ANIMALS[u2.animalId].names[newTier - 1];
       showBanner(
         newTier === 3 ? `👑 3단계 최종 진화! [${evoName}] 👑` : `✨ 2단계 진화! [${evoName}] ✨`,
@@ -1998,6 +2048,7 @@
       );
     } else {
       spawnParticles(vx, vy, '#fbbf24', 10, 75);
+      playSfx('merge');
       addFloatingText(vx, vy - 12, `Lv.${newLevel} UP!`, '#fde047', 12);
     }
 
@@ -2096,6 +2147,7 @@
     if (state.selected.zone === 'grid') state.grid[state.selected.index] = null;
     else state.bench[state.selected.index] = null;
     state.gold += sellGold;
+    playSfx('coin');
     state.selected = null;
     closeUnitDetailModal();
     renderBench();
@@ -2148,6 +2200,7 @@
     state.detailOpen = true;
     state.modalPaused = true;
     state.paused = true;
+    playSfx('click');
 
     const def = AJI.ANIMALS[u.animalId] || AJI.ANIMALS.bear;
     const tier = AJI.getTier(u.level);
@@ -2156,6 +2209,9 @@
     const rng = (def.range[tier - 1] + (state.rlMods.allRangeAdd || 0)).toFixed(1);
     const sellGold = Math.round(Math.max(5, u.level * 5) * (1 + (state.rlMods.sellBonusPct || 0)));
     const elemClass = def.element === 'Magic' ? 'elem-magic' : (def.element === 'Utility' ? 'elem-util' : 'elem-phys');
+    const elemSubHint = def.element === 'Magic'
+      ? '방어 50% 관통'
+      : (def.element === 'Physical' ? '방깎 시너지' : '지원/버프');
     const cardLv = AJI.Save.data.ownedAnimals[u.animalId]?.level || 1;
 
     const titleEl = modal.querySelector('#ud-modal-title');
@@ -2191,7 +2247,7 @@
         <div style="flex:1; display:flex; flex-direction:column; gap:3px;">
           <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
             <strong style="font-size:14px; color:#fde047;">${def.names[tier - 1]}</strong>
-            <span class="elem-badge ${elemClass}" style="font-size:9.5px;">${def.elementKo}</span>
+            <span class="elem-badge ${elemClass}" style="font-size:9.5px;">${def.elementKo} · ${elemSubHint}</span>
           </div>
           <div style="font-size:11px; color:#7dd3fc;">
             인게임 Lv.${u.level} (${tier}단계 진화) · 카드 Lv.${cardLv}
@@ -2351,14 +2407,14 @@
     if (!state.lockedCells[idx] || state.paused || state.gameOver) return;
     const cost = getCellUnlockCost();
     if (state.gold < cost) {
+      playSfx('error');
       showBanner(`잠긴 칸 해금에 ${cost}G가 필요합니다!`, 'warn', 1500);
       return;
     }
     state.gold -= cost;
     state.lockedCells[idx] = false;
     state.unlockCount++;
-
-    const r = cellRects[idx];
+    playSfx('unlock');
     if (r) {
       spawnParticles(r.cx, r.cy, '#fde047', 16, 105);
       addFloatingText(r.cx, r.cy - 6, '🔓 해금!', '#4ade80', 13);
@@ -2517,19 +2573,19 @@
 
       if (b.active > 0) {
         btn.classList.add('active-glow'); btn.disabled = true;
-        sub.textContent = `발동 ${Math.ceil(b.active)}s`;
-        fill.style.height = `${(b.cd / b.maxCd) * 100}%`;
-      } else if (b.cd > 0) {
-        btn.classList.remove('active-glow'); btn.disabled = true;
-        sub.textContent = `쿨 ${Math.ceil(b.cd)}s`;
-        fill.style.height = `${(b.cd / b.maxCd) * 100}%`;
-      } else {
-        btn.classList.remove('active-glow');
-        btn.disabled = state.paused || state.gameOver || state.gold < b.cost;
-        sub.textContent = `${b.cost}G`;
-        fill.style.height = '0%';
-      }
-    });
+  function syncSpeedAndSoundUI() {
+    const spdBtn = document.getElementById('btn-speed');
+    if (spdBtn) {
+      const isFast = (state.speedMult || 1) >= 2;
+      spdBtn.textContent = isFast ? '⚡ 2x' : '⚡ 1x';
+      spdBtn.classList.toggle('fast', isFast);
+    }
+    const sndBtn = document.getElementById('btn-battle-sound');
+    if (sndBtn && AJI.Sound) {
+      const on = AJI.Sound.enabled;
+      sndBtn.textContent = on ? '🔊' : '🔇';
+      sndBtn.classList.toggle('muted', !on);
+    }
   }
 
   function updateHUD() {
@@ -2561,6 +2617,7 @@
     }
 
     updateBuffButtonsUI();
+    syncSpeedAndSoundUI();
     if (AJI.Slot && typeof AJI.Slot.updateUI === 'function') AJI.Slot.updateUI();
   }
 
@@ -2592,6 +2649,7 @@
     state.gameOver = !isWin;
     state.victory = isWin;
     state.paused = true;
+    playSfx(isWin ? 'victory' : 'defeat');
 
     const cfg = state.stageCfg;
     let rewardStr = '';
@@ -2818,11 +2876,16 @@
     triggerBossIntroFX();
     requestAnimationFrame(() => computeLayout());
 
+    if (AJI.Sound && typeof AJI.Sound.playBgm === 'function') {
+      AJI.Sound.playBgm(state.stageCfg.isBoss ? 'bgm_boss' : 'bgm_battle');
+    }
+
     initBenchDOM();
     if (AJI.Slot && typeof AJI.Slot.reset === 'function') AJI.Slot.reset();
     startWave(1);
     renderBench();
     updateInspector();
+    syncSpeedAndSoundUI();
     setPaused(false);
   }
 
@@ -2834,7 +2897,12 @@
     const battleActive = document.getElementById('screen-battle')?.classList.contains('active');
     if (battleActive) {
       if (!state.paused && !state.gameOver && !state.victory) {
-        updateSimulation(dt);
+        // 2배속 시 물리·투사체 정밀도 유지를 위해 2스텝 분할 시뮬레이션
+        const steps = (state.speedMult || 1) >= 2 ? 2 : 1;
+        for (let s = 0; s < steps; s++) {
+          updateSimulation(dt);
+          if (state.paused || state.gameOver || state.victory) break;
+        }
         updateHUD();
       }
       renderBattleCanvas();
@@ -2874,16 +2942,44 @@
     bind('btn-buff-spd', () => activateAjiBuff('spd'));
     bind('btn-pause', () => {
       if (state.gameOver || state.victory || state.rlOpen || state.detailOpen) return;
+      playSfx('click');
       setPaused(!state.paused);
     });
+    bind('btn-speed', () => {
+      state.speedMult = (state.speedMult || 1) >= 2 ? 1 : 2;
+      playSfx('click');
+      syncSpeedAndSoundUI();
+      showBanner(state.speedMult >= 2 ? '⚡ 2배속 전투 ON!' : '▶ 1배속 전투', 'tier2', 1100);
+    });
+    bind('btn-battle-sound', () => {
+      if (AJI.Sound) AJI.Sound.toggle();
+      syncSpeedAndSoundUI();
+    });
+    if (AJI.Sound && typeof AJI.Sound.onToggle === 'function') {
+      AJI.Sound.onToggle(() => syncSpeedAndSoundUI());
+    }
     bind('btn-skip', () => {
       if (state.paused || state.wave >= state.maxWaves || state.waveElapsed < SKIP_UNLOCK_SEC) return;
       const bonusGold = Math.max(3, Math.round(state.waveTimer * 1.5));
       state.gold += bonusGold;
+      playSfx('coin');
       addFloatingText(mapW * 0.5, mapH * 0.25, `웨이브 스킵! +${bonusGold}G`, '#4ade80', 14);
       startWave(state.wave + 1);
     });
     bind('btn-to-lobby', () => {
+      playSfx('click');
+      if (AJI.Lobby && typeof AJI.Lobby.open === 'function') {
+        state.paused = true;
+        AJI.Lobby.open();
+      }
+    });
+    bind('overlay-action-btn', () => {
+      playSfx('click');
+      if (state.gameOver || state.victory) startStage(state.chapter, state.stage);
+      else setPaused(false);
+    });
+    bind('overlay-lobby-btn', () => {
+      playSfx('click');
       if (AJI.Lobby && typeof AJI.Lobby.open === 'function') {
         state.paused = true;
         AJI.Lobby.open();
