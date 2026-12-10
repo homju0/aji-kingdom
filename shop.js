@@ -1,8 +1,8 @@
 /* ============================================================================
-   《아지왕국 원정대》 shop.js (3단계 신규 모듈 - 상점 · 4종 가챠 · 뿅뿅뿅 소환 팝업)
-   - 기존 lobby.js에서 상점/소환 팝업 영역을 완전 분리해 코드 유지보수성 강화
-   - 1단계 sound.js(AJI.Sound)와 연동하여 상자 개봉·뿅뿅뿅·전설 효과음 재생
-   - 3파츠 시트(createPartPreviewCanvas), 아지 전신 코스튬, 유물(treasures/*.png) 실물 표시
+   《아지왕국 원정대》 shop.js (UI/UX 전면 리뉴얼 버전)
+   - 상점 메인: 고시인성 비주얼 배너 + 보석 다이아몬드 섹션 헤더 (36385 스타일)
+   - 소환 결과: 스팀펑크 톱니 마법진 + 3-4-3 정사각형 초상화 카드 + 하단 진행 바 (36389 스타일)
+   - 동물 뽑기: '카드 묶음 대박 등급제' 적용 (일반×2 / 희귀×4 / 영웅×8 / 전설×15)
    ============================================================================ */
 (() => {
   'use strict';
@@ -13,9 +13,26 @@
   const TEST_GEM = 999999;
   const TEST_STAMP = 500;
 
-  const RARITY_ICON = { common: '🟢', rare: '🔵', epic: '🟣', legendary: '🟡' };
   const RARITY_KO = { common: '일반', rare: '희귀', epic: '영웅', legendary: '전설' };
   const RARITY_RANK = { common: 1, rare: 2, epic: 3, legendary: 4 };
+
+  // ★ 동물 동료 뽑기: 카드 묶음 대박 등급 테이블 (색상 = 획득 카드 장수!)
+  const ANIMAL_BUNDLE_TIERS = [
+    { rarity: 'legendary', prob: 4,  cards: 15, label: '전설 대박' },
+    { rarity: 'epic',      prob: 11, cards: 8,  label: '영웅 묶음' },
+    { rarity: 'rare',      prob: 30, cards: 4,  label: '희귀 묶음' },
+    { rarity: 'common',    prob: 55, cards: 2,  label: '일반 묶음' }
+  ];
+
+  function rollAnimalBundleTier() {
+    const r = Math.random() * 100;
+    let acc = 0;
+    for (const t of ANIMAL_BUNDLE_TIERS) {
+      acc += t.prob;
+      if (r < acc) return t;
+    }
+    return ANIMAL_BUNDLE_TIERS[ANIMAL_BUNDLE_TIERS.length - 1];
+  }
 
   function playSfx(name, opts) {
     if (AJI.Sound && typeof AJI.Sound.play === 'function') {
@@ -42,215 +59,510 @@
   }
 
   /* ==========================================================================
-     1. 상점 & 뿅뿅뿅 소환 팝업 전용 CSS 자동 주입
+     1. 고시인성 상점 배너 & 3-4-3 소환 결과 팝업 전용 CSS
      ========================================================================== */
   function injectShopCSS() {
-    if (document.getElementById('aji-shop-module-css')) return;
+    const old = document.getElementById('aji-shop-module-css');
+    if (old) old.remove();
+
     const style = document.createElement('style');
     style.id = 'aji-shop-module-css';
     style.textContent = `
-      .gacha-btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-      .gacha-btn {
-        height: 38px; border-radius: 9px; border: 1.5px solid #7dd3fc;
-        background: linear-gradient(180deg, #0284c7, #0369a1);
-        color: #fff; font-size: 11.5px; cursor: pointer; transition: transform 0.1s;
-      }
-      .gacha-btn:active:not(:disabled) { transform: scale(0.96); }
-      .gacha-btn.ten {
-        border-color: #fde047; background: linear-gradient(180deg, #d97706, #92400e); color: #fffbeb;
-      }
-      .gacha-btn:disabled { opacity: 0.45; cursor: not-allowed; }
-      .test-bar {
-        display: flex; gap: 6px; flex-wrap: wrap; align-items: center; justify-content: space-between;
-        background: rgba(16, 185, 129, 0.14); border: 1.5px solid rgba(52, 211, 153, 0.55);
-        border-radius: 10px; padding: 8px;
+      /* --- 상점 테스트 미니 바 --- */
+      .shop-test-strip {
+        display: flex; align-items: center; justify-content: space-between; gap: 4px;
+        background: rgba(15, 23, 42, 0.88);
+        border: 1px solid rgba(52, 211, 153, 0.45);
+        border-radius: 10px; padding: 5px 7px;
       }
 
-      /* ★ 상점 뽑기 전용 소환 팝업 & 뿅뿅뿅 애니메이션 CSS */
+      /* --- 장식형 섹션 헤더 (36385 스타일) --- */
+      .shop-sec-header {
+        position: relative;
+        display: flex; align-items: center; justify-content: center;
+        margin: 6px 0 3px;
+      }
+      .shop-sec-ribbon {
+        position: relative;
+        display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+        min-width: 176px; padding: 4px 22px;
+        border-radius: 6px;
+        border: 2px solid #fde047;
+        background: linear-gradient(180deg, #9333ea 0%, #6b21a8 100%);
+        color: #fff; font-size: 13px;
+        text-shadow: 0 2px 3px rgba(0, 0, 0, 0.85);
+        box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55);
+      }
+      .shop-sec-ribbon::before, .shop-sec-ribbon::after {
+        content: ''; position: absolute; top: 50%;
+        width: 12px; height: 12px;
+        background: linear-gradient(135deg, #fef08a, #d97706);
+        border: 1.5px solid #fffbeb;
+        transform: translateY(-50%) rotate(45deg);
+        box-shadow: 0 0 6px rgba(250, 204, 21, 0.7);
+      }
+      .shop-sec-ribbon::before { left: -7px; }
+      .shop-sec-ribbon::after { right: -7px; }
+
+      .shop-sec-ribbon.theme-animal {
+        border-color: #fde047;
+        background: linear-gradient(180deg, #dc2626 0%, #991b1b 100%);
+      }
+      .shop-sec-ribbon.theme-aji {
+        border-color: #fde047;
+        background: linear-gradient(180deg, #9333ea 0%, #581c87 100%);
+      }
+      .shop-sec-ribbon.theme-part {
+        border-color: #7dd3fc;
+        background: linear-gradient(180deg, #0284c7 0%, #075985 100%);
+      }
+      .shop-sec-ribbon.theme-treasure {
+        border-color: #cbd5e1;
+        background: linear-gradient(180deg, #0ea5e9 0%, #0369a1 100%);
+      }
+      .shop-sec-ribbon.theme-treasure::before,
+      .shop-sec-ribbon.theme-treasure::after {
+        background: linear-gradient(135deg, #e0f2fe, #38bdf8);
+      }
+
+      /* --- 고시인성 비주얼 배너 카드 (36385 스타일) --- */
+      .shop-banner-card {
+        position: relative;
+        border-radius: 14px;
+        border: 3px solid #facc15;
+        overflow: hidden;
+        min-height: 124px;
+        display: flex;
+        align-items: stretch;
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.7), inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+        margin-bottom: 4px;
+      }
+      .shop-banner-card.style-animal {
+        border-color: #fbbf24;
+        background: radial-gradient(circle at 22% 50%, #991b1b 0%, #450a0a 56%, #1c1017 100%);
+      }
+      .shop-banner-card.style-aji {
+        border-color: #facc15;
+        background: radial-gradient(circle at 22% 50%, #6b21a8 0%, #3b0764 56%, #180c29 100%);
+      }
+      .shop-banner-card.style-part {
+        border-color: #38bdf8;
+        background: radial-gradient(circle at 22% 50%, #0e7490 0%, #164e63 56%, #0c1d2e 100%);
+      }
+      .shop-banner-card.style-treasure {
+        border-color: #cbd5e1;
+        background: radial-gradient(circle at 22% 50%, #1d4ed8 0%, #172554 58%, #0c142c 100%);
+      }
+
+      .shop-banner-bg-gear {
+        position: absolute; right: -26px; top: -24px;
+        width: 112px; height: 112px; opacity: 0.12; pointer-events: none;
+        animation: gachaRaysSpin 28s linear infinite;
+      }
+
+      /* 왼쪽 캐릭터/아이템 비주얼 쇼케이스 */
+      .shop-banner-art {
+        position: relative;
+        width: 39%;
+        min-width: 112px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 6px 4px;
+        z-index: 2;
+        overflow: hidden;
+      }
+      .shop-banner-art-glow {
+        position: absolute; width: 92px; height: 92px; border-radius: 50%;
+        background: radial-gradient(circle, rgba(255, 255, 255, 0.28) 0%, transparent 70%);
+        pointer-events: none;
+      }
+      .shop-banner-art canvas, .shop-banner-art img {
+        position: relative; z-index: 2;
+        max-width: 96%; max-height: 108px;
+        object-fit: contain;
+        filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.65));
+      }
+      .shop-art-trio {
+        position: relative; width: 100%; height: 106px;
+        display: flex; align-items: flex-end; justify-content: center;
+      }
+      .shop-art-trio .trio-side {
+        position: absolute; bottom: 8px; width: 62px; height: 62px;
+        opacity: 0.92; filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.7));
+      }
+      .shop-art-trio .trio-left { left: -4px; transform: rotate(-6deg); }
+      .shop-art-trio .trio-right { right: -4px; transform: rotate(6deg); }
+      .shop-art-trio .trio-center {
+        position: relative; z-index: 3; width: 84px; height: 84px;
+        filter: drop-shadow(0 5px 10px rgba(0, 0, 0, 0.8));
+      }
+
+      /* 오른쪽 텍스트 & 2버튼 컨트롤 */
+      .shop-banner-right {
+        flex: 1;
+        min-width: 0;
+        padding: 9px 10px 9px 4px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 5px;
+        z-index: 2;
+        background: linear-gradient(90deg, transparent 0%, rgba(10, 12, 24, 0.55) 18%, rgba(10, 12, 24, 0.78) 100%);
+      }
+      .shop-banner-head {
+        display: flex; flex-direction: column; align-items: flex-end; text-align: right; gap: 2px;
+      }
+      .shop-banner-title {
+        font-size: 17px; color: #ffffff; line-height: 1.1;
+        text-shadow: 0 2px 5px rgba(0, 0, 0, 0.95);
+      }
+      .shop-banner-desc {
+        font-size: 10px; color: #fde68a; line-height: 1.25;
+        text-shadow: 0 1px 3px #000;
+      }
+      .shop-pity-pill {
+        display: inline-flex; align-items: center; gap: 4px;
+        background: rgba(0, 0, 0, 0.72);
+        border: 1px solid rgba(250, 204, 21, 0.55);
+        border-radius: 99px;
+        padding: 1.5px 8px;
+        font-size: 9.5px; color: #fef08a;
+        margin-top: 2px;
+      }
+
+      /* 36385 스타일 선명한 2버튼 (하늘색 1회 / 보라·황금 10회) */
+      .shop-btn-pair {
+        display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+      }
+      .shop-cta-btn {
+        border-radius: 9px;
+        padding: 5px 4px;
+        cursor: pointer;
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        gap: 1px;
+        color: #fff;
+        text-shadow: 0 1.5px 2px rgba(0, 0, 0, 0.85);
+        transition: transform 0.1s, filter 0.12s;
+        box-shadow: 0 3px 0 rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+      }
+      .shop-cta-btn:active:not(:disabled) { transform: translateY(2px) scale(0.97); }
+      .shop-cta-btn:disabled { opacity: 0.42; filter: grayscale(0.8); cursor: not-allowed; }
+      .shop-cta-btn.btn-one {
+        border: 2px solid #bae6fd;
+        background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+      }
+      .shop-cta-btn.btn-ten {
+        border: 2px solid #f5d0fe;
+        background: linear-gradient(180deg, #c084fc 0%, #7e22ce 100%);
+      }
+      .shop-cta-btn.btn-ten-gold {
+        border: 2px solid #fef08a;
+        background: linear-gradient(180deg, #f59e0b 0%, #b45309 100%);
+      }
+      .shop-cta-top { font-size: 12px; line-height: 1.1; }
+      .shop-cta-cost { font-size: 9.5px; color: #fef9c3; line-height: 1.1; }
+
+      /* =====================================================================
+         ★ 풀스크린 3-4-3 소환 결과 화면 (36389 스타일)
+         ===================================================================== */
       #gacha-popup-modal {
-        position: absolute; inset: 0; z-index: 80;
-        display: none; flex-direction: column; align-items: center; justify-content: center;
-        padding: 12px 10px;
-        background: radial-gradient(circle at 50% 42%, rgba(36, 22, 62, 0.95), rgba(7, 9, 18, 0.97));
-        backdrop-filter: blur(4px); overflow: hidden;
+        position: absolute; inset: 0; z-index: 85;
+        display: none; flex-direction: column;
+        background: radial-gradient(circle at 50% 44%, #10253f 0%, #081222 58%, #04070f 100%);
+        overflow: hidden;
       }
-      #gacha-popup-modal.open { display: flex; animation: gachaBackdropIn 0.2s ease-out; }
-      @keyframes gachaBackdropIn { from { opacity: 0; } to { opacity: 1; } }
+      #gacha-popup-modal.open { display: flex; animation: gachaScreenIn 0.2s ease-out; }
+      @keyframes gachaScreenIn { from { opacity: 0; } to { opacity: 1; } }
 
-      .gacha-rays {
-        position: absolute; width: 520px; height: 520px; top: 50%; left: 50%;
-        transform: translate(-50%, -50%); border-radius: 50%; pointer-events: none; opacity: 0.22;
-        background: repeating-conic-gradient(from 0deg, var(--gacha-glow, #38bdf8) 0deg 12deg, transparent 12deg 28deg);
-        animation: gachaRaysSpin 16s linear infinite; z-index: 1;
+      /* 상단 재화 표시 바 (36389 우상단) */
+      .gs-top-bar {
+        position: relative; z-index: 6;
+        padding: 10px 12px 4px;
+        display: flex; align-items: center; justify-content: space-between; gap: 6px;
+        flex-shrink: 0;
       }
-      #gacha-popup-modal.rarity-legendary .gacha-rays { opacity: 0.34; }
-      #gacha-popup-modal.rarity-epic .gacha-rays { opacity: 0.28; }
-      @keyframes gachaRaysSpin {
+      .gs-title-wrap { display: flex; flex-direction: column; gap: 1px; }
+      .gs-title { font-size: 13.5px; color: #fef08a; text-shadow: 0 2px 5px #000; }
+      .gs-sub { font-size: 10px; color: #93c5fd; }
+      .gs-currencies { display: flex; align-items: center; gap: 5px; }
+      .gs-pill {
+        background: rgba(0, 0, 0, 0.72);
+        border: 1px solid rgba(250, 204, 21, 0.45);
+        border-radius: 99px;
+        padding: 2px 8px;
+        font-size: 10.5px; color: #fde68a;
+        white-space: nowrap;
+      }
+      .gs-pill.gem { border-color: rgba(56, 189, 248, 0.55); color: #7dd3fc; }
+
+      /* 배경 회전 스팀펑크 톱니 마법진 (36389 중앙 마법진 감성) */
+      .gs-magic-circle {
+        position: absolute; top: 47%; left: 50%;
+        width: 310px; height: 310px;
+        transform: translate(-50%, -50%);
+        pointer-events: none; z-index: 1;
+        opacity: 0.42;
+        animation: gachaCircleSpin 24s linear infinite;
+        filter: drop-shadow(0 0 14px var(--gacha-glow, #38bdf8));
+      }
+      @keyframes gachaCircleSpin {
         from { transform: translate(-50%, -50%) rotate(0deg); }
         to { transform: translate(-50%, -50%) rotate(360deg); }
       }
+      @keyframes gachaRaysSpin {
+        from { transform: rotate(0deg); }
+        to { transform: rotate(360deg); }
+      }
 
-      .gacha-stage-card {
-        position: relative; z-index: 3; width: 100%; max-height: 92%;
-        background: linear-gradient(180deg, rgba(28, 32, 54, 0.96) 0%, rgba(14, 17, 30, 0.98) 100%);
-        border: 2.5px solid var(--gacha-glow, #facc15); border-radius: 18px;
-        box-shadow: 0 0 28px rgba(0, 0, 0, 0.85), 0 0 22px var(--gacha-shadow, rgba(250, 204, 21, 0.38));
-        display: flex; flex-direction: column; overflow: hidden;
+      /* 중앙 무대 (상자 개봉 연출 → 3-4-3 카드 그리드) */
+      .gs-stage {
+        position: relative; z-index: 4;
+        flex: 1; min-height: 0;
+        display: flex; flex-direction: column;
+        align-items: center; justify-content: center;
+        padding: 6px 8px;
       }
-      .gacha-stage-head {
-        padding: 9px 12px;
-        background: linear-gradient(180deg, rgba(52, 34, 72, 0.95), rgba(26, 21, 44, 0.95));
-        border-bottom: 1.5px solid rgba(250, 204, 21, 0.35);
-        display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-shrink: 0;
-      }
-      .gacha-stage-title { font-size: 13.5px; color: #fef08a; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8); }
-      .gacha-stage-sub { font-size: 10px; color: #93c5fd; white-space: nowrap; }
-      .gacha-stage-body {
-        position: relative; flex: 1; min-height: 240px; overflow-y: auto;
-        -webkit-overflow-scrolling: touch; padding: 12px 10px;
-        display: flex; flex-direction: column; align-items: center; justify-content: center;
-      }
+
       .gacha-intro-stage {
         display: flex; flex-direction: column; align-items: center; justify-content: center;
-        gap: 12px; padding: 28px 10px; cursor: pointer;
+        gap: 14px; cursor: pointer;
       }
       .gacha-chest-orb {
-        position: relative; width: 124px; height: 124px; border-radius: 50%;
-        background: radial-gradient(circle at 40% 35%, rgba(255, 255, 255, 0.35), var(--gacha-glow, #facc15) 55%, rgba(15, 23, 42, 0.9) 100%);
+        position: relative; width: 126px; height: 126px; border-radius: 50%;
+        background: radial-gradient(circle at 40% 35%, rgba(255, 255, 255, 0.4), var(--gacha-glow, #facc15) 55%, rgba(15, 23, 42, 0.92) 100%);
         border: 3px solid #fffbeb;
-        box-shadow: 0 0 32px var(--gacha-glow, #facc15), inset 0 0 18px rgba(255, 255, 255, 0.6);
+        box-shadow: 0 0 34px var(--gacha-glow, #facc15), inset 0 0 18px rgba(255, 255, 255, 0.65);
         display: flex; align-items: center; justify-content: center; font-size: 56px;
-        animation: gachaChestShake 0.62s ease-in-out forwards;
-      }
-      .gacha-chest-orb::after {
-        content: ''; position: absolute; inset: -12px; border-radius: 50%;
-        border: 2.5px dashed rgba(254, 240, 138, 0.85);
-        animation: gachaRingSpin 1.2s linear infinite;
+        animation: gachaChestShake 0.56s ease-in-out forwards;
       }
       @keyframes gachaChestShake {
         0%   { transform: scale(0.55) rotate(0deg); opacity: 0.4; }
-        22%  { transform: scale(1.06) rotate(-10deg); opacity: 1; }
-        42%  { transform: scale(1.02) rotate(11deg); }
-        60%  { transform: scale(1.12) rotate(-12deg); }
-        78%  { transform: scale(1.18) rotate(8deg); filter: brightness(1.45); }
-        92%  { transform: scale(1.32) rotate(0deg); filter: brightness(2.1); }
-        100% { transform: scale(0.95) rotate(0deg); filter: brightness(1.8); }
+        25%  { transform: scale(1.06) rotate(-10deg); opacity: 1; }
+        50%  { transform: scale(1.08) rotate(11deg); }
+        75%  { transform: scale(1.18) rotate(-8deg); filter: brightness(1.5); }
+        100% { transform: scale(1.26) rotate(0deg); filter: brightness(2.0); }
       }
-      @keyframes gachaRingSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
       .gacha-intro-label {
-        font-size: 13px; color: #fef08a; text-shadow: 0 2px 6px #000;
-        animation: gachaPulseText 0.5s infinite alternate;
+        font-size: 14px; color: #fef08a; text-shadow: 0 2px 8px #000;
       }
-      @keyframes gachaPulseText { from { opacity: 0.7; transform: scale(0.98); } to { opacity: 1; transform: scale(1.04); } }
       .gacha-flash-overlay {
         position: absolute; inset: 0;
-        background: radial-gradient(circle at 50% 45%, #ffffff 0%, var(--gacha-glow, #fde047) 48%, transparent 82%);
-        pointer-events: none; z-index: 15; opacity: 0;
+        background: radial-gradient(circle at 50% 45%, #ffffff 0%, var(--gacha-glow, #38bdf8) 52%, transparent 85%);
+        pointer-events: none; z-index: 20; opacity: 0;
       }
-      .gacha-flash-overlay.burst { animation: gachaFlashBurst 0.48s ease-out forwards; }
+      .gacha-flash-overlay.burst { animation: gachaFlashBurst 0.45s ease-out forwards; }
       @keyframes gachaFlashBurst {
-        0% { opacity: 0.95; transform: scale(0.55); }
-        35% { opacity: 0.85; transform: scale(1.18); }
-        100% { opacity: 0; transform: scale(1.45); }
+        0% { opacity: 0.95; transform: scale(0.6); }
+        35% { opacity: 0.8; transform: scale(1.15); }
+        100% { opacity: 0; transform: scale(1.4); }
       }
 
-      .gacha-cards-grid { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
-      .gacha-cards-grid.single-pull { grid-template-columns: 1fr; max-width: 210px; margin: 0 auto; }
-      .gacha-pop-card {
-        position: relative;
-        background: linear-gradient(180deg, #1f2742 0%, #121728 100%);
-        border: 2px solid #64748b; border-radius: 12px; padding: 7px 6px;
-        display: flex; align-items: center; gap: 7px; overflow: hidden;
-        opacity: 0; transform: scale(0.25) translateY(18px); pointer-events: none;
+      /* ★ 3-4-3 중앙 정렬 정사각형 카드 레이아웃 (36389 스타일) */
+      .gs-rows-wrap {
+        width: 100%;
+        display: flex; flex-direction: column; align-items: center; gap: 10px;
       }
-      .gacha-cards-grid.single-pull .gacha-pop-card {
-        flex-direction: column; padding: 16px 12px; gap: 8px; text-align: center;
+      .gs-card-row {
+        display: flex; align-items: flex-start; justify-content: center; gap: 7px;
+        width: 100%;
       }
-      .gacha-pop-card.pop-in { pointer-events: auto; animation: gachaCardPopIn 0.42s cubic-bezier(0.22, 1.48, 0.36, 1) forwards; }
-      .gacha-pop-card.pop-instant { opacity: 1; transform: scale(1) translateY(0); pointer-events: auto; }
+
+      .gs-unit-wrap {
+        display: flex; flex-direction: column; align-items: center; gap: 3px;
+        width: 78px;
+        opacity: 0; transform: scale(0.25) translateY(16px);
+      }
+      .gs-unit-wrap.single-mode { width: 152px; gap: 6px; }
+      .gs-unit-wrap.pop-in {
+        animation: gachaCardPopIn 0.38s cubic-bezier(0.22, 1.48, 0.36, 1) forwards;
+      }
+      .gs-unit-wrap.pop-instant { opacity: 1; transform: scale(1) translateY(0); }
       @keyframes gachaCardPopIn {
-        0% { opacity: 0; transform: scale(0.22) translateY(20px) rotate(-5deg); filter: brightness(2.2); }
-        58% { opacity: 1; transform: scale(1.09) translateY(-4px) rotate(1.5deg); filter: brightness(1.3); }
-        82% { opacity: 1; transform: scale(0.97) translateY(1px) rotate(0deg); filter: brightness(1.05); }
+        0% { opacity: 0; transform: scale(0.22) translateY(18px) rotate(-4deg); filter: brightness(2.2); }
+        60% { opacity: 1; transform: scale(1.09) translateY(-3px) rotate(1deg); filter: brightness(1.25); }
         100% { opacity: 1; transform: scale(1) translateY(0) rotate(0deg); filter: brightness(1); }
       }
-      .gacha-pop-card.common { border-color: #4ade80; box-shadow: 0 3px 10px rgba(74, 222, 128, 0.18); }
-      .gacha-pop-card.rare {
-        border-color: #38bdf8; background: linear-gradient(180deg, #182b47 0%, #10192c 100%);
-        box-shadow: 0 3px 12px rgba(56, 189, 248, 0.28);
-      }
-      .gacha-pop-card.epic {
-        border-color: #c084fc; background: linear-gradient(180deg, #321d4d 0%, #171229 100%);
-        box-shadow: 0 0 14px rgba(192, 132, 252, 0.42);
-      }
-      .gacha-pop-card.legendary {
-        border-color: #fde047;
-        background: linear-gradient(145deg, #57370d 0%, #2a1909 55%, #3d240b 100%);
-        box-shadow: 0 0 18px rgba(250, 204, 21, 0.65), inset 0 0 12px rgba(254, 240, 138, 0.28);
-      }
-      .gacha-pop-card.epic::after, .gacha-pop-card.legendary::after {
-        content: ''; position: absolute; top: -40%; left: -60%; width: 45%; height: 180%;
-        background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.42), transparent);
-        transform: rotate(24deg); animation: gachaCardSheen 2.2s ease-in-out infinite; pointer-events: none;
-      }
-      @keyframes gachaCardSheen { 0% { left: -65%; } 45% { left: 135%; } 100% { left: 135%; } }
 
-      .gacha-card-thumb {
-        width: 48px; height: 48px; border-radius: 9px; position: relative;
-        background: radial-gradient(circle at 50% 45%, rgba(255, 255, 255, 0.14), rgba(10, 14, 26, 0.92));
-        border: 1.5px solid rgba(255, 255, 255, 0.25);
+      /* 정사각형 초상화 카드 본체 */
+      .gs-portrait-box {
+        position: relative;
+        width: 78px; height: 78px;
+        border-radius: 10px;
+        border: 2.5px solid #94a3b8;
+        background: radial-gradient(circle at 50% 42%, #2c354f 0%, #151a2a 100%);
+        overflow: hidden;
         display: flex; align-items: center; justify-content: center;
-        overflow: hidden; flex-shrink: 0; font-size: 26px; padding: 2px;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.72);
       }
-      .gacha-cards-grid.single-pull .gacha-card-thumb { width: 108px; height: 108px; border-radius: 16px; font-size: 54px; }
-      .gacha-card-thumb canvas, .gacha-card-thumb img { width: 96%; height: 96%; object-fit: contain; display: block; }
-      .gacha-thumb-mini-badge {
-        position: absolute; bottom: 1px; right: 1px; font-size: 10px;
-        background: rgba(0, 0, 0, 0.84); color: #fef08a; border-radius: 5px; padding: 0 3px; line-height: 1.15;
+      .gs-unit-wrap.single-mode .gs-portrait-box {
+        width: 148px; height: 148px; border-radius: 16px; border-width: 3.5px;
       }
-      .gacha-card-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-      .gacha-card-title { font-size: 10.5px; color: #ffffff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .gacha-cards-grid.single-pull .gacha-card-title { font-size: 14.5px; white-space: normal; }
-      .gacha-card-sub { font-size: 9px; color: #fde68a; line-height: 1.25; }
-      .gacha-cards-grid.single-pull .gacha-card-sub { font-size: 11.5px; }
 
-      .gacha-badge-pill {
-        position: absolute; top: 3px; right: 4px; font-size: 8px; padding: 1px 4.5px; border-radius: 99px;
-        background: linear-gradient(180deg, #f43f5e, #be123c); color: #fff;
-        border: 1px solid #fecdd3; box-shadow: 0 1px 5px rgba(244, 63, 94, 0.7); z-index: 4;
+      .gs-portrait-box.common {
+        border-color: #cbd5e1;
+        background: radial-gradient(circle at 50% 42%, #334155 0%, #1e293b 100%);
+        box-shadow: 0 0 8px rgba(148, 163, 184, 0.35), 0 4px 10px rgba(0, 0, 0, 0.7);
       }
-      .gacha-badge-pill.pity { background: linear-gradient(180deg, #fde047, #ca8a04); color: #291500; border-color: #fef9c3; }
-      .gacha-badge-pill.lvup { background: linear-gradient(180deg, #10b981, #047857); color: #fff; border-color: #a7f3d0; }
+      .gs-portrait-box.rare {
+        border-color: #38bdf8;
+        background: radial-gradient(circle at 50% 42%, #0c4a6e 0%, #0f172a 100%);
+        box-shadow: 0 0 13px rgba(56, 189, 248, 0.65), 0 4px 10px rgba(0, 0, 0, 0.7);
+      }
+      .gs-portrait-box.epic {
+        border-color: #c084fc;
+        background: radial-gradient(circle at 50% 42%, #581c87 0%, #1e1033 100%);
+        box-shadow: 0 0 16px rgba(192, 132, 252, 0.78), 0 4px 12px rgba(0, 0, 0, 0.75);
+      }
+      .gs-portrait-box.legendary {
+        border-color: #fde047;
+        background: radial-gradient(circle at 50% 42%, #854d0e 0%, #2a1706 100%);
+        box-shadow: 0 0 20px rgba(250, 204, 21, 0.92), inset 0 0 12px rgba(254, 240, 138, 0.4);
+      }
+      .gs-portrait-box.epic::after, .gs-portrait-box.legendary::after {
+        content: ''; position: absolute; top: -40%; left: -65%; width: 45%; height: 180%;
+        background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.48), transparent);
+        transform: rotate(24deg); animation: gachaCardSheen 2.1s ease-in-out infinite; pointer-events: none;
+      }
+      @keyframes gachaCardSheen { 0% { left: -65%; } 45% { left: 140%; } 100% { left: 140%; } }
 
+      .gs-portrait-box canvas, .gs-portrait-box img {
+        width: 88%; height: 88%; object-fit: contain; display: block;
+        margin-bottom: 6px;
+      }
+      .gs-portrait-emoji { font-size: 38px; margin-bottom: 8px; }
+      .gs-unit-wrap.single-mode .gs-portrait-emoji { font-size: 72px; }
+
+      /* 카드 상단 좌/우 깔끔한 배지 (수량 ×15, NEW, 속성 등) */
+      .gs-corner-tr {
+        position: absolute; top: 2px; right: 2px; z-index: 4;
+        padding: 1px 4.5px; border-radius: 5px;
+        font-size: 9.5px; line-height: 1.15;
+        background: rgba(15, 23, 42, 0.88);
+        color: #fef08a; border: 1px solid rgba(250, 204, 21, 0.7);
+        text-shadow: 0 1px 2px #000;
+      }
+      .gs-corner-tr.qty-epic { background: #7e22ce; border-color: #f5d0fe; color: #fff; }
+      .gs-corner-tr.qty-legendary { background: linear-gradient(180deg, #f59e0b, #b45309); border-color: #fef9c3; color: #fff; }
+
+      .gs-corner-tl {
+        position: absolute; top: 2px; left: 2px; z-index: 4;
+        padding: 1px 4px; border-radius: 5px;
+        font-size: 8.5px; line-height: 1.15;
+        background: linear-gradient(180deg, #f43f5e, #be123c);
+        color: #fff; border: 1px solid #fecdd3;
+      }
+      .gs-corner-tl.lvup { background: linear-gradient(180deg, #10b981, #047857); border-color: #a7f3d0; }
+      .gs-corner-tl.pity { background: linear-gradient(180deg, #fde047, #ca8a04); border-color: #fef9c3; color: #291500; }
+
+      /* 카드 내부 하단 이름표 (36389 스타일) */
+      .gs-name-plate {
+        position: absolute; left: 0; right: 0; bottom: 0; z-index: 3;
+        background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.86) 45%, rgba(0, 0, 0, 0.94) 100%);
+        padding: 6px 3px 2px;
+        text-align: center;
+        font-size: 9.5px; color: #ffffff;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        text-shadow: 0 1px 2px #000;
+      }
+      .gs-unit-wrap.single-mode .gs-name-plate { font-size: 14px; padding: 10px 6px 4px; }
+
+      /* 카드 바로 아래 보유량/경험치 진행 바 (36389 스타일!) */
+      .gs-prog-bar {
+        position: relative;
+        width: 100%; height: 15px;
+        background: rgba(15, 23, 42, 0.92);
+        border: 1px solid rgba(148, 163, 184, 0.45);
+        border-radius: 99px;
+        overflow: hidden;
+        display: flex; align-items: center; justify-content: center;
+      }
+      .gs-unit-wrap.single-mode .gs-prog-bar { height: 22px; }
+      .gs-prog-fill {
+        position: absolute; left: 0; top: 0; bottom: 0;
+        background: linear-gradient(90deg, #0ea5e9, #38bdf8);
+      }
+      .gs-prog-fill.ready {
+        background: linear-gradient(90deg, #16a34a, #4ade80);
+      }
+      .gs-prog-fill.max {
+        background: linear-gradient(90deg, #d97706, #fde047);
+      }
+      .gs-prog-text {
+        position: relative; z-index: 2;
+        font-size: 8.5px; color: #ffffff;
+        text-shadow: 0 1px 2px #000;
+        white-space: nowrap;
+      }
+      .gs-unit-wrap.single-mode .gs-prog-text { font-size: 11.5px; }
+
+      /* 스파크 파티클 */
       .gacha-spark {
-        position: absolute; width: 6px; height: 6px; border-radius: 50%; pointer-events: none; z-index: 6;
-        animation: gachaSparkFly 0.5s ease-out forwards;
+        position: absolute; width: 6px; height: 6px; border-radius: 50%; pointer-events: none; z-index: 8;
+        animation: gachaSparkFly 0.48s ease-out forwards;
       }
       @keyframes gachaSparkFly {
         0% { opacity: 1; transform: translate(0, 0) scale(1.2); }
         100% { opacity: 0; transform: translate(var(--tx), var(--ty)) scale(0.1); }
       }
 
-      .gacha-stage-foot {
-        padding: 9px 10px; background: rgba(20, 24, 42, 0.96);
-        border-top: 1px solid rgba(250, 204, 21, 0.3); display: flex; gap: 6px; flex-shrink: 0;
+      /* 하단 "터치하여 닫기" + 황금 소환 버튼 2개 (36389 스타일) */
+      .gs-bottom-area {
+        position: relative; z-index: 6;
+        padding: 4px 12px 14px;
+        display: flex; flex-direction: column; align-items: center; gap: 10px;
+        flex-shrink: 0;
       }
-      .gacha-foot-btn {
-        flex: 1; height: 40px; border-radius: 10px; font-size: 12px; cursor: pointer;
-        border: 1.5px solid #94a3b8; background: linear-gradient(180deg, #475569, #334155); color: #fff;
+      .gs-tap-close {
+        font-size: 13px; color: #e2e8f0;
+        padding: 4px 18px; border-radius: 99px;
+        background: rgba(15, 23, 42, 0.55);
+        cursor: pointer;
+        text-shadow: 0 1px 4px #000;
+        animation: gsTapPulse 1.4s ease-in-out infinite;
+      }
+      @keyframes gsTapPulse { 0%, 100% { opacity: 0.72; } 50% { opacity: 1; } }
+
+      .gs-foot-btns {
+        width: 100%; display: flex; gap: 7px;
+      }
+      .gs-gold-btn {
+        flex: 1; min-height: 46px;
+        border-radius: 10px;
+        border: 2px solid #fef08a;
+        background: linear-gradient(180deg, #fde047 0%, #eab308 55%, #ca8a04 100%);
+        color: #1f1200;
+        cursor: pointer;
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+        padding: 4px 6px;
+        box-shadow: 0 3px 0 #713f12, 0 5px 12px rgba(0, 0, 0, 0.5);
         transition: transform 0.1s;
       }
-      .gacha-foot-btn:active:not(:disabled) { transform: scale(0.96); }
-      .gacha-foot-btn.again { border-color: #fde047; background: linear-gradient(180deg, #d97706, #92400e); color: #fffbeb; }
-      .gacha-foot-btn.confirm { border-color: #6ee7b7; background: linear-gradient(180deg, #10b981, #047857); color: #fff; }
-      .gacha-foot-btn.skip { border-color: #7dd3fc; background: linear-gradient(180deg, #0284c7, #0c4a6e); color: #fff; }
-      .gacha-foot-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+      .gs-gold-btn:active:not(:disabled) { transform: translateY(2px); }
+      .gs-gold-btn:disabled { opacity: 0.42; filter: grayscale(0.8); cursor: not-allowed; }
+      .gs-gold-btn.blue {
+        border-color: #bae6fd;
+        background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+        color: #ffffff;
+        box-shadow: 0 3px 0 #075985, 0 5px 12px rgba(0, 0, 0, 0.5);
+      }
+      .gs-gold-btn.green {
+        border-color: #a7f3d0;
+        background: linear-gradient(180deg, #10b981 0%, #047857 100%);
+        color: #ffffff;
+        box-shadow: 0 3px 0 #064e3b, 0 5px 12px rgba(0, 0, 0, 0.5);
+      }
+      .gs-btn-label { font-size: 12px; line-height: 1.1; }
+      .gs-btn-cost-pill {
+        background: rgba(15, 23, 42, 0.85); color: #fef08a;
+        font-size: 10px; padding: 1px 10px; border-radius: 99px;
+      }
     `;
     document.head.appendChild(style);
   }
 
   /* ==========================================================================
-     2. 공용 헬퍼 (아지 코스튬 미리보기, 등급 색상, 획득 문구 포맷)
+     2. 공용 헬퍼
      ========================================================================== */
   function createAjiPreviewCanvas(px = 100, specificThemeId = null) {
     const dpr = Math.max(window.devicePixelRatio || 1, 2.5);
@@ -288,23 +600,44 @@
   }
 
   function getRarityColors(rarity) {
-    if (rarity === 'legendary') return { glow: '#facc15', shadow: 'rgba(250, 204, 21, 0.58)' };
-    if (rarity === 'epic') return { glow: '#c084fc', shadow: 'rgba(192, 132, 252, 0.5)' };
-    if (rarity === 'rare') return { glow: '#38bdf8', shadow: 'rgba(56, 189, 248, 0.45)' };
-    return { glow: '#4ade80', shadow: 'rgba(74, 222, 128, 0.35)' };
+    if (rarity === 'legendary') return { glow: '#facc15' };
+    if (rarity === 'epic') return { glow: '#c084fc' };
+    if (rarity === 'rare') return { glow: '#38bdf8' };
+    return { glow: '#94a3b8' };
   }
 
   function formatGrantSubText(grantRes, rarity) {
     const entry = grantRes.entry;
-    if (grantRes.isNew) return `신규 획득! (Lv.1 · 공+${(AJI.Costume.getAtkBonus(rarity, 1) * 100).toFixed(1)}%)`;
-    if (grantRes.levelsGained > 0) return `🎉 자동 Lv.${entry.level} UP!`;
-    if (entry.level >= 10) return `Lv.10 MAX (여분 +${entry.extra})`;
+    if (grantRes.isNew) return `Lv.1 (NEW!)`;
+    if (grantRes.levelsGained > 0) return `Lv.${entry.level} UP!`;
+    if (entry.level >= 10) return `Lv.10 MAX`;
     const need = AJI.Costume.getExpNeed(entry.level);
     return `Lv.${entry.level} (${entry.exp}/${need})`;
   }
 
+  function buildMagicCircleSVG() {
+    return `
+      <svg class="gs-magic-circle" viewBox="0 0 300 300" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="150" cy="150" r="134" stroke="#38bdf8" stroke-width="2.5" stroke-dasharray="10 6"/>
+        <circle cx="150" cy="150" r="112" stroke="#7dd3fc" stroke-width="1.8"/>
+        <circle cx="150" cy="150" r="82" stroke="#38bdf8" stroke-width="2" stroke-dasharray="6 4"/>
+        <polygon points="150,24 259,213 41,213" stroke="#7dd3fc" stroke-width="1.6" opacity="0.7"/>
+        <polygon points="150,276 41,87 259,87" stroke="#7dd3fc" stroke-width="1.6" opacity="0.7"/>
+        <circle cx="150" cy="38" r="16" stroke="#38bdf8" stroke-width="3" stroke-dasharray="5 3"/>
+        <circle cx="248" cy="206" r="18" stroke="#38bdf8" stroke-width="3" stroke-dasharray="5 3"/>
+        <circle cx="52" cy="206" r="16" stroke="#38bdf8" stroke-width="3" stroke-dasharray="5 3"/>
+      </svg>
+    `;
+  }
+
+  const GEAR_BG_SVG = `
+    <svg class="shop-banner-bg-gear" viewBox="0 0 24 24" fill="#ffffff">
+      <path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.61-.22l-2.39.96a7.28 7.28 0 0 0-1.63-.94l-.36-2.54a.5.5 0 0 0-.49-.42h-3.84a.5.5 0 0 0-.49.42l-.36 2.54c-.59.24-1.13.56-1.63.94l-2.39-.96a.5.5 0 0 0-.61.22L2.72 8.84a.5.5 0 0 0 .12.64l2.03 1.58c-.05.3-.07.62-.07.94s.02.64.07.94l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.12.22.37.3.61.22l2.39-.96c.5.38 1.04.7 1.63.94l.36 2.54c.05.24.25.42.49.42h3.84c.24 0 .44-.18.49-.42l.36-2.54c.59-.24 1.13-.56 1.63-.94l2.39.96c.24.08.49 0 .61-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"/>
+    </svg>
+  `;
+
   /* ==========================================================================
-     3. 상점 뽑기 & 승급 축하 전용 팝업 (AJI.GachaPopup)
+     3. 풀스크린 3-4-3 소환 결과 팝업 (AJI.GachaPopup — 36389 스타일)
      ========================================================================== */
   const GachaPopup = {
     runId: 0,
@@ -320,19 +653,31 @@
       modal = document.createElement('div');
       modal.id = 'gacha-popup-modal';
       modal.innerHTML = `
-        <div class="gacha-rays"></div>
-        <div class="gacha-stage-card">
-          <div class="gacha-stage-head">
-            <span class="gacha-stage-title" id="gp-title">🎁 소환 결과</span>
-            <span class="gacha-stage-sub" id="gp-sub"></span>
+        ${buildMagicCircleSVG()}
+        <div class="gs-top-bar">
+          <div class="gs-title-wrap">
+            <span class="gs-title" id="gp-title">🎁 소환 결과</span>
+            <span class="gs-sub" id="gp-sub"></span>
           </div>
-          <div class="gacha-stage-body" id="gp-body"></div>
-          <div class="gacha-flash-overlay" id="gp-flash"></div>
-          <div class="gacha-stage-foot" id="gp-foot"></div>
+          <div class="gs-currencies">
+            <span class="gs-pill">🪙 <span id="gp-coin">0</span></span>
+            <span class="gs-pill gem">💎 <span id="gp-gem">0</span></span>
+          </div>
         </div>
+        <div class="gs-stage" id="gp-body"></div>
+        <div class="gacha-flash-overlay" id="gp-flash"></div>
+        <div class="gs-bottom-area" id="gp-foot"></div>
       `;
       shell.appendChild(modal);
       return modal;
+    },
+
+    syncPopupCurrencies() {
+      const d = AJI.Save.data;
+      const c = document.getElementById('gp-coin');
+      const g = document.getElementById('gp-gem');
+      if (c) c.textContent = Math.floor(d.ajiCoin || 0).toLocaleString();
+      if (g) g.textContent = Math.floor(d.gem || 0).toLocaleString();
     },
 
     clearTimers() {
@@ -346,105 +691,157 @@
       return id;
     },
 
-    spawnCardSparks(cardEl, rarity) {
+    spawnCardSparks(boxEl, rarity) {
       const colors = rarity === 'legendary'
         ? ['#fde047', '#ffffff', '#fb923c']
         : (rarity === 'epic' ? ['#e879f9', '#c084fc', '#ffffff']
-          : (rarity === 'rare' ? ['#7dd3fc', '#38bdf8', '#ffffff'] : ['#86efac', '#4ade80']));
-      const count = rarity === 'legendary' ? 10 : (rarity === 'epic' ? 8 : 5);
+          : (rarity === 'rare' ? ['#7dd3fc', '#38bdf8', '#ffffff'] : ['#e2e8f0', '#94a3b8']));
+      const count = rarity === 'legendary' ? 10 : (rarity === 'epic' ? 7 : 4);
       for (let i = 0; i < count; i++) {
         const sp = document.createElement('span');
         sp.className = 'gacha-spark';
         const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
-        const dist = 26 + Math.random() * 28;
+        const dist = 28 + Math.random() * 26;
         sp.style.left = '50%'; sp.style.top = '50%';
         sp.style.background = colors[i % colors.length];
         sp.style.setProperty('--tx', `${Math.round(Math.cos(ang) * dist)}px`);
         sp.style.setProperty('--ty', `${Math.round(Math.sin(ang) * dist)}px`);
-        cardEl.appendChild(sp);
-        setTimeout(() => sp.remove(), 540);
+        boxEl.appendChild(sp);
+        setTimeout(() => sp.remove(), 500);
       }
     },
 
-    buildCardThumb(item, isSingle) {
-      const thumb = document.createElement('div');
-      thumb.className = 'gacha-card-thumb';
-      const px = isSingle ? 110 : 58;
+    makePortraitCardEl(item, isSingle, instant = false) {
+      const wrap = document.createElement('div');
+      wrap.className = 'gs-unit-wrap' + (isSingle ? ' single-mode' : '') + (instant ? ' pop-instant' : '');
 
+      const box = document.createElement('div');
+      box.className = `gs-portrait-box ${item.rarity || 'common'}`;
+      const px = isSingle ? 136 : 74;
+
+      // 1) 중앙 아트 렌더링
       if (item.kind === 'animal' && AJI.Sprites?.createSymbolCanvas) {
-        thumb.appendChild(AJI.Sprites.createSymbolCanvas(item.animalId, 1, px, false));
+        box.appendChild(AJI.Sprites.createSymbolCanvas(item.animalId, 1, px, false));
       } else if (item.kind === 'animalPart') {
         const partCanvas = (item.themeId && item.partId && AJI.Sprites?.createPartPreviewCanvas)
           ? AJI.Sprites.createPartPreviewCanvas(item.animalId, item.themeId, item.partId, px)
           : null;
-
         if (partCanvas) {
-          thumb.appendChild(partCanvas);
-          const aDef = AJI.ANIMALS[item.animalId];
-          if (aDef) {
-            const mini = document.createElement('span');
-            mini.className = 'gacha-thumb-mini-badge';
-            mini.textContent = aDef.name;
-            thumb.appendChild(mini);
-          }
+          box.appendChild(partCanvas);
         } else if (AJI.Sprites?.createSymbolCanvas) {
-          thumb.appendChild(AJI.Sprites.createSymbolCanvas(item.animalId, 1, px, false));
-          const mini = document.createElement('span');
-          mini.className = 'gacha-thumb-mini-badge';
-          mini.textContent = item.partIcon || '👗';
-          thumb.appendChild(mini);
+          box.appendChild(AJI.Sprites.createSymbolCanvas(item.animalId, 1, px, false));
+        } else {
+          const em = document.createElement('span');
+          em.className = 'gs-portrait-emoji';
+          em.textContent = item.partIcon || '🎩';
+          box.appendChild(em);
         }
       } else if (item.kind === 'ajiCostume') {
-        const cosCanvas = createAjiPreviewCanvas(px, item.themeId);
-        if (cosCanvas) thumb.appendChild(cosCanvas);
-        else thumb.textContent = item.themeIcon || '👑';
+        const cosCv = createAjiPreviewCanvas(px, item.themeId);
+        if (cosCv) box.appendChild(cosCv);
+        else {
+          const em = document.createElement('span');
+          em.className = 'gs-portrait-emoji';
+          em.textContent = item.themeIcon || '👑';
+          box.appendChild(em);
+        }
       } else if (item.kind === 'treasure') {
         const trImg = item.treasureId && AJI.Assets?.getTreasureImg ? AJI.Assets.getTreasureImg(item.treasureId) : null;
         if (trImg) {
           const im = document.createElement('img');
           im.src = trImg.src;
-          thumb.appendChild(im);
+          box.appendChild(im);
         } else {
-          thumb.textContent = item.icon || '🧸';
+          const em = document.createElement('span');
+          em.className = 'gs-portrait-emoji';
+          em.textContent = item.icon || '🧸';
+          box.appendChild(em);
         }
       } else {
-        thumb.textContent = '🎁';
+        const em = document.createElement('span');
+        em.className = 'gs-portrait-emoji';
+        em.textContent = '🎁';
+        box.appendChild(em);
       }
-      return thumb;
+
+      // 2) 좌측 상단 배지 (천장 / NEW / Lv.UP)
+      if (item.pityHit) {
+        const tl = document.createElement('span');
+        tl.className = 'gs-corner-tl pity';
+        tl.textContent = item.pityText || '천장!';
+        box.appendChild(tl);
+      } else if (item.isNew) {
+        const tl = document.createElement('span');
+        tl.className = 'gs-corner-tl';
+        tl.textContent = 'NEW';
+        box.appendChild(tl);
+      } else if (item.lvUp) {
+        const tl = document.createElement('span');
+        tl.className = 'gs-corner-tl lvup';
+        tl.textContent = 'UP!';
+        box.appendChild(tl);
+      }
+
+      // 3) 우측 상단 배지 (동물 카드 장수 ×2~×15, 또는 파츠 대상 동물명)
+      if (item.cornerText) {
+        const tr = document.createElement('span');
+        tr.className = 'gs-corner-tr'
+          + (item.rarity === 'legendary' ? ' qty-legendary' : (item.rarity === 'epic' ? ' qty-epic' : ''));
+        tr.textContent = item.cornerText;
+        box.appendChild(tr);
+      }
+
+      // 4) 하단 이름표
+      const plate = document.createElement('div');
+      plate.className = 'gs-name-plate';
+      plate.textContent = item.shortTitle || item.title;
+      box.appendChild(plate);
+      wrap.appendChild(box);
+
+      // 5) 카드 바로 아래 보유/경험치 진행 바 (36389 스타일!)
+      const prog = document.createElement('div');
+      prog.className = 'gs-prog-bar';
+      const pct = typeof item.progPct === 'number' ? Math.max(0, Math.min(100, item.progPct)) : 100;
+      const fillCls = item.progState === 'max' ? ' max' : (item.progState === 'ready' ? ' ready' : '');
+      prog.innerHTML = `
+        <div class="gs-prog-fill${fillCls}" style="width:${pct}%"></div>
+        <span class="gs-prog-text">${item.progText || item.sub || ''}</span>
+      `;
+      wrap.appendChild(prog);
+
+      return { wrap, box };
     },
 
-    makeCardEl(item, isSingle, instant = false) {
-      const card = document.createElement('div');
-      card.className = `gacha-pop-card ${item.rarity}` + (instant ? ' pop-instant' : '');
+    buildGridLayout(results, instant = false) {
+      const container = document.createElement('div');
+      container.className = 'gs-rows-wrap';
+      const isSingle = results.length === 1;
 
-      if (item.pityHit) {
-        const b = document.createElement('span');
-        b.className = 'gacha-badge-pill pity';
-        b.textContent = item.pityText || '👑 천장!';
-        card.appendChild(b);
-      } else if (item.isNew) {
-        const b = document.createElement('span');
-        b.className = 'gacha-badge-pill';
-        b.textContent = 'NEW!';
-        card.appendChild(b);
-      } else if (item.lvUp) {
-        const b = document.createElement('span');
-        b.className = 'gacha-badge-pill lvup';
-        b.textContent = 'Lv UP!';
-        card.appendChild(b);
+      // 10개일 때: 36389와 동일한 3 - 4 - 3 배치!
+      let rowGroups = [];
+      if (results.length === 10) {
+        rowGroups = [results.slice(0, 3), results.slice(3, 7), results.slice(7, 10)];
+      } else if (results.length <= 4) {
+        rowGroups = [results];
+      } else {
+        for (let i = 0; i < results.length; i += 4) {
+          rowGroups.push(results.slice(i, i + 4));
+        }
       }
 
-      card.appendChild(this.buildCardThumb(item, isSingle));
+      const entries = [];
+      rowGroups.forEach(group => {
+        const row = document.createElement('div');
+        row.className = 'gs-card-row';
+        group.forEach(item => {
+          const built = this.makePortraitCardEl(item, isSingle, instant);
+          row.appendChild(built.wrap);
+          entries.push({ el: built.wrap, box: built.box, item });
+        });
+        container.appendChild(row);
+      });
 
-      const info = document.createElement('div');
-      info.className = 'gacha-card-info';
-      info.innerHTML = `
-        <div class="gacha-card-title">${RARITY_ICON[item.rarity] || ''} ${item.title}</div>
-        <div class="gacha-card-sub">${item.sub}</div>
-        ${isSingle ? `<div style="font-size:10px; color:#93c5fd; margin-top:2px;">등급: ${RARITY_KO[item.rarity] || ''}</div>` : ''}
-      `;
-      card.appendChild(info);
-      return card;
+      return { container, entries };
     },
 
     show(spec) {
@@ -463,7 +860,6 @@
       const col = getRarityColors(maxRarity);
       modal.className = `open rarity-${maxRarity}`;
       modal.style.setProperty('--gacha-glow', col.glow);
-      modal.style.setProperty('--gacha-shadow', col.shadow);
 
       const titleEl = document.getElementById('gp-title');
       const subEl = document.getElementById('gp-sub');
@@ -472,6 +868,8 @@
 
       if (titleEl) titleEl.textContent = spec.title;
       if (subEl) subEl.textContent = spec.sub || '';
+      this.syncPopupCurrencies();
+
       if (flashEl) {
         flashEl.classList.remove('burst');
         void flashEl.offsetWidth;
@@ -480,14 +878,14 @@
       const chestLabel = spec.introLabel || (
         maxRarity === 'legendary'
           ? '✨ 황금빛 전설의 기운이 느껴집니다! ✨'
-          : (maxRarity === 'epic' ? '🔮 영롱한 보랏빛 마력이 솟아오릅니다!' : '✨ 마법의 태엽 상자를 여는 중...')
+          : (maxRarity === 'epic' ? '🔮 영롱한 보랏빛 마력이 솟아오릅니다!' : '✨ 무한의 태엽 소환 중...')
       );
 
       bodyEl.innerHTML = `
         <div class="gacha-intro-stage" id="gp-intro-tap">
           <div class="gacha-chest-orb">${spec.chestIcon || '🎁'}</div>
           <div class="gacha-intro-label">${chestLabel}</div>
-          <div style="font-size:10px; color:#94a3b8;">(화면을 탭하면 바로 결과가 열립니다)</div>
+          <div style="font-size:10.5px; color:#94a3b8;">(화면 터치 시 즉시 결과 표시)</div>
         </div>
       `;
       const introTap = document.getElementById('gp-intro-tap');
@@ -499,7 +897,7 @@
       this.schedule(() => {
         if (this.runId !== myRun) return;
         this.startCardReveal(myRun, maxRarity);
-      }, spec.fastIntro ? 420 : 600);
+      }, spec.fastIntro ? 380 : 540);
     },
 
     startCardReveal(myRun, maxRarity) {
@@ -515,26 +913,24 @@
       }
       playSfx('gachaBurst', { high: maxRarity === 'legendary' || maxRarity === 'epic' });
 
-      const isSingle = spec.results.length === 1;
-      const grid = document.createElement('div');
-      grid.className = 'gacha-cards-grid' + (isSingle ? ' single-pull' : '');
-
-      this.cardEls = [];
-      spec.results.forEach(item => {
-        const card = this.makeCardEl(item, isSingle, false);
-        grid.appendChild(card);
-        this.cardEls.push({ el: card, item });
-      });
-
+      const built = this.buildGridLayout(spec.results, false);
+      this.cardEls = built.entries;
       bodyEl.innerHTML = '';
-      bodyEl.appendChild(grid);
+      bodyEl.appendChild(built.container);
 
-      const stepMs = isSingle ? 80 : 130;
+      // 빈 영역 클릭 시 연출 중이면 스킵, 완료 후면 닫기
+      bodyEl.onclick = (e) => {
+        if (e.target.closest('.gs-unit-wrap')) return;
+        if (this.animating) this.skipAll();
+        else this.close();
+      };
+
+      const stepMs = spec.results.length === 1 ? 70 : 105;
       this.cardEls.forEach((entry, idx) => {
         this.schedule(() => {
           if (this.runId !== myRun) return;
           entry.el.classList.add('pop-in');
-          this.spawnCardSparks(entry.el, entry.item.rarity);
+          this.spawnCardSparks(entry.box, entry.item.rarity);
           playSfx('gachaPop', { rarity: entry.item.rarity, index: idx });
 
           if (idx === this.cardEls.length - 1) {
@@ -542,9 +938,9 @@
               if (this.runId !== myRun) return;
               this.animating = false;
               this.renderFooter(false);
-            }, 250);
+            }, 220);
           }
-        }, 85 + idx * stepMs);
+        }, 70 + idx * stepMs);
       });
     },
 
@@ -555,19 +951,16 @@
 
       const spec = this.currentSpec;
       const bodyEl = document.getElementById('gp-body');
-      const isSingle = spec.results.length === 1;
 
       if (this.cardEls.length !== spec.results.length && bodyEl) {
-        const grid = document.createElement('div');
-        grid.className = 'gacha-cards-grid' + (isSingle ? ' single-pull' : '');
-        this.cardEls = [];
-        spec.results.forEach(item => {
-          const card = this.makeCardEl(item, isSingle, true);
-          grid.appendChild(card);
-          this.cardEls.push({ el: card, item });
-        });
+        const built = this.buildGridLayout(spec.results, true);
+        this.cardEls = built.entries;
         bodyEl.innerHTML = '';
-        bodyEl.appendChild(grid);
+        bodyEl.appendChild(built.container);
+        bodyEl.onclick = (e) => {
+          if (e.target.closest('.gs-unit-wrap')) return;
+          this.close();
+        };
       } else {
         this.cardEls.forEach(entry => {
           entry.el.classList.remove('pop-in');
@@ -587,28 +980,65 @@
       foot.innerHTML = '';
 
       if (isAnimating) {
+        const btns = document.createElement('div');
+        btns.className = 'gs-foot-btns';
         const skipBtn = document.createElement('button');
-        skipBtn.className = 'gacha-foot-btn skip';
-        skipBtn.textContent = '⏩ 스킵 (결과 바로 보기)';
+        skipBtn.className = 'gs-gold-btn blue';
+        skipBtn.innerHTML = `<span class="gs-btn-label">⏩ 스킵 (결과 바로 보기)</span>`;
         skipBtn.onclick = () => this.skipAll();
-        foot.appendChild(skipBtn);
+        btns.appendChild(skipBtn);
+        foot.appendChild(btns);
         return;
       }
 
-      if (typeof spec.onAgain === 'function') {
-        const againBtn = document.createElement('button');
-        againBtn.className = 'gacha-foot-btn again';
-        againBtn.textContent = spec.againLabel || '🔁 다시 뽑기';
-        againBtn.disabled = !spec.canAgain();
-        againBtn.onclick = () => spec.onAgain();
-        foot.appendChild(againBtn);
+      // 36389 스타일 "터치하여 닫기"
+      const closeTxt = document.createElement('div');
+      closeTxt.className = 'gs-tap-close';
+      closeTxt.textContent = '터치하여 닫기';
+      closeTxt.onclick = () => this.close();
+      foot.appendChild(closeTxt);
+
+      const btns = document.createElement('div');
+      btns.className = 'gs-foot-btns';
+
+      // 1회 / 10회 다시 뽑기 버튼 지원
+      if (typeof spec.onAgain1 === 'function' && typeof spec.onAgain10 === 'function') {
+        const b1 = document.createElement('button');
+        b1.className = 'gs-gold-btn';
+        b1.disabled = !spec.canAgain1();
+        b1.innerHTML = `
+          <span class="gs-btn-label">1회 모집</span>
+          <span class="gs-btn-cost-pill">💎 ${spec.cost1}</span>
+        `;
+        b1.onclick = () => spec.onAgain1();
+        btns.appendChild(b1);
+
+        const b10 = document.createElement('button');
+        b10.className = 'gs-gold-btn';
+        b10.disabled = !spec.canAgain10();
+        b10.innerHTML = `
+          <span class="gs-btn-label">10회 모집</span>
+          <span class="gs-btn-cost-pill">💎 ${spec.cost10.toLocaleString()}</span>
+        `;
+        b10.onclick = () => spec.onAgain10();
+        btns.appendChild(b10);
+      } else if (typeof spec.onAgain === 'function') {
+        const ba = document.createElement('button');
+        ba.className = 'gs-gold-btn';
+        ba.disabled = !spec.canAgain();
+        ba.innerHTML = `<span class="gs-btn-label">${spec.againLabel || '🔁 다시 뽑기'}</span>`;
+        ba.onclick = () => spec.onAgain();
+        btns.appendChild(ba);
       }
 
-      const closeBtn = document.createElement('button');
-      closeBtn.className = 'gacha-foot-btn confirm';
-      closeBtn.textContent = '✅ 확인';
-      closeBtn.onclick = () => this.close();
-      foot.appendChild(closeBtn);
+      const okBtn = document.createElement('button');
+      okBtn.className = 'gs-gold-btn green';
+      okBtn.style.flex = typeof spec.onAgain1 === 'function' ? '0.65' : '1';
+      okBtn.innerHTML = `<span class="gs-btn-label">✅ 확인</span>`;
+      okBtn.onclick = () => this.close();
+      btns.appendChild(okBtn);
+
+      foot.appendChild(btns);
     },
 
     close() {
@@ -625,7 +1055,7 @@
   };
 
   /* ==========================================================================
-     4. 상점 컨트롤러 (AJI.Shop — 4종 가챠, 테스트 툴바, 마일리지 교환소)
+     4. 상점 컨트롤러 (AJI.Shop — 고시인성 배너 & 4종 뽑기)
      ========================================================================== */
   const Shop = {
     resetArmedUntil: 0,
@@ -642,6 +1072,9 @@
       }
     },
 
+    /* ------------------------------------------------------------------------
+       ① 동물 동료 모집 (★ 카드 묶음 대박 등급제: 일반×2 / 희귀×4 / 영웅×8 / 전설×15)
+       ------------------------------------------------------------------------ */
     pullAnimalGacha(count) {
       const cost = count === 10 ? 900 : 100;
       const d = AJI.Save.data;
@@ -653,38 +1086,59 @@
       for (let i = 0; i < count; i++) {
         const aid = AJI.ANIMAL_IDS[Math.floor(Math.random() * AJI.ANIMAL_IDS.length)];
         const def = AJI.ANIMALS[aid];
+        const bundle = rollAnimalBundleTier();
         const isNew = !d.ownedAnimals[aid];
-        const cardsGain = isNew ? 1 : (2 + Math.floor(Math.random() * 4));
+
         if (isNew) {
-          d.ownedAnimals[aid] = { level: 1, cards: 1, parts: { head: null, face: null, back: null } };
+          // 미보유 첫 해금: Lv.1 합류 + 대박 묶음 카드 수량 그대로 보유!
+          d.ownedAnimals[aid] = {
+            level: 1,
+            cards: bundle.cards,
+            parts: { head: null, face: null, back: null }
+          };
         } else {
-          d.ownedAnimals[aid].cards += cardsGain;
+          d.ownedAnimals[aid].cards += bundle.cards;
         }
+
+        const oa = d.ownedAnimals[aid];
+        const need = AJI.getAnimalCardLevelUpNeed(oa.level);
+        const pct = Math.min(100, Math.round((oa.cards / need) * 100));
 
         results.push({
           kind: 'animal',
           animalId: aid,
           isNew,
           pityHit: false,
-          rarity: isNew ? 'epic' : (cardsGain >= 5 ? 'legendary' : (cardsGain >= 4 ? 'rare' : 'common')),
+          rarity: bundle.rarity,
           title: def.name,
-          sub: isNew ? '동료 합류! (Lv.1)' : `카드 +${cardsGain}장 (총 ${d.ownedAnimals[aid].cards}장)`
+          shortTitle: def.name,
+          cornerText: `×${bundle.cards}`,
+          sub: `+${bundle.cards}장`,
+          progPct: pct,
+          progState: oa.cards >= need ? 'ready' : 'normal',
+          progText: `🃏 ${oa.cards}/${need}`
         });
       }
       AJI.Save.save();
       this.syncLobbyHeader();
 
       GachaPopup.show({
-        title: `🐾 동물 동료 ${count}회 소환!`,
-        sub: `🎟️ 스탬프 +${count}`,
+        title: `🐾 동물 동료 ${count}회 모집!`,
+        sub: `일반×2 · 희귀×4 · 영웅×8 · 전설×15장`,
         chestIcon: '🐾',
         results,
-        againLabel: `🔁 ${count}회 더 뽑기 (💎${cost})`,
-        canAgain: () => (AJI.Save.data.gem || 0) >= cost,
-        onAgain: () => this.pullAnimalGacha(count)
+        cost1: 100,
+        cost10: 900,
+        canAgain1: () => (AJI.Save.data.gem || 0) >= 100,
+        canAgain10: () => (AJI.Save.data.gem || 0) >= 900,
+        onAgain1: () => this.pullAnimalGacha(1),
+        onAgain10: () => this.pullAnimalGacha(10)
       });
     },
 
+    /* ------------------------------------------------------------------------
+       ② 아지 코스튬 뽑기
+       ------------------------------------------------------------------------ */
     pullAjiCostumeGacha(count) {
       const cost = count === 10 ? 1350 : 150;
       const d = AJI.Save.data;
@@ -701,6 +1155,9 @@
 
         const theme = AJI.COSTUME_THEMES[Math.floor(Math.random() * AJI.COSTUME_THEMES.length)];
         const grantRes = AJI.Costume.grantAjiCostume(theme.id, rarity, 1);
+        const ent = grantRes.entry;
+        const need = AJI.Costume.getExpNeed(ent.level);
+        const isMax = ent.level >= 10;
 
         results.push({
           kind: 'ajiCostume',
@@ -711,7 +1168,12 @@
           pityHit,
           rarity,
           title: `${theme.name} 아지`,
-          sub: formatGrantSubText(grantRes, rarity)
+          shortTitle: `${theme.name}`,
+          cornerText: RARITY_KO[rarity],
+          sub: formatGrantSubText(grantRes, rarity),
+          progPct: isMax ? 100 : Math.min(100, Math.round(((ent.exp || 0) / need) * 100)),
+          progState: isMax ? 'max' : 'normal',
+          progText: isMax ? 'Lv.10 MAX' : `Lv.${ent.level} (${ent.exp}/${need})`
         });
       }
       AJI.Save.save();
@@ -719,15 +1181,21 @@
 
       GachaPopup.show({
         title: `👑 아지 코스튬 ${count}회 소환!`,
-        sub: `천장 ${d.ajiCostumePity}/50`,
+        sub: `전설 천장 ${d.ajiCostumePity}/50`,
         chestIcon: '👑',
         results,
-        againLabel: `🔁 ${count}회 더 뽑기 (💎${cost.toLocaleString()})`,
-        canAgain: () => (AJI.Save.data.gem || 0) >= cost,
-        onAgain: () => this.pullAjiCostumeGacha(count)
+        cost1: 150,
+        cost10: 1350,
+        canAgain1: () => (AJI.Save.data.gem || 0) >= 150,
+        canAgain10: () => (AJI.Save.data.gem || 0) >= 1350,
+        onAgain1: () => this.pullAjiCostumeGacha(1),
+        onAgain10: () => this.pullAjiCostumeGacha(10)
       });
     },
 
+    /* ------------------------------------------------------------------------
+       ③ 동물 악세사리 뽑기 (보유 동물 한정)
+       ------------------------------------------------------------------------ */
     pullAnimalPartGacha(count) {
       const cost = count === 10 ? 1350 : 150;
       const d = AJI.Save.data;
@@ -750,6 +1218,9 @@
         const part = AJI.COSTUME_PARTS[Math.floor(Math.random() * AJI.COSTUME_PARTS.length)];
         const theme = AJI.COSTUME_THEMES[Math.floor(Math.random() * AJI.COSTUME_THEMES.length)];
         const grantRes = AJI.Costume.grantAnimalCostume(aid, part.id, theme.id, rarity, 1);
+        const ent = grantRes.entry;
+        const need = AJI.Costume.getExpNeed(ent.level);
+        const isMax = ent.level >= 10;
 
         results.push({
           kind: 'animalPart',
@@ -762,7 +1233,12 @@
           pityHit,
           rarity,
           title: `${aDef.name} ${theme.name} ${part.shortName}`,
-          sub: formatGrantSubText(grantRes, rarity)
+          shortTitle: `${theme.name} ${part.shortName}`,
+          cornerText: aDef.name,
+          sub: formatGrantSubText(grantRes, rarity),
+          progPct: isMax ? 100 : Math.min(100, Math.round(((ent.exp || 0) / need) * 100)),
+          progState: isMax ? 'max' : 'normal',
+          progText: isMax ? 'Lv.10 MAX' : `Lv.${ent.level} (${ent.exp}/${need})`
         });
       }
       AJI.Save.save();
@@ -770,15 +1246,21 @@
 
       GachaPopup.show({
         title: `👗 동물 악세사리 ${count}회 소환!`,
-        sub: `천장 ${d.animalCostumePity}/50`,
+        sub: `전설 천장 ${d.animalCostumePity}/50`,
         chestIcon: '🎩',
         results,
-        againLabel: `🔁 ${count}회 더 뽑기 (💎${cost.toLocaleString()})`,
-        canAgain: () => (AJI.Save.data.gem || 0) >= cost,
-        onAgain: () => this.pullAnimalPartGacha(count)
+        cost1: 150,
+        cost10: 1350,
+        canAgain1: () => (AJI.Save.data.gem || 0) >= 150,
+        canAgain10: () => (AJI.Save.data.gem || 0) >= 1350,
+        onAgain1: () => this.pullAnimalPartGacha(1),
+        onAgain10: () => this.pullAnimalPartGacha(10)
       });
     },
 
+    /* ------------------------------------------------------------------------
+       ④ 애착보물 탐색
+       ------------------------------------------------------------------------ */
     pullTreasureGacha(count) {
       const cost = count === 10 ? 1350 : 150;
       const d = AJI.Save.data;
@@ -802,6 +1284,7 @@
           d.ownedTreasures[pick.id].count++;
           d.ownedTreasures[pick.id].level++;
         }
+        const ent = d.ownedTreasures[pick.id];
 
         results.push({
           kind: 'treasure',
@@ -812,21 +1295,70 @@
           pityHit,
           rarity: pick.rarity,
           title: pick.name,
-          sub: isNew ? '전체 영구 패시브!' : `중복 강화 Lv.${d.ownedTreasures[pick.id].level}!`
+          shortTitle: pick.name,
+          cornerText: RARITY_KO[pick.rarity],
+          sub: `Lv.${ent.level}`,
+          progPct: Math.min(100, ent.level * 10),
+          progState: ent.level >= 10 ? 'max' : 'ready',
+          progText: `Lv.${ent.level} (×${ent.count})`
         });
       }
       AJI.Save.save();
       this.syncLobbyHeader();
 
       GachaPopup.show({
-        title: `🧸 애착보물 ${count}회 소환!`,
-        sub: `천장 ${d.treasurePity}/50`,
+        title: `🧸 애착보물 ${count}회 탐색!`,
+        sub: `전설 천장 ${d.treasurePity}/50`,
         chestIcon: '🎁',
         results,
-        againLabel: `🔁 ${count}회 더 뽑기 (💎${cost.toLocaleString()})`,
-        canAgain: () => (AJI.Save.data.gem || 0) >= cost,
-        onAgain: () => this.pullTreasureGacha(count)
+        cost1: 150,
+        cost10: 1350,
+        canAgain1: () => (AJI.Save.data.gem || 0) >= 150,
+        canAgain10: () => (AJI.Save.data.gem || 0) >= 1350,
+        onAgain1: () => this.pullTreasureGacha(1),
+        onAgain10: () => this.pullTreasureGacha(10)
       });
+    },
+
+    /* ------------------------------------------------------------------------
+       비주얼 배너 카드 빌더 (36385 스타일)
+       ------------------------------------------------------------------------ */
+    createSectionHeader(title, themeCls) {
+      const wrap = document.createElement('div');
+      wrap.className = 'shop-sec-header';
+      wrap.innerHTML = `<div class="shop-sec-ribbon ${themeCls}">${title}</div>`;
+      return wrap;
+    },
+
+    createBannerCard(cfg) {
+      const card = document.createElement('div');
+      card.className = `shop-banner-card ${cfg.styleCls}`;
+      card.innerHTML = `
+        ${GEAR_BG_SVG}
+        <div class="shop-banner-art" id="${cfg.artId}">
+          <div class="shop-banner-art-glow"></div>
+        </div>
+        <div class="shop-banner-right">
+          <div class="shop-banner-head">
+            <div class="shop-banner-title">${cfg.title}</div>
+            <div class="shop-banner-desc">${cfg.desc}</div>
+            <span class="shop-pity-pill">${cfg.pill}</span>
+          </div>
+          <div class="shop-btn-pair">
+            <button class="shop-cta-btn btn-one" id="${cfg.id1}" ${cfg.can1 ? '' : 'disabled'}>
+              <span class="shop-cta-top">1회 모집</span>
+              <span class="shop-cta-cost">💎 ${cfg.cost1.toLocaleString()}</span>
+            </button>
+            <button class="shop-cta-btn ${cfg.tenCls || 'btn-ten'}" id="${cfg.id10}" ${cfg.can10 ? '' : 'disabled'}>
+              <span class="shop-cta-top">10회 모집</span>
+              <span class="shop-cta-cost">💎 ${cfg.cost10.toLocaleString()}</span>
+            </button>
+          </div>
+        </div>
+      `;
+      card.querySelector(`#${cfg.id1}`).onclick = cfg.on1;
+      card.querySelector(`#${cfg.id10}`).onclick = cfg.on10;
+      return card;
     },
 
     renderShopTab(box) {
@@ -835,23 +1367,20 @@
       const isResetArmed = Date.now() < this.resetArmedUntil;
       const ownedAnimalCnt = Object.keys(d.ownedAnimals || {}).length;
 
-      // 1) 테스트 계정 전용 툴바
+      // 0) 컴팩트 테스트 툴바
       const testBar = document.createElement('div');
-      testBar.className = 'test-bar';
+      testBar.className = 'shop-test-strip';
       testBar.innerHTML = `
-        <div style="font-size:11px; color:#a7f3d0;">
-          🧪 테스트 모드 · 🎟️ 스탬프 <strong style="color:#fde047;">${d.stamp || 0}</strong>
-        </div>
-        <div style="display:flex; gap:4px; flex-wrap:wrap;">
-          <button class="mini-action-btn green" id="btn-test-refill">💰+10만</button>
-          <button class="mini-action-btn purple" id="btn-test-lv10">🐻모험가3파츠+승급</button>
-          <button class="mini-action-btn red" id="btn-test-reset">${isResetArmed ? '⚠️한번더!' : '🔄초기화'}</button>
+        <span style="font-size:10px; color:#a7f3d0;">🧪 테스트 · 🎟️ <strong style="color:#fde047;">${d.stamp || 0}</strong></span>
+        <div style="display:flex; gap:4px;">
+          <button class="mini-action-btn green" id="btn-test-refill" style="padding:3px 6px; font-size:9.5px;">💰+10만</button>
+          <button class="mini-action-btn purple" id="btn-test-lv10" style="padding:3px 6px; font-size:9.5px;">🐻모험가3파츠</button>
+          <button class="mini-action-btn red" id="btn-test-reset" style="padding:3px 6px; font-size:9.5px;">${isResetArmed ? '⚠️확인' : '🔄초기화'}</button>
         </div>
       `;
       testBar.querySelector('#btn-test-refill').onclick = () => {
         d.ajiCoin += 100000; d.gem += 100000; d.stamp = (d.stamp || 0) + 100;
-        AJI.Save.save();
-        playSfx('coin');
+        AJI.Save.save(); playSfx('coin');
         showToast('💰 아지코인 +10만 · 보석 +10만 충전!');
         this.rerenderShop();
       };
@@ -860,9 +1389,8 @@
         AJI.Costume.grantAnimalCostume('bear', 'face', 'adventurer', 'rare', 1);
         AJI.Costume.grantAnimalCostume('bear', 'back', 'adventurer', 'epic', 1);
         AJI.Costume.grantAjiCostume('hanbok', 'common', 55);
-        AJI.Save.save();
-        playSfx('upgrade');
-        showToast('🐻 곰 모험가 3파츠(머리 Lv.10!) 지급! [편성→악세사리]에서 착용해 보세요!');
+        AJI.Save.save(); playSfx('upgrade');
+        showToast('🐻 곰 모험가 3파츠(머리 Lv.10!) 지급 완료!');
         this.rerenderShop();
       };
       testBar.querySelector('#btn-test-reset').onclick = () => {
@@ -874,8 +1402,7 @@
           nd.gem = Math.max(nd.gem || 0, TEST_GEM);
           nd.stamp = Math.max(nd.stamp || 0, TEST_STAMP);
           nd.testRichGranted = true;
-          AJI.Save.save();
-          playSfx('click');
+          AJI.Save.save(); playSfx('click');
           showToast('🔄 세이브를 초기화했습니다.');
           this.rerenderShop();
         } else {
@@ -891,96 +1418,137 @@
       };
       box.appendChild(testBar);
 
-      // 2) 동물 동료 뽑기
-      const c1 = document.createElement('div');
-      c1.className = 'lobby-card';
-      c1.innerHTML = `
-        <div class="lobby-card-title">
-          <span>🐾 동물 동료 뽑기 (15종 전체)</span>
-          <span class="tag-chip">미보유 즉시 해금</span>
-        </div>
-        <div style="font-size:10.5px; color:#cbd5e1;">미보유 동물 첫 획득 시 Lv.1 합류 · 중복 카드는 계단식 레벨업에 사용!</div>
-        <div class="gacha-btn-row">
-          <button class="gacha-btn" id="btn-gacha-animal-1" ${d.gem >= 100 ? '' : 'disabled'}>1회 뽑기 · 💎100</button>
-          <button class="gacha-btn ten" id="btn-gacha-animal-10" ${d.gem >= 900 ? '' : 'disabled'}>10회 뽑기 · 💎900</button>
-        </div>
-      `;
-      c1.querySelector('#btn-gacha-animal-1').onclick = () => this.pullAnimalGacha(1);
-      c1.querySelector('#btn-gacha-animal-10').onclick = () => this.pullAnimalGacha(10);
-      box.appendChild(c1);
+      // 1) 동물 동료 모집 배너
+      box.appendChild(this.createSectionHeader('🐾 동물 동료 모집', 'theme-animal'));
+      const bAnimal = this.createBannerCard({
+        styleCls: 'style-animal',
+        artId: 'banner-art-animal',
+        title: '동물 동료 모집',
+        desc: '15종 전체 · 카드 대박 등급제(×2~×15장)',
+        pill: `🃏 보유 ${ownedAnimalCnt}/15종 · 미보유 즉시 합류`,
+        id1: 'btn-gacha-animal-1', id10: 'btn-gacha-animal-10',
+        cost1: 100, cost10: 900, tenCls: 'btn-ten-gold',
+        can1: d.gem >= 100, can10: d.gem >= 900,
+        on1: () => this.pullAnimalGacha(1),
+        on10: () => this.pullAnimalGacha(10)
+      });
+      const artAnimal = bAnimal.querySelector('#banner-art-animal');
+      const trio = document.createElement('div');
+      trio.className = 'shop-art-trio';
+      if (AJI.Sprites?.createSymbolCanvas) {
+        const leftCv = AJI.Sprites.createSymbolCanvas('fox', 1, 70, false);
+        leftCv.className = 'trio-side trio-left';
+        const rightCv = AJI.Sprites.createSymbolCanvas('rabbit', 1, 70, false);
+        rightCv.className = 'trio-side trio-right';
+        const midCv = AJI.Sprites.createSymbolCanvas('bear', 1, 96, true);
+        midCv.className = 'trio-center';
+        trio.appendChild(leftCv);
+        trio.appendChild(rightCv);
+        trio.appendChild(midCv);
+      }
+      artAnimal.appendChild(trio);
+      box.appendChild(bAnimal);
 
-      // 3) 아지 코스튬 뽑기
-      const c2 = document.createElement('div');
-      c2.className = 'lobby-card';
-      c2.innerHTML = `
-        <div class="lobby-card-title">
-          <span>👑 아지 코스튬 뽑기 (9테마 · 전신)</span>
-          <span class="tag-chip gold">전설 천장 ${d.ajiCostumePity || 0}/50</span>
-        </div>
-        <div style="font-size:10.5px; color:#cbd5e1;">🟢일반 50% · 🔵희귀 32% · 🟣영웅 14% · 🟡전설 4% | 중복 자동 Lv.1~10 · Lv.10 상위 승급!</div>
-        <div class="gacha-btn-row">
-          <button class="gacha-btn" id="btn-gacha-aji-cos-1" ${d.gem >= 150 ? '' : 'disabled'}>1회 뽑기 · 💎150</button>
-          <button class="gacha-btn ten" id="btn-gacha-aji-cos-10" ${d.gem >= 1350 ? '' : 'disabled'}>10회 뽑기 · 💎1,350</button>
-        </div>
-      `;
-      c2.querySelector('#btn-gacha-aji-cos-1').onclick = () => this.pullAjiCostumeGacha(1);
-      c2.querySelector('#btn-gacha-aji-cos-10').onclick = () => this.pullAjiCostumeGacha(10);
-      box.appendChild(c2);
+      // 2) 아지 코스튬 배너
+      box.appendChild(this.createSectionHeader('👑 아지 코스튬', 'theme-aji'));
+      const bAji = this.createBannerCard({
+        styleCls: 'style-aji',
+        artId: 'banner-art-aji',
+        title: '아지 전신 코스튬',
+        desc: '9종 테마 × 4등급 · Lv.10 확정 승급',
+        pill: `👑 전설 천장 ${d.ajiCostumePity || 0}/50`,
+        id1: 'btn-gacha-aji-cos-1', id10: 'btn-gacha-aji-cos-10',
+        cost1: 150, cost10: 1350, tenCls: 'btn-ten',
+        can1: d.gem >= 150, can10: d.gem >= 1350,
+        on1: () => this.pullAjiCostumeGacha(1),
+        on10: () => this.pullAjiCostumeGacha(10)
+      });
+      const artAji = bAji.querySelector('#banner-art-aji');
+      const ajiCv = createAjiPreviewCanvas(110);
+      if (ajiCv) artAji.appendChild(ajiCv);
+      box.appendChild(bAji);
 
-      // 4) 동물 악세사리 뽑기 (보유 동물 한정)
-      const c3 = document.createElement('div');
-      c3.className = 'lobby-card';
-      c3.innerHTML = `
-        <div class="lobby-card-title">
-          <span>👗 동물 악세사리 뽑기 (보유 ${ownedAnimalCnt}종 한정)</span>
-          <span class="tag-chip gold">전설 천장 ${d.animalCostumePity || 0}/50</span>
-        </div>
-        <div style="font-size:10.5px; color:#cbd5e1;">보유 동물의 머리🎩·얼굴🕶️·등🪽 3파츠 × 9테마 × 4등급 · 4/8/12/16 세트 효과!</div>
-        <div class="gacha-btn-row">
-          <button class="gacha-btn" id="btn-gacha-part-1" ${d.gem >= 150 ? '' : 'disabled'}>1회 뽑기 · 💎150</button>
-          <button class="gacha-btn ten" id="btn-gacha-part-10" ${d.gem >= 1350 ? '' : 'disabled'}>10회 뽑기 · 💎1,350</button>
-        </div>
-      `;
-      c3.querySelector('#btn-gacha-part-1').onclick = () => this.pullAnimalPartGacha(1);
-      c3.querySelector('#btn-gacha-part-10').onclick = () => this.pullAnimalPartGacha(10);
-      box.appendChild(c3);
+      // 3) 동물 악세사리 배너
+      box.appendChild(this.createSectionHeader('👗 동물 악세사리', 'theme-part'));
+      const bPart = this.createBannerCard({
+        styleCls: 'style-part',
+        artId: 'banner-art-part',
+        title: '동물 3파츠 악세사리',
+        desc: `보유 ${ownedAnimalCnt}종 한정 · 머리/얼굴/등`,
+        pill: `🎩 전설 천장 ${d.animalCostumePity || 0}/50`,
+        id1: 'btn-gacha-part-1', id10: 'btn-gacha-part-10',
+        cost1: 150, cost10: 1350, tenCls: 'btn-ten',
+        can1: d.gem >= 150, can10: d.gem >= 1350,
+        on1: () => this.pullAnimalPartGacha(1),
+        on10: () => this.pullAnimalPartGacha(10)
+      });
+      const artPart = bPart.querySelector('#banner-art-part');
+      const pHead = AJI.Sprites?.createPartPreviewCanvas ? AJI.Sprites.createPartPreviewCanvas('bear', 'adventurer', 'head', 70) : null;
+      const pFace = AJI.Sprites?.createPartPreviewCanvas ? AJI.Sprites.createPartPreviewCanvas('bear', 'adventurer', 'face', 70) : null;
+      const pBack = AJI.Sprites?.createPartPreviewCanvas ? AJI.Sprites.createPartPreviewCanvas('bear', 'adventurer', 'back', 76) : null;
+      if (pHead || pFace || pBack) {
+        const ptrio = document.createElement('div');
+        ptrio.className = 'shop-art-trio';
+        if (pFace) { pFace.className = 'trio-side trio-left'; ptrio.appendChild(pFace); }
+        if (pBack) { pBack.className = 'trio-side trio-right'; ptrio.appendChild(pBack); }
+        if (pHead) { pHead.className = 'trio-center'; ptrio.appendChild(pHead); }
+        artPart.appendChild(ptrio);
+      } else {
+        const em = document.createElement('div');
+        em.style.cssText = 'position:relative; z-index:2; font-size:38px; filter:drop-shadow(0 4px 8px #000);';
+        em.textContent = '🎩🕶️🪽';
+        artPart.appendChild(em);
+      }
+      box.appendChild(bPart);
 
-      // 5) 애착보물 뽑기
-      const c4 = document.createElement('div');
-      c4.className = 'lobby-card';
-      c4.innerHTML = `
-        <div class="lobby-card-title">
-          <span>🧸 애착보물 뽑기 (전체 영구 패시브)</span>
-          <span class="tag-chip gold">전설 천장 ${d.treasurePity || 0}/50</span>
-        </div>
-        <div style="font-size:10.5px; color:#cbd5e1;">보유만 해도 전체 공격력·공속·시작골드·아지 체력 영구 상승!</div>
-        <div class="gacha-btn-row">
-          <button class="gacha-btn" id="btn-gacha-tr-1" ${d.gem >= 150 ? '' : 'disabled'}>1회 뽑기 · 💎150</button>
-          <button class="gacha-btn ten" id="btn-gacha-tr-10" ${d.gem >= 1350 ? '' : 'disabled'}>10회 뽑기 · 💎1,350</button>
-        </div>
-      `;
-      c4.querySelector('#btn-gacha-tr-1').onclick = () => this.pullTreasureGacha(1);
-      c4.querySelector('#btn-gacha-tr-10').onclick = () => this.pullTreasureGacha(10);
-      box.appendChild(c4);
+      // 4) 애착보물 탐색 배너
+      box.appendChild(this.createSectionHeader('🧸 애착보물 탐색', 'theme-treasure'));
+      const bTr = this.createBannerCard({
+        styleCls: 'style-treasure',
+        artId: 'banner-art-treasure',
+        title: '애착보물 탐색',
+        desc: '보유만 해도 전체 영구 패시브 상승!',
+        pill: `✨ 전설 천장 ${d.treasurePity || 0}/50`,
+        id1: 'btn-gacha-tr-1', id10: 'btn-gacha-tr-10',
+        cost1: 150, cost10: 1350, tenCls: 'btn-ten',
+        can1: d.gem >= 150, can10: d.gem >= 1350,
+        on1: () => this.pullTreasureGacha(1),
+        on10: () => this.pullTreasureGacha(10)
+      });
+      const artTr = bTr.querySelector('#banner-art-treasure');
+      const trCoreImg = AJI.Assets?.getTreasureImg ? (AJI.Assets.getTreasureImg('tr_core') || AJI.Assets.getTreasureImg('tr_rope')) : null;
+      if (trCoreImg) {
+        const im = document.createElement('img');
+        im.src = trCoreImg.src;
+        artTr.appendChild(im);
+      } else {
+        const em = document.createElement('div');
+        em.style.cssText = 'position:relative; z-index:2; font-size:44px; filter:drop-shadow(0 4px 10px #38bdf8);';
+        em.textContent = '🧸⚙️';
+        artTr.appendChild(em);
+      }
+      box.appendChild(bTr);
 
-      // 6) 아지 스탬프 확정 교환소
+      // 5) 마일리지 확정 교환소
       const ownedTrs = AJI.TREASURES.filter(t => d.ownedTreasures[t.id]);
       const c5 = document.createElement('div');
       c5.className = 'lobby-card';
+      c5.style.marginTop = '4px';
       c5.innerHTML = `
         <div class="lobby-card-title">
-          <span>🎟️ 아지 스탬프 확정 교환소 (보유: ${d.stamp || 0}개)</span>
+          <span>🎟️ 아지 스탬프 확정 교환소</span>
+          <span class="tag-chip gold">보유 ${d.stamp || 0}개</span>
         </div>
         <div class="lobby-grid-3">
-          <button class="mini-action-btn blue" id="btn-ex-legend-aji" ${(d.stamp || 0) >= 50 ? '' : 'disabled'}>🟡 전설 아지 (🎟️50)</button>
-          <button class="mini-action-btn purple" id="btn-ex-legend-part" ${(d.stamp || 0) >= 50 ? '' : 'disabled'}>🟡 전설 파츠 (🎟️50)</button>
-          <button class="mini-action-btn green" id="btn-ex-legend-tr" ${(d.stamp || 0) >= 50 ? '' : 'disabled'}>🟡 전설 보물 (🎟️50)</button>
+          <button class="mini-action-btn blue" id="btn-ex-legend-aji" ${(d.stamp || 0) >= 50 ? '' : 'disabled'}>🟡 전설 아지 (50)</button>
+          <button class="mini-action-btn purple" id="btn-ex-legend-part" ${(d.stamp || 0) >= 50 ? '' : 'disabled'}>🟡 전설 파츠 (50)</button>
+          <button class="mini-action-btn green" id="btn-ex-legend-tr" ${(d.stamp || 0) >= 50 ? '' : 'disabled'}>🟡 전설 보물 (50)</button>
         </div>
-        <div style="font-size:10px; color:#cbd5e1; margin-top:4px; line-height:1.4;">
+        <div style="font-size:10px; color:#cbd5e1; line-height:1.4;">
           <strong>보유 애착보물 (${ownedTrs.length}/${AJI.TREASURES.length}):</strong>
           ${ownedTrs.length
             ? ownedTrs.map(t => `${t.icon}${t.name}(Lv.${d.ownedTreasures[t.id].level})`).join(' · ')
-            : '아직 없음 — 애착보물 뽑기로 패시브를 모아보세요!'}
+            : '위 [애착보물 탐색]에서 영구 유물을 모아보세요!'}
         </div>
       `;
 
@@ -989,6 +1557,8 @@
         d.stamp -= 50;
         const theme = AJI.COSTUME_THEMES[Math.floor(Math.random() * AJI.COSTUME_THEMES.length)];
         const grantRes = AJI.Costume.grantAjiCostume(theme.id, 'legendary', 1);
+        const ent = grantRes.entry;
+        const need = AJI.Costume.getExpNeed(ent.level);
         AJI.Save.save();
         this.syncLobbyHeader();
         GachaPopup.show({
@@ -998,9 +1568,12 @@
           results: [{
             kind: 'ajiCostume', themeId: theme.id, themeIcon: theme.icon,
             isNew: grantRes.isNew, lvUp: grantRes.levelsGained > 0,
-            pityHit: true, pityText: '확정 교환!', rarity: 'legendary',
-            title: `${theme.name} 아지`,
-            sub: formatGrantSubText(grantRes, 'legendary')
+            pityHit: true, pityText: '확정!', rarity: 'legendary',
+            title: `${theme.name} 아지`, shortTitle: `${theme.name} 아지`,
+            cornerText: '전설',
+            progPct: ent.level >= 10 ? 100 : Math.round(((ent.exp || 0) / need) * 100),
+            progState: ent.level >= 10 ? 'max' : 'normal',
+            progText: ent.level >= 10 ? 'Lv.10 MAX' : `Lv.${ent.level} (${ent.exp}/${need})`
           }]
         });
       };
@@ -1015,6 +1588,8 @@
         const part = AJI.COSTUME_PARTS[Math.floor(Math.random() * AJI.COSTUME_PARTS.length)];
         const theme = AJI.COSTUME_THEMES[Math.floor(Math.random() * AJI.COSTUME_THEMES.length)];
         const grantRes = AJI.Costume.grantAnimalCostume(aid, part.id, theme.id, 'legendary', 1);
+        const ent = grantRes.entry;
+        const need = AJI.Costume.getExpNeed(ent.level);
         AJI.Save.save();
         this.syncLobbyHeader();
         GachaPopup.show({
@@ -1024,9 +1599,13 @@
           results: [{
             kind: 'animalPart', animalId: aid, themeId: theme.id, partId: part.id, partIcon: part.icon,
             isNew: grantRes.isNew, lvUp: grantRes.levelsGained > 0,
-            pityHit: true, pityText: '확정 교환!', rarity: 'legendary',
+            pityHit: true, pityText: '확정!', rarity: 'legendary',
             title: `${aDef.name} ${theme.name} ${part.shortName}`,
-            sub: formatGrantSubText(grantRes, 'legendary')
+            shortTitle: `${theme.name} ${part.shortName}`,
+            cornerText: aDef.name,
+            progPct: ent.level >= 10 ? 100 : Math.round(((ent.exp || 0) / need) * 100),
+            progState: ent.level >= 10 ? 'max' : 'normal',
+            progText: ent.level >= 10 ? 'Lv.10 MAX' : `Lv.${ent.level} (${ent.exp}/${need})`
           }]
         });
       };
@@ -1039,6 +1618,7 @@
         const isNew = !d.ownedTreasures[pick.id];
         if (isNew) d.ownedTreasures[pick.id] = { level: 1, count: 1 };
         else { d.ownedTreasures[pick.id].count++; d.ownedTreasures[pick.id].level++; }
+        const ent = d.ownedTreasures[pick.id];
         AJI.Save.save();
         this.syncLobbyHeader();
         GachaPopup.show({
@@ -1047,9 +1627,12 @@
           chestIcon: '👑',
           results: [{
             kind: 'treasure', treasureId: pick.id, icon: pick.icon,
-            isNew, lvUp: !isNew, pityHit: true, pityText: '확정 교환!', rarity: 'legendary',
-            title: pick.name,
-            sub: `전설 확정 Lv.${d.ownedTreasures[pick.id].level} 획득!`
+            isNew, lvUp: !isNew, pityHit: true, pityText: '확정!', rarity: 'legendary',
+            title: pick.name, shortTitle: pick.name,
+            cornerText: '전설',
+            progPct: Math.min(100, ent.level * 10),
+            progState: 'max',
+            progText: `Lv.${ent.level} (×${ent.count})`
           }]
         });
       };
