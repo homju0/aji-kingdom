@@ -1,6 +1,6 @@
 /* ============================================================================
    《아지왕국 원정대》 lobby.js
-   (로비 우선 시작 + 테스트 계정 대량 재화 + 둥근 한글 폰트 + 5대 메뉴 & 3종 가챠)
+   (로비 우선 시작 + 테스트 계정 대량 재화 + 편성 화면 상세 스탯/진화표 강화)
    ============================================================================ */
 (() => {
   'use strict';
@@ -11,7 +11,6 @@
   const TEST_GEM = 999999;
   const TEST_STAMP = 500;
 
-  const RARITY_KO = { common: '일반', rare: '희귀', epic: '영웅', legendary: '전설' };
   const RARITY_ICON = { common: '🟢', rare: '🔵', epic: '🟣', legendary: '🟡' };
 
   /* ==========================================================================
@@ -105,6 +104,37 @@
         background: rgba(255, 255, 255, 0.12); color: #e2e8f0;
       }
       .tag-chip.gold { background: rgba(250, 204, 21, 0.22); color: #fde047; border: 1px solid rgba(250, 204, 21, 0.5); }
+      .team-stat-grid {
+        display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px;
+      }
+      .team-stat-cell {
+        background: rgba(15, 23, 42, 0.78);
+        border: 1px solid rgba(148, 163, 184, 0.25);
+        border-radius: 8px;
+        padding: 5px 4px;
+        text-align: center;
+        font-size: 10px;
+      }
+      .team-evo-grid {
+        display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px;
+      }
+      .team-evo-box {
+        background: rgba(15, 23, 42, 0.72);
+        border: 1px solid rgba(230, 184, 76, 0.28);
+        border-radius: 8px;
+        padding: 5px 4px;
+        text-align: center;
+        font-size: 10px;
+      }
+      .team-skill-box {
+        background: rgba(15, 23, 42, 0.8);
+        border-left: 3px solid #38bdf8;
+        border-radius: 7px;
+        padding: 6px 8px;
+        font-size: 11px;
+        color: #e2e8f0;
+        line-height: 1.4;
+      }
       .mini-action-btn {
         border-radius: 7px; border: 1px solid #fde68a;
         background: linear-gradient(180deg, #b45309, #78350f);
@@ -166,7 +196,7 @@
   }
 
   /* ==========================================================================
-     2. 헬퍼 함수 (HD 아지 미리보기 / 테스트 재화 지급 / 가챠 확률)
+     2. 헬퍼 함수
      ========================================================================== */
   function createAjiPreviewCanvas(px = 100) {
     const dpr = Math.max(window.devicePixelRatio || 1, 2.5);
@@ -279,8 +309,7 @@
 
     launchStage(chapter, stage) {
       if (!AJI.Battle || typeof AJI.Battle.startStage !== 'function') return;
-      AJI.Battle.startStage(chapter, stage, false);
-      // 로비 → 전투 화면 전환 직후 캔버스/슬롯/레버 치수 정확히 재계산
+      AJI.Battle.startStage(chapter, stage);
       requestAnimationFrame(() => {
         window.dispatchEvent(new Event('resize'));
         if (AJI.Battle.renderBench) AJI.Battle.renderBench();
@@ -338,7 +367,6 @@
       hero.appendChild(heroInfo);
       box.appendChild(hero);
 
-      // 챕터 & 세부 스테이지 선택 카드
       const card = document.createElement('div');
       card.className = 'lobby-card';
       card.innerHTML = `
@@ -403,7 +431,6 @@
         this.launchStage(d.selectedChapter, d.selectedStage);
       };
 
-      // 출전 7마리 미리보기
       const deckCard = document.createElement('div');
       deckCard.className = 'lobby-card';
       deckCard.innerHTML = `
@@ -431,7 +458,7 @@
     },
 
     /* ------------------------------------------------------------------------
-       TAB 2: 🐾 편성 (출전 7마리 교체 + 카드 레벨업 + 동물 코스튬 장착)
+       TAB 2: 🐾 편성 (상세 스탯·1~3단 진화표·고유 스킬 + 7마리 편성 & 코스튬)
        ------------------------------------------------------------------------ */
     renderTeamTab(box) {
       const d = AJI.Save.data;
@@ -464,14 +491,50 @@
       });
       box.appendChild(deckCard);
 
-      // 선택된 동물 상세 정보
+      // 선택된 동물 상세 정보 카드 (모든 전투 스탯 + 1/2/3단 진화표 + 스킬 설명)
       const aid = this.selectedRosterId;
       const def = AJI.ANIMALS[aid] || AJI.ANIMALS.bear;
       const own = d.ownedAnimals[aid];
       const inDeckIdx = d.deck.indexOf(aid);
+      const cardLv = own ? own.level : 1;
+      const cardBonus = (cardLv - 1) * 2;
+      const elemClass = def.element === 'Magic' ? 'elem-magic' : (def.element === 'Utility' ? 'elem-util' : 'elem-phys');
+      const rngStr = def.range[0] === def.range[2] ? `${def.range[0]}칸` : `${def.range[0]}~${def.range[2]}칸`;
 
       const detailCard = document.createElement('div');
       detailCard.className = 'lobby-card';
+
+      const evoHtml = `
+        <div class="team-stat-grid">
+          <div class="team-stat-cell">
+            <div style="color:#94a3b8; font-size:9px;">공격 속도</div>
+            <div style="color:#7dd3fc; font-size:11.5px;">⚡ ${def.spd.toFixed(1)}/초</div>
+          </div>
+          <div class="team-stat-cell">
+            <div style="color:#94a3b8; font-size:9px;">공격 사거리</div>
+            <div style="color:#86efac; font-size:11.5px;">🎯 ${rngStr}</div>
+          </div>
+          <div class="team-stat-cell">
+            <div style="color:#94a3b8; font-size:9px;">카드 보너스</div>
+            <div style="color:#fde047; font-size:11.5px;">+${cardBonus} 공</div>
+          </div>
+        </div>
+        <div class="team-evo-grid">
+          ${[0, 1, 2].map(idx => {
+            const dmgVal = def.dmg[idx] > 0 ? `${def.dmg[idx] + cardBonus}` : '오라/지원';
+            return `
+              <div class="team-evo-box">
+                <div style="font-size:9px; color:#94a3b8;">${idx + 1}단 (${idx === 0 ? 'Lv.1~4' : (idx === 1 ? 'Lv.5~7' : 'Lv.8~10')})</div>
+                <div style="color:#fde68a; margin:1px 0;">${def.names[idx]}</div>
+                <div style="font-size:9.5px; color:#cbd5e1;">⚔️ ${dmgVal}</div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+        <div class="team-skill-box">
+          <strong style="color:#7dd3fc;">✨ 고유 스킬:</strong> ${def.desc}
+        </div>
+      `;
 
       if (own) {
         const needCards = own.level * 5;
@@ -489,24 +552,24 @@
 
         detailCard.innerHTML = `
           <div style="display:flex; gap:10px; align-items:center;">
-            <div id="team-sel-thumb" style="width:58px; height:58px; background:#0f172a; border:2px solid #facc15; border-radius:10px; display:flex; align-items:center; justify-content:center; flex-shrink:0;"></div>
-            <div style="flex:1; display:flex; flex-direction:column; gap:2px;">
-              <div style="font-size:13.5px; color:#fde047;">
-                ${def.name} <span style="color:#7dd3fc;">카드 Lv.${own.level}</span>
-                <span class="tag-chip">${def.elementKo}</span>
+            <div id="team-sel-thumb" style="width:62px; height:62px; background:#0f172a; border:2px solid #facc15; border-radius:10px; display:flex; align-items:center; justify-content:center; flex-shrink:0;"></div>
+            <div style="flex:1; display:flex; flex-direction:column; gap:4px;">
+              <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+                <span style="font-size:14.5px; color:#fde047;">${def.name}</span>
+                <span style="font-size:11.5px; color:#7dd3fc;">카드 Lv.${own.level}</span>
+                <span class="elem-badge ${elemClass}" style="font-size:9px;">${def.elementKo}</span>
               </div>
-              <div style="font-size:10.5px; color:#e2e8f0;">${def.names.join(' → ')}</div>
-              <div style="font-size:10px; color:#94a3b8;">${def.desc}</div>
+              <div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">
+                <button class="mini-action-btn green" id="btn-card-up" ${canUp ? '' : 'disabled'}>
+                  ⬆️ 레벨업 (${own.cards}/${needCards}장 · 🪙${coinCost})
+                </button>
+                ${inDeckIdx < 0
+                  ? `<button class="mini-action-btn blue" id="btn-put-deck">✅ ${this.selectedDeckSlot + 1}번 칸 편성</button>`
+                  : `<span class="tag-chip gold">출전중 (${inDeckIdx + 1}번)</span>`}
+              </div>
             </div>
           </div>
-          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-            <button class="mini-action-btn green" id="btn-card-up" ${canUp ? '' : 'disabled'}>
-              ⬆️ 레벨업 (카드 ${own.cards}/${needCards} · 🪙${coinCost})
-            </button>
-            ${inDeckIdx < 0
-              ? `<button class="mini-action-btn blue" id="btn-put-deck">✅ ${this.selectedDeckSlot + 1}번 칸에 편성</button>`
-              : `<span class="tag-chip gold">출전중 (${inDeckIdx + 1}번 칸)</span>`}
-          </div>
+          ${evoHtml}
           <div style="display:flex; gap:6px; align-items:center; justify-content:space-between; font-size:10.5px;">
             <span>👗 장착 코스튬:</span>
             <select id="animal-cos-select" class="dev-select" style="max-width:170px;">${cosOpts}</select>
@@ -515,7 +578,7 @@
             ✨ 발동 세트 효과: ${setList.length ? setList.join(' / ') : '없음 (동일 테마 2/4/6명 착용 시 발동)'}
           </div>
         `;
-        detailCard.querySelector('#team-sel-thumb').appendChild(AJI.Sprites.createSymbolCanvas(aid, 1, 56));
+        detailCard.querySelector('#team-sel-thumb').appendChild(AJI.Sprites.createSymbolCanvas(aid, 1, 60));
 
         detailCard.querySelector('#btn-card-up').onclick = () => {
           if (own.cards < needCards || d.ajiCoin < coinCost) return;
@@ -543,15 +606,18 @@
       } else {
         detailCard.innerHTML = `
           <div style="display:flex; gap:10px; align-items:center;">
-            <div id="team-sel-thumb" style="width:58px; height:58px; background:#0f172a; border:2px dashed #64748b; border-radius:10px; display:flex; align-items:center; justify-content:center; flex-shrink:0;"></div>
-            <div style="flex:1;">
-              <div style="font-size:13.5px; color:#cbd5e1;">🔒 ${def.name} (미보유)</div>
-              <div style="font-size:10.5px; color:#94a3b8; margin-top:2px;">${def.desc}</div>
-              <button class="mini-action-btn" id="btn-go-shop-animal" style="margin-top:6px;">🎁 상점 동물 뽑기로 해금하기</button>
+            <div id="team-sel-thumb" style="width:62px; height:62px; background:#0f172a; border:2px dashed #64748b; border-radius:10px; display:flex; align-items:center; justify-content:center; flex-shrink:0;"></div>
+            <div style="flex:1; display:flex; flex-direction:column; gap:4px;">
+              <div style="display:flex; align-items:center; gap:5px;">
+                <span style="font-size:14px; color:#cbd5e1;">🔒 ${def.name} (미보유)</span>
+                <span class="elem-badge ${elemClass}" style="font-size:9px;">${def.elementKo}</span>
+              </div>
+              <button class="mini-action-btn" id="btn-go-shop-animal" style="align-self:flex-start;">🎁 상점 동물 뽑기로 해금</button>
             </div>
           </div>
+          ${evoHtml}
         `;
-        detailCard.querySelector('#team-sel-thumb').appendChild(AJI.Sprites.createSymbolCanvas(aid, 1, 56));
+        detailCard.querySelector('#team-sel-thumb').appendChild(AJI.Sprites.createSymbolCanvas(aid, 1, 60));
         detailCard.querySelector('#btn-go-shop-animal').onclick = () => this.open('shop');
       }
       box.appendChild(detailCard);
@@ -601,7 +667,7 @@
     },
 
     /* ------------------------------------------------------------------------
-       TAB 3: 👑 아지 (본체 영구 강화 3종 + 아지 전신 코스튬 갈아입히기)
+       TAB 3: 👑 아지 (본체 영구 강화 3종 + 아지 전용 코스튬 옷장)
        ------------------------------------------------------------------------ */
     renderAjiTab(box) {
       const d = AJI.Save.data;
@@ -627,7 +693,6 @@
       hero.appendChild(info);
       box.appendChild(hero);
 
-      // 아지 본체 3종 영구 강화
       const upCard = document.createElement('div');
       upCard.className = 'lobby-card';
       upCard.innerHTML = `<div class="lobby-card-title"><span>⚡ 아지 본체 영구 강화 (아지코인 사용)</span></div>`;
@@ -660,7 +725,6 @@
       });
       box.appendChild(upCard);
 
-      // 아지 전용 코스튬 옷장
       const cosCard = document.createElement('div');
       cosCard.className = 'lobby-card';
       cosCard.innerHTML = `
@@ -705,7 +769,7 @@
     },
 
     /* ------------------------------------------------------------------------
-       TAB 4: 📸 강아지 앨범 (20장 컬렉션 + 확대 뷰어)
+       TAB 4: 📸 강아지 앨범
        ------------------------------------------------------------------------ */
     renderAlbumTab(box) {
       const d = AJI.Save.data;
@@ -773,7 +837,7 @@
     },
 
     /* ------------------------------------------------------------------------
-       TAB 5: 🎁 상점 (테스트 재화 리필 + 3종 가챠 + 50천장 + 마일리지 교환소)
+       TAB 5: 🎁 상점
        ------------------------------------------------------------------------ */
     pullAnimalGacha(count) {
       const cost = count === 10 ? 900 : 100;
@@ -878,7 +942,6 @@
     renderShopTab(box) {
       const d = AJI.Save.data;
 
-      // 테스트 계정 전용 재화 리필 바
       const testBar = document.createElement('div');
       testBar.className = 'test-bar';
       testBar.innerHTML = `
@@ -906,7 +969,6 @@
       };
       box.appendChild(testBar);
 
-      // 최근 가챠 결과 박스
       if (this.lastGachaResults && this.lastGachaResults.length > 0) {
         const resBox = document.createElement('div');
         resBox.className = 'gacha-result-box';
@@ -934,7 +996,6 @@
         box.appendChild(resBox);
       }
 
-      // ① 동물 뽑기 (천장 없음)
       const c1 = document.createElement('div');
       c1.className = 'lobby-card';
       c1.innerHTML = `
@@ -952,7 +1013,6 @@
       c1.querySelector('#btn-gacha-animal-10').onclick = () => this.pullAnimalGacha(10);
       box.appendChild(c1);
 
-      // ② 코스튬 뽑기 (4등급 + 50회 천장)
       const c2 = document.createElement('div');
       c2.className = 'lobby-card';
       c2.innerHTML = `
@@ -970,7 +1030,6 @@
       c2.querySelector('#btn-gacha-cos-10').onclick = () => this.pullCostumeGacha(10);
       box.appendChild(c2);
 
-      // ③ 애착보물 뽑기 (4등급 + 50회 천장)
       const c3 = document.createElement('div');
       c3.className = 'lobby-card';
       c3.innerHTML = `
@@ -988,7 +1047,6 @@
       c3.querySelector('#btn-gacha-tr-10').onclick = () => this.pullTreasureGacha(10);
       box.appendChild(c3);
 
-      // ④ 마일리지 확정 교환소 & 보유 보물 요약
       const ownedTrs = AJI.TREASURES.filter(t => d.ownedTreasures[t.id]);
       const c4 = document.createElement('div');
       c4.className = 'lobby-card';
@@ -1035,7 +1093,7 @@
     },
 
     /* ========================================================================
-       4. 초기화: 이벤트 바인딩 + 로비 우선 시작!
+       4. 초기화: 로비 우선 시작!
        ======================================================================== */
     init() {
       injectLobbyFontAndCSS();
@@ -1065,14 +1123,12 @@
       if (ax) ax.addEventListener('click', closeAlbum);
       if (ac) ac.addEventListener('click', closeAlbum);
 
-      // 이미지 비동기 로드 완료 시 로비 미리보기 즉시 갱신
       if (AJI.Assets && typeof AJI.Assets.onChange === 'function') {
         AJI.Assets.onChange(() => {
           if (this.isVisible()) this.renderTab();
         });
       }
 
-      // ★ 게임 접속 시 1-1 전투가 아닌 로비 화면부터 시작!
       this.open('stage');
     }
   };
