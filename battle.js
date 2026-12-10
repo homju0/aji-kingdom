@@ -1,6 +1,9 @@
 /* ============================================================================
    《아지왕국 원정대》 battle.js
-   (보스 HP바 상단 도킹 이동 + 인게임 슬림 정보칸 간소화 & 탭 상세 팝업 + 보스 이펙트)
+   [3단계: 전장 30칸 타워 · 대기실 · 드래그 · 상세 팝업 3파츠 코스튬 실시간 착용 연동]
+   - 보스 체력바 상단 도킹(포털/윗줄 가림 0%) + 중간/최종보스 전용 이펙트 유지
+   - 간소화 인스펙터 바 & 탭 상세 팝업(착용 파츠 정보 포함) 유지
+   - 전장 타워, 대기실(8칸), 드래그 고스트, 인스펙터/상세 팝업에 3파츠 실시간 합성
    ============================================================================ */
 (() => {
   'use strict';
@@ -32,7 +35,6 @@
     const style = document.createElement('style');
     style.id = 'aji-battle-ui-patch-css';
     style.textContent = `
-      /* 1) 보스 체력바: 맵 바깥(#top-hud 바로 아래) 전용 슬림 도킹 바 */
       #boss-hud.docked-bar {
         position: static !important;
         top: auto !important;
@@ -62,7 +64,6 @@
         height: 11px !important;
       }
 
-      /* 2) 인게임 슬림 인스펙터 바 간소화 & 탭 가능 표시 */
       .insp-left.clickable {
         cursor: pointer;
         border-radius: 6px;
@@ -93,7 +94,6 @@
         gap: 6px;
       }
 
-      /* 3) 인게임 타워 상세 정보 팝업 스타일 */
       .ud-hero {
         display: flex;
         align-items: center;
@@ -104,8 +104,8 @@
         padding: 9px;
       }
       .ud-thumb {
-        width: 72px;
-        height: 72px;
+        width: 78px;
+        height: 78px;
         border-radius: 11px;
         background: radial-gradient(circle at 50% 45%, #2b3252, #101422);
         border: 2px solid #facc15;
@@ -115,7 +115,7 @@
         flex-shrink: 0;
         overflow: hidden;
       }
-      .ud-thumb canvas { width: 96%; height: 96%; object-fit: contain; }
+      .ud-thumb canvas { width: 98%; height: 98%; object-fit: contain; display: block; }
       .ud-stat-grid {
         display: grid;
         grid-template-columns: repeat(2, 1fr);
@@ -306,7 +306,7 @@
   };
 
   /* ==========================================================================
-     2. 레이아웃 & 기하 계산 (보스 도킹 바 이동 + 3x DPR 초선명 캔버스)
+     2. 레이아웃 & 기하 계산
      ========================================================================== */
   function relocateBossHudToTopDock() {
     const topHud = document.getElementById('top-hud');
@@ -515,9 +515,7 @@
 
     if (!cfg || !cfg.isBoss) {
       state.boss = null;
-      if (hud) {
-        hud.classList.remove('visible', 'final-boss');
-      }
+      if (hud) hud.classList.remove('visible', 'final-boss');
       return;
     }
 
@@ -1535,7 +1533,7 @@
   }
 
   /* ==========================================================================
-     8. HD 캔버스 렌더링
+     8. HD 캔버스 렌더링 (★ 전장 30칸 타워에 3파츠 실시간 착용 합성!)
      ========================================================================== */
   function canUnitsMerge(u1, u2) {
     if (!u1 || !u2 || u1.animalId !== u2.animalId) return false;
@@ -1711,7 +1709,7 @@
       ctx.restore();
     }
 
-    // 6. 그리드 동물 타워
+    // 6. 그리드 동물 타워 (★ 장착된 3파츠 코스튬 실시간 레이어 합성!)
     const cellW = cellRects.length ? cellRects[0].w : 52;
     const cellH = cellRects.length ? cellRects[0].h : 34;
     const baseUnitBox = Math.min(cellW * 0.88, cellH * 1.18);
@@ -1731,7 +1729,6 @@
       const bob = u.stunTimer > 0 ? 0 : Math.sin(state.time * (hasSpdBuff ? 8.5 : 5) + u.bobOffset);
       const scaleX = 1 - bob * 0.04 + u.popAnim * 0.24;
       const scaleY = 1 + bob * 0.05 + u.recoil * 0.16 + u.popAnim * 0.24;
-      const img = AJI.Assets.getAnimal(u.animalId, tier);
 
       ctx.save();
       ctx.fillStyle = 'rgba(0, 0, 0, 0.30)';
@@ -1758,10 +1755,14 @@
       ctx.translate(r.cx, r.y + r.h * 0.94);
       ctx.scale(scaleX, scaleY);
       if (u.stunTimer > 0) ctx.globalAlpha = 0.65;
-      if (img) {
-        AJI.Sprites.drawImageFit(ctx, img, -drawBox / 2, -drawBox, drawBox, drawBox, true);
+
+      // ★ 등(back) → 동물 본체 → 얼굴(face) → 머리(head) 순서로 실시간 합성!
+      if (AJI.Sprites && typeof AJI.Sprites.drawAnimalWithParts === 'function') {
+        AJI.Sprites.drawAnimalWithParts(ctx, u.animalId, tier, -drawBox / 2, -drawBox, drawBox, drawBox, true, true);
       } else {
-        AJI.Sprites.drawDefaultAnimal(ctx, u.animalId, tier, drawBox * 0.88);
+        const img = AJI.Assets.getAnimal(u.animalId, tier);
+        if (img) AJI.Sprites.drawImageFit(ctx, img, -drawBox / 2, -drawBox, drawBox, drawBox, true);
+        else AJI.Sprites.drawDefaultAnimal(ctx, u.animalId, tier, drawBox * 0.88);
       }
       ctx.restore();
 
@@ -2064,7 +2065,8 @@
         vis.innerHTML = '';
         if (u) {
           const tier = AJI.getTier(u.level);
-          vis.appendChild(AJI.Sprites.createSymbolCanvas(u.animalId, tier, 64));
+          // ★ 대기실 동물도 장착한 3파츠 코스튬을 실시간 착용!
+          vis.appendChild(AJI.Sprites.createSymbolCanvas(u.animalId, tier, 64, true));
           badge.className = 'lv-badge' + (tier === 3 ? ' t3' : (tier === 2 ? ' t2' : ''));
           badge.textContent = `Lv.${u.level}`;
           badge.style.display = 'block';
@@ -2101,7 +2103,7 @@
     updateHUD();
   }
 
-  /* ---- 인게임 타워 상세 정보 팝업 (정보칸 탭 시 오픈) ---- */
+  /* ---- 인게임 타워 상세 정보 팝업 (3파츠 착용 모습 & 착용 파츠 목록 표시) ---- */
   function ensureUnitDetailModalDOM() {
     let modal = document.getElementById('unit-detail-modal');
     if (modal) return modal;
@@ -2170,6 +2172,18 @@
     if (state.buffs.atk.active > 0) activeTags.push('⚔️ 아지 공버프');
     if (state.buffs.spd.active > 0) activeTags.push('⚡ 아지 공속버프');
 
+    // 착용 중인 3파츠 요약
+    let accSummary = '';
+    if (AJI.Costume && AJI.COSTUME_PARTS) {
+      const eqItems = AJI.COSTUME_PARTS.map(p => {
+        const eq = AJI.Costume.getEquippedAnimalPart(u.animalId, p.id);
+        return eq ? `${p.icon}${eq.rarityIcon}${eq.themeName}(Lv.${eq.level})` : null;
+      }).filter(Boolean);
+      if (eqItems.length > 0) {
+        accSummary = `<div style="margin-top:5px; font-size:10px; color:#86efac;">👗 착용 악세사리: ${eqItems.join(' · ')}</div>`;
+      }
+    }
+
     const body = modal.querySelector('#ud-modal-body');
     body.innerHTML = `
       <div class="ud-hero">
@@ -2198,7 +2212,8 @@
       <div class="ud-desc-box">
         <div style="font-size:10.5px; color:#7dd3fc; margin-bottom:3px;">✨ 고유 스킬 &amp; 특수 효과</div>
         <div>${def.desc}</div>
-        ${activeTags.length ? `<div style="margin-top:6px; font-size:10px; color:#fde68a;">적용 중: ${activeTags.join(' · ')}</div>` : ''}
+        ${accSummary}
+        ${activeTags.length ? `<div style="margin-top:5px; font-size:10px; color:#fde68a;">적용 중: ${activeTags.join(' · ')}</div>` : ''}
       </div>
 
       <div class="ud-evo-grid">
@@ -2212,7 +2227,8 @@
       </div>
     `;
     const thumbSlot = body.querySelector('#ud-thumb-slot');
-    if (thumbSlot) thumbSlot.appendChild(AJI.Sprites.createSymbolCanvas(u.animalId, tier, 84));
+    // ★ 상세 팝업에서도 3파츠 착용 모습 크게 출력!
+    if (thumbSlot) thumbSlot.appendChild(AJI.Sprites.createSymbolCanvas(u.animalId, tier, 88, true));
 
     modal.classList.add('open');
   }
@@ -2226,7 +2242,6 @@
     if (!state.gameOver && !state.victory && !state.rlOpen) setPaused(false);
   }
 
-  /* ---- 인게임 슬림 정보칸: 핵심 정보(이름·레벨·공격력·공속)만 간결하게 표시! ---- */
   function updateInspector() {
     const bar = document.getElementById('inspector-bar');
     if (!bar) return;
@@ -2262,12 +2277,11 @@
     `;
 
     const thumbBox = document.getElementById('insp-thumb-box');
-    if (thumbBox) thumbBox.appendChild(AJI.Sprites.createSymbolCanvas(u.animalId, tier, 48));
+    // ★ 인스펙터 썸네일도 3파츠 착용 모습 반영!
+    if (thumbBox) thumbBox.appendChild(AJI.Sprites.createSymbolCanvas(u.animalId, tier, 48, true));
 
     const detailArea = document.getElementById('insp-tap-detail');
-    if (detailArea) {
-      detailArea.addEventListener('click', () => openUnitDetailModal());
-    }
+    if (detailArea) detailArea.addEventListener('click', () => openUnitDetailModal());
 
     const sellBtn = document.getElementById('btn-sell');
     if (sellBtn) {
@@ -2279,7 +2293,7 @@
   }
 
   /* ==========================================================================
-     10. 통합 포인터 상태 머신
+     10. 통합 포인터 상태 머신 (★ 드래그 고스트에도 3파츠 착용 반영!)
      ========================================================================== */
   function cacheHitRects() {
     if (canvas) dragState.cachedCanvasRect = canvas.getBoundingClientRect();
@@ -2401,7 +2415,7 @@
       dragState.active = true;
       if (dragGhost) {
         dragGhost.innerHTML = '';
-        dragGhost.appendChild(AJI.Sprites.createSymbolCanvas(dragState.unit.animalId, AJI.getTier(dragState.unit.level), 72));
+        dragGhost.appendChild(AJI.Sprites.createSymbolCanvas(dragState.unit.animalId, AJI.getTier(dragState.unit.level), 72, true));
         dragGhost.style.display = 'block';
       }
       if (dragState.sourceZone === 'bench' && benchSlotEls[dragState.sourceIndex]) {
@@ -2626,7 +2640,7 @@
       im.src = imgObj.src;
       thumb.appendChild(im);
     } else if (type === 'animal') {
-      thumb.appendChild(AJI.Sprites.createSymbolCanvas(key, tier, 48));
+      thumb.appendChild(AJI.Sprites.createSymbolCanvas(key, tier, 48, false));
     } else {
       const ico = key === 'bg' ? '🌲' : (key === 'tile' ? '🟫' : (key === 'boss' ? '👹' : '🐶'));
       thumb.innerHTML = `<span style="font-size:16px">${ico}</span>`;
@@ -2799,7 +2813,6 @@
     if (sb) sb.classList.add('active');
     if (sl) sl.classList.remove('active');
 
-    // 보스 도킹 바 표시 여부를 먼저 확정한 뒤 맵 레이아웃을 계산 (가림 0%!)
     initCentralBoss();
     computeLayout();
     triggerBossIntroFX();
