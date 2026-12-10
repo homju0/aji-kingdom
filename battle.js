@@ -229,6 +229,8 @@
       level: Math.min(10, Math.max(1, level)),
       cooldown: 0,
       recoil: 0,
+      lungeX: 0,
+      lungeY: 0,
       popAnim: 1.0,
       stunTimer: 0,
       frenzyTimer: 0,
@@ -278,6 +280,7 @@
     time: 0,
     shakeTime: 0,
     shakeMag: 0,
+    hitstopTimer: 0,
 
     grid: new Array(30).fill(null),
     bench: new Array(8).fill(null),
@@ -287,6 +290,7 @@
     projectiles: [],
     hazards: [],
     particles: [],
+    hitEffects: [],
     floatingTexts: [],
     lightPillars: [],
     shockwaves: [],
@@ -443,99 +447,98 @@
     let atkPct = 0;
     let spdPct = 0;
     const me = getGridRowCol(idx);
-    const synMult = 1 + (state.rlMods.synergyPct || 0);
-
-    for (let j = 0; j < 30; j++) {
-      if (j === idx || !state.grid[j]) continue;
-      const other = state.grid[j];
-      if (other.animalId !== 'lion' && other.animalId !== 'cheetah') continue;
-      const pos = getGridRowCol(j);
-      if (pos.block !== me.block) continue;
-      if (Math.abs(pos.r - me.r) <= 1 && Math.abs(pos.c - me.c) <= 1) {
-        const tier = AJI.getTier(other.level);
-        if (other.animalId === 'lion') atkPct += (0.12 + tier * 0.08) * synMult;
-        if (other.animalId === 'cheetah') spdPct += (0.12 + tier * 0.08) * synMult;
-      }
+  function addFloatingText(x, y, text, color = '#fde047', size = 12, style = 'normal') {
+    if (state.floatingTexts.length > 34) {
+      state.floatingTexts.shift();
     }
-    return { atkPct, spdPct };
+    const isBouncy = style === 'crit' || style === 'dmg' || style === 'true';
+    const maxLife = style === 'dmg' ? 0.58 : (style === 'crit' ? 0.85 : 0.92);
+    state.floatingTexts.push({
+      x,
+      y,
+      text,
+      color,
+      size,
+      style,
+      life: maxLife,
+      maxLife,
+      vx: isBouncy ? (Math.random() - 0.5) * 36 : 0,
+      vy: style === 'crit' ? -68 : (isBouncy ? -52 : -26),
+      gravity: isBouncy ? 145 : 0
+    });
   }
 
-  function getHighestGridUnitUid() {
-    let bestUid = -1;
-    let bestLv = -1;
-    for (let i = 0; i < 30; i++) {
-      const u = state.grid[i];
-      if (u && u.level > bestLv) {
-        bestLv = u.level;
-        bestUid = u.uid;
-      }
+  function triggerMicroShake(mag = 2.0, dur = 0.08) {
+    if (state.shakeMag < mag || state.shakeTime < dur * 0.5) {
+      state.shakeMag = Math.max(state.shakeMag, mag);
+      state.shakeTime = Math.max(state.shakeTime, dur);
     }
-    return bestUid;
   }
 
-  function getUnitCombatStats(unit, gridIdx = -1) {
-    const def = AJI.ANIMALS[unit.animalId] || AJI.ANIMALS.bear;
-    const outBonus = AJI.getOutgameBonuses();
-    const mods = state.rlMods;
-    const fStep = mods.focusLevels[unit.animalId] || 0;
-
-    let extraDmgPct = mods.allDmgPct;
-    let extraSpdPct = outBonus.allSpdPct + mods.allSpdPct;
-
-    if (fStep >= 1) extraDmgPct += 0.15;
-    if (fStep >= 2) extraSpdPct += 0.20;
-    if (fStep >= 3) {
-      extraDmgPct += 0.50;
-      extraSpdPct += 0.15;
+  function spawnParticles(x, y, color, count = 8, speed = 70, opts = null) {
+    if (state.particles.length > 220) {
+      state.particles.splice(0, Math.min(40, state.particles.length - 180));
     }
-
-    if (state.buffs.atk.active > 0) extraDmgPct += (0.40 + outBonus.ajiBuffBonus);
-    if (state.buffs.spd.active > 0) extraSpdPct += (0.50 + outBonus.ajiBuffBonus);
-
-    const aura = gridIdx >= 0 ? getAdjacentAuraBonuses(gridIdx) : { atkPct: 0, spdPct: 0 };
-    extraDmgPct += aura.atkPct;
-    extraSpdPct += aura.spdPct;
-
-    const isAce = Boolean(mods.aceBoost > 0 && gridIdx >= 0 && unit.uid === getHighestGridUnitUid());
-    if (isAce) {
-      extraDmgPct += mods.aceBoost;
-      extraSpdPct += mods.aceBoost;
-    }
-
-    if (unit.frenzyTimer > 0) extraSpdPct += 1.5;
-
-    const atk = AJI.calcAttack(unit.animalId, unit.level, extraDmgPct);
-    const spd = Math.max(0.2, def.spd * (1 + extraSpdPct));
-    const critChance = (mods.critChance || 0) + (unit.animalId === 'wolf' ? 0.25 : 0);
-    return { atk, spd, critChance, focusStep: fStep, aura, isAce };
-  }
-
-  /* ==========================================================================
-     4. VFX, 배너, 웨이브 & 중앙 보스 스폰
-     ========================================================================== */
-  function showBanner(text, cls = 'tier2', ms = 1900) {
-    const banner = document.getElementById('evo-banner');
-    if (!banner) return;
-    banner.className = `${cls} show`;
-    banner.textContent = text;
-    clearTimeout(banner._t);
-    banner._t = setTimeout(() => banner.classList.remove('show'), ms);
-  }
-
-  function addFloatingText(x, y, text, color = '#fde047', size = 12) {
-    state.floatingTexts.push({ x, y, text, color, size, life: 0.95, maxLife: 0.95, vy: -26 });
-  }
-
-  function spawnParticles(x, y, color, count = 8, speed = 70) {
+    const shape = (opts && opts.shape) || 'circle';
+    const gravity = (opts && opts.gravity) || 0;
+    const sizeMult = (opts && opts.sizeMult) || 1.0;
     for (let i = 0; i < count; i++) {
       const ang = Math.random() * Math.PI * 2;
       const spd = (0.35 + Math.random() * 0.85) * speed;
+      const life = 0.30 + Math.random() * 0.34;
       state.particles.push({
-        x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
-        r: 2 + Math.random() * 2.6, color,
-        life: 0.35 + Math.random() * 0.35, maxLife: 0.7
+        x, y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - (gravity > 0 ? 22 : 0),
+        r: (2 + Math.random() * 2.5) * sizeMult,
+        color,
+        shape,
+        gravity,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 14,
+        life,
+        maxLife: life
       });
     }
+  }
+
+  // 타격 지점 전용 시각 효과 (별 섬광 / 사선 참격 / 충격 링 / 바닥 균열)
+  function spawnHitEffect(type, x, y, color, scale = 1.0, angle = 0) {
+    if (state.hitEffects.length > 48) {
+      state.hitEffects.shift();
+    }
+    const life = type === 'crack' ? 0.30 : (type === 'slash' ? 0.19 : (type === 'ring' ? 0.21 : 0.14));
+    state.hitEffects.push({
+      type, x, y, color, scale, angle,
+      life, maxLife: life
+    });
+  }
+
+  // 태엽 로봇 처치 폭발 연출 (황금 톱니바퀴 파편 + 스파크 + 연기)
+  function spawnDeathDebris(x, y, kind = 'normal') {
+    const isBoss = kind === 'boss';
+    const isTank = kind === 'tank';
+    const gearCount = isBoss ? 14 : (isTank ? 5 : 3);
+    spawnParticles(x, y, '#fbbf24', gearCount, isBoss ? 145 : 88, {
+      shape: 'gear', gravity: 185, sizeMult: isBoss ? 1.5 : 1.05
+    });
+    spawnParticles(x, y, '#fef08a', isBoss ? 16 : 5, isBoss ? 135 : 80, {
+      shape: 'spark', sizeMult: isBoss ? 1.3 : 1.0
+    });
+    spawnParticles(x, y, '#cbd5e1', isBoss ? 12 : 4, isBoss ? 95 : 52, {
+      shape: 'circle', sizeMult: isBoss ? 1.4 : 1.0
+    });
+    spawnHitEffect('ring', x, y, isBoss ? '#facc15' : '#fde68a', isBoss ? 2.4 : (isTank ? 1.25 : 0.9));
+  }
+
+  // 무기 계열별 타격 사운드 분기 (sound.js 4계열 연동)
+  function getHitSfxName(sourceUnit, element) {
+    if (!sourceUnit) return element === 'TrueDamage' ? 'hitMagic' : 'hit';
+    const aid = sourceUnit.animalId;
+    if (aid === 'bear' || aid === 'lion' || aid === 'monkey' || aid === 'turtle') return 'hitHeavy';
+    if (aid === 'wolf' || aid === 'hyena' || aid === 'cheetah' || aid === 'rabbit') return 'hitSharp';
+    if (aid === 'fox' || aid === 'snake' || aid === 'eagle' || aid === 'otter') return 'hitMagic';
+    return 'hit';
   }
 
   function initCentralBoss() {
@@ -562,6 +565,7 @@
       introTimer: 0.55,
       auraParticleTimer: 0,
       hitFlash: 0,
+      hitSquash: 0,
       stunSec: cfg.bossStunSec || 1.5,
       dead: false
     };
@@ -707,20 +711,22 @@
       speed: spec.speed, gold: spec.gold,
       stunTimer: 0, slowTimer: 0, burnTimer: 0, burnDps: 0,
       armorShred: 0, magicAmp: 0,
-      hitFlash: 0, wobble: Math.random() * Math.PI * 2
+      hitFlash: 0, hitSquash: 0, wobble: Math.random() * Math.PI * 2
     });
   }
 
-  function damageTarget(target, rawDmg, element, sourceUnit = null, critChance = 0) {
+  function damageTarget(target, rawDmg, element, sourceUnit = null, critChance = 0, hitOpts = null) {
     if (!target) return;
 
     const isBoss = Boolean(target === state.boss);
     if (isBoss && (target.dead || target.hp <= 0)) return;
     if (!isBoss && target.hp <= 0) return;
 
+    const isDot = Boolean(hitOpts && hitOpts.isDot);
+    const tier = sourceUnit ? AJI.getTier(sourceUnit.level) : 1;
     const mods = state.rlMods;
-    const isCrit = critChance > 0 && Math.random() < critChance;
-    let dmgIn = rawDmg * (isCrit ? (sourceUnit && sourceUnit.animalId === 'wolf' && AJI.getTier(sourceUnit.level) === 3 ? 2.6 : 2.0) : 1.0);
+    const isCrit = !isDot && critChance > 0 && Math.random() < critChance;
+    let dmgIn = rawDmg * (isCrit ? (sourceUnit && sourceUnit.animalId === 'wolf' && tier === 3 ? 2.6 : 2.0) : 1.0);
 
     // ★ 전투 상성 안 B: 단일 방어력 - 거북이 방깎 적용, 마법은 data.js에서 50% 기본 관통
     const def = Math.max(0, (target.defense || 0) - (!isBoss ? (target.armorShred || 0) : 0));
@@ -734,34 +740,53 @@
 
     const dmg = Math.max(1, AJI.calcActualDamage(dmgIn, def, element, pen));
     target.hp -= dmg;
-    target.hitFlash = 0.12;
+    target.hitFlash = isDot ? Math.max(target.hitFlash || 0, 0.06) : 0.13;
+    if (!isDot) {
+      target.hitSquash = Math.max(target.hitSquash || 0, isBoss ? 0.55 : 1.0);
+    }
+
+    const tx = isBoss ? bossPos.x + (Math.random() - 0.5) * 34 : target.x;
+    const ty = isBoss ? bossPos.y - 24 : target.y - 8;
 
     if (isCrit) {
-      playSfx('crit');
-      const tx = isBoss ? bossPos.x + (Math.random() - 0.5) * 34 : target.x;
-      const ty = isBoss ? bossPos.y - 34 : target.y - 14;
-      addFloatingText(tx, ty, `💥${Math.round(dmg)}`, '#fde047', 11);
-    } else {
-      playSfx('hit');
+      playSfx('crit', { tier });
+      spawnHitEffect('star', tx, ty + 4, '#fde047', 1.15 + tier * 0.2);
+      if (tier >= 2) triggerMicroShake(tier === 3 ? 2.8 : 1.7, 0.08);
+      addFloatingText(tx, ty - 8, `💥${Math.round(dmg)}`, '#fde047', tier === 3 ? 13.5 : 11.5, 'crit');
+    } else if (!isDot) {
+      playSfx(getHitSfxName(sourceUnit, element), { tier });
+      if (state.floatingTexts.length < 22) {
+        const numCol = element === 'TrueDamage' ? '#ff9ec9' : (element === 'Magic' ? '#c4b5fd' : '#f8fafc');
+        const prefix = element === 'TrueDamage' ? '✦' : '';
+        const sz = tier === 3 ? 10.5 : (tier === 2 ? 9.5 : 8.5);
+        addFloatingText(
+          tx + (Math.random() - 0.5) * 12,
+          ty - 4,
+          `${prefix}${Math.round(dmg)}`,
+          numCol,
+          sz,
+          element === 'TrueDamage' ? 'true' : 'dmg'
+        );
+      }
     }
 
     if (!isBoss && mods.executePct > 0 && target.hp > 0 && target.hp / target.maxHp <= mods.executePct) {
       target.hp = 0;
-      addFloatingText(target.x, target.y - 16, '☠️ 처형!', '#f87171', 10);
+      spawnHitEffect('slash', target.x, target.y, '#f87171', 1.35, -0.6);
+      addFloatingText(target.x, target.y - 16, '☠️ 처형!', '#f87171', 10.5, 'crit');
     }
 
-    if (sourceUnit && sourceUnit.animalId === 'cat') {
-      const tier = AJI.getTier(sourceUnit.level);
+    if (sourceUnit && sourceUnit.animalId === 'cat' && !isDot) {
       const gain = tier === 3 ? 4 : (tier === 2 ? 2 : 1);
       state.gold += gain;
-      const tx = isBoss ? bossPos.x : target.x;
-      const ty = isBoss ? bossPos.y - 26 : target.y - 12;
-      addFloatingText(tx, ty, `+${gain}G`, '#fde047', 10);
+      const gx = isBoss ? bossPos.x : target.x;
+      const gy = isBoss ? bossPos.y - 26 : target.y - 12;
+      addFloatingText(gx, gy, `+${gain}G`, '#fde047', 10);
       playSfx('coin');
       if (tier === 3 && Math.random() < 0.04) {
         AJI.Save.data.ajiCoin += 1;
         AJI.Save.save();
-        addFloatingText(tx, ty - 12, '+1 아지코인!', '#7dd3fc', 10);
+        addFloatingText(gx, gy - 12, '+1 아지코인!', '#7dd3fc', 10);
       }
     }
 
@@ -774,9 +799,10 @@
       if (target.hp <= 0) {
         target.hp = 0;
         target.dead = true;
+        state.hitstopTimer = 0.09;
         state.shakeTime = 0.55;
         state.shakeMag = 9;
-        spawnParticles(bossPos.x, bossPos.y, '#fde047', 36, 160);
+        spawnDeathDebris(bossPos.x, bossPos.y, 'boss');
         spawnParticles(bossPos.x, bossPos.y, target.isFinalBoss ? '#c084fc' : '#ef4444', 28, 130);
         updateBossHUD();
         triggerEndGame(true);
@@ -785,10 +811,11 @@
       let g = target.gold;
       if (mods.killBonusCh > 0 && Math.random() < mods.killBonusCh) g += 1;
       state.gold += g;
-      spawnParticles(target.x, target.y, '#94a3b8', 6, 60);
+      playSfx('killPop');
+      spawnDeathDebris(target.x, target.y, target.kind);
       addFloatingText(target.x, target.y - 6, `+${g}G`, '#fbbf24', 10);
 
-      if (sourceUnit && sourceUnit.animalId === 'hyena' && AJI.getTier(sourceUnit.level) === 3) {
+      if (sourceUnit && sourceUnit.animalId === 'hyena' && tier === 3) {
         sourceUnit.frenzyTimer = 3.0;
       }
     }
@@ -1083,6 +1110,7 @@
     if (state.boss && !state.boss.dead) {
       const b = state.boss;
       if (b.hitFlash > 0) b.hitFlash -= dt;
+      if (b.hitSquash > 0) b.hitSquash = Math.max(0, b.hitSquash - dt * 6);
       if (b.introTimer > 0) b.introTimer = Math.max(0, b.introTimer - dt);
       if (b.jumpAnim > 0) b.jumpAnim = Math.max(0, b.jumpAnim - dt * 2.2);
 
@@ -1169,6 +1197,7 @@
       const e = state.enemies[i];
       if (e.hp <= 0) { state.enemies.splice(i, 1); continue; }
       if (e.hitFlash > 0) e.hitFlash -= dt;
+      if (e.hitSquash > 0) e.hitSquash = Math.max(0, e.hitSquash - dt * 7);
 
       e.armorShred = 0;
       e.magicAmp = 0;
@@ -1185,7 +1214,7 @@
 
       if (e.burnTimer > 0) {
         e.burnTimer -= dt;
-        damageTarget(e, e.burnDps * dt, 'Magic');
+        damageTarget(e, e.burnDps * dt, 'Magic', null, 0, { isDot: true });
         if (e.hp <= 0) { state.enemies.splice(i, 1); continue; }
       }
 
@@ -1234,10 +1263,15 @@
         state.ajiCooldown = 0.85;
         state.ajiRecoil = 1.0;
         playSfx('jelly');
+        const btx = best === state.boss ? bossPos.x : best.x;
+        const bty = best === state.boss ? bossPos.y : best.y;
         state.projectiles.push({
           type: 'jelly', x: ajiPos.x, y: ajiPos.y - 12,
+          prevX: ajiPos.x, prevY: ajiPos.y - 12,
+          angle: Math.atan2(bty - (ajiPos.y - 12), btx - ajiPos.x),
+          tier: 2, spin: 0,
           target: best, isBossTarget: best === state.boss,
-          speed: 340, dmg: ajiDmg, element: 'TrueDamage', color: '#ff7eb6', critChance: state.rlMods.critChance
+          speed: 350, dmg: ajiDmg, element: 'TrueDamage', color: '#ff7eb6', critChance: state.rlMods.critChance
         });
       }
     }
@@ -1249,6 +1283,13 @@
       const u = state.grid[i];
       if (!u) continue;
       if (u.recoil > 0) u.recoil = Math.max(0, u.recoil - dt * 5);
+      if (u.lungeX || u.lungeY) {
+        const decay = Math.max(0, 1 - dt * 11);
+        u.lungeX *= decay;
+        u.lungeY *= decay;
+        if (Math.abs(u.lungeX) < 0.08) u.lungeX = 0;
+        if (Math.abs(u.lungeY) < 0.08) u.lungeY = 0;
+      }
       if (u.popAnim > 0) u.popAnim = Math.max(0, u.popAnim - dt * 3.2);
       if (u.frenzyTimer > 0) u.frenzyTimer = Math.max(0, u.frenzyTimer - dt);
       if (u.stunTimer > 0) {
@@ -1285,9 +1326,23 @@
       u.cooldown = 1 / stats.spd;
       u.recoil = 1.0;
 
+      // 타겟 방향으로 몸을 확 내미는 공격 돌진 반동(Lunge)
+      const leadT = targets[0];
+      const ltx = leadT === state.boss ? bossPos.x : leadT.x;
+      const lty = leadT === state.boss ? bossPos.y : leadT.y;
+      const lDist = Math.max(1, Math.hypot(ltx - rect.cx, lty - rect.cy));
+      const lungeDist = tier === 3 ? 6.5 : (tier === 2 ? 5.0 : 3.8);
+      u.lungeX = ((ltx - rect.cx) / lDist) * lungeDist;
+      u.lungeY = ((lty - rect.cy) / lDist) * lungeDist;
+
       const pushProj = (type, tgt, speed, pDmg, elem, color, extra = {}) => {
+        const ptx = tgt === state.boss ? bossPos.x : tgt.x;
+        const pty = tgt === state.boss ? bossPos.y : tgt.y;
         state.projectiles.push(Object.assign({
           type, x: rect.cx, y: rect.cy,
+          prevX: rect.cx, prevY: rect.cy,
+          angle: Math.atan2(pty - rect.cy, ptx - rect.cx),
+          tier, spin: 0,
           target: tgt, isBossTarget: tgt === state.boss,
           speed, dmg: pDmg, element: elem, color,
           sourceUnit: u, critChance: stats.critChance
@@ -1296,29 +1351,43 @@
 
       if (u.animalId === 'bear' || u.animalId === 'lion') {
         const stunChance = tier === 3 ? 0.25 : (tier === 2 ? 0.20 : 0.10);
+        const rgb = tier === 3 ? '253, 224, 71' : '245, 158, 11';
         state.shockwaves.push({
           x: rect.cx, y: rect.cy, r: 8, maxR: rangePx,
-          color: tier === 3 ? '253, 224, 71' : '245, 158, 11', life: 0.22, maxLife: 0.22
+          color: rgb, life: 0.24, maxLife: 0.24
         });
-        spawnParticles(rect.cx, rect.cy, '#fbbf24', 8, 65);
+        if (tier >= 2) {
+          state.shockwaves.push({
+            x: rect.cx, y: rect.cy, r: 4, maxR: rangePx * 0.65,
+            color: '255, 255, 255', life: 0.18, maxLife: 0.18
+          });
+        }
+        spawnHitEffect('crack', rect.cx, rect.cy + 4, tier === 3 ? '#fde047' : '#f59e0b', 0.85 + tier * 0.22);
+        spawnParticles(rect.cx, rect.cy, '#fbbf24', 6 + tier * 3, 65 + tier * 15, { shape: 'spark' });
+        triggerMicroShake(tier === 3 ? 3.2 : (tier === 2 ? 1.8 : 1.0), 0.08);
         for (const t of targets) {
           damageTarget(t, dmg, 'Physical', u, stats.critChance);
+          const hx = t === state.boss ? bossPos.x : t.x;
+          const hy = t === state.boss ? bossPos.y : t.y;
+          spawnHitEffect('star', hx, hy, '#fde047', 0.8 + tier * 0.16);
           if (t !== state.boss && Math.random() < stunChance) t.stunTimer = Math.max(t.stunTimer, 0.8);
         }
       } else if (u.animalId === 'rabbit') {
         const shots = (tier === 3 ? 3 : (tier === 2 ? 2 : 1)) + extraT;
         for (let s = 0; s < shots; s++) {
-          pushProj('arrow', targets[s % targets.length], 380, dmg * (shots > 1 ? 0.68 : 1), 'Physical', '#f472b6');
+          pushProj('arrow', targets[s % targets.length], 410, dmg * (shots > 1 ? 0.68 : 1), 'Physical', '#f472b6');
         }
       } else if (u.animalId === 'fox') {
         const maxT = (tier === 3 ? 5 : (tier === 2 ? 3 : 2)) + extraT;
         for (const tgt of targets.slice(0, maxT)) {
-          pushProj('fire', tgt, 290, dmg, 'Magic', '#fb923c', { burnDps: dmg * 0.35 });
+          pushProj('fire', tgt, 305, dmg, 'Magic', '#fb923c', { burnDps: dmg * 0.35 });
         }
       } else if (u.animalId === 'snake') {
         const first = targets[0];
         const hx = first === state.boss ? bossPos.x : first.x;
         const hy = first === state.boss ? bossPos.y : first.y;
+        playSfx('hitMagic', { tier });
+        spawnHitEffect('ring', hx, hy, '#4ade80', 0.9 + tier * 0.2);
         state.hazards.push({
           type: 'poison', x: hx, y: hy,
           radius: rangeUnit * (tier === 3 ? 1.55 : 0.95) * (1 + state.rlMods.synergyPct * 0.5),
@@ -1328,13 +1397,15 @@
       } else if (u.animalId === 'cat' || u.animalId === 'wolf' || u.animalId === 'hyena' || u.animalId === 'cheetah') {
         const cnt = 1 + extraT;
         for (let s = 0; s < Math.min(cnt, targets.length); s++) {
-          const col = u.animalId === 'cat' ? '#fde047' : (u.animalId === 'wolf' ? '#cbd5e1' : '#f59e0b');
-          pushProj(u.animalId === 'cat' ? 'coin' : 'slash', targets[s], 350, dmg, 'Physical', col);
+          const col = u.animalId === 'cat' ? '#fde047' : (u.animalId === 'wolf' ? '#e2e8f0' : '#f59e0b');
+          pushProj(u.animalId === 'cat' ? 'coin' : 'slash', targets[s], 385, dmg, 'Physical', col);
         }
       } else if (u.animalId === 'hedgehog') {
         const first = targets[0];
         const hx = first === state.boss ? bossPos.x : first.x;
         const hy = first === state.boss ? bossPos.y : first.y;
+        playSfx('hitSharp', { tier });
+        spawnHitEffect('ring', hx, hy, '#818cf8', 0.85 + tier * 0.18);
         state.hazards.push({
           type: 'spikes', x: hx, y: hy,
           radius: rangeUnit * 0.92, life: 2.6, tick: 0, dmg: dmg * 0.52,
@@ -1344,12 +1415,12 @@
         const maxT = (tier === 3 ? 8 : (tier === 2 ? 4 : 2)) + extraT;
         const picked = [...targets].sort(() => Math.random() - 0.5).slice(0, maxT);
         for (const tgt of picked) {
-          pushProj('wind', tgt, 340, dmg, 'Magic', '#7dd3fc', { knockback: 14 });
+          pushProj('wind', tgt, 360, dmg, 'Magic', '#7dd3fc', { knockback: 14 });
         }
       } else if (u.animalId === 'monkey' || u.animalId === 'turtle' || u.animalId === 'otter') {
         const elem = u.animalId === 'turtle' ? 'Physical' : 'Magic';
         const col = u.animalId === 'monkey' ? '#f59e0b' : (u.animalId === 'turtle' ? '#2dd4bf' : '#38bdf8');
-        pushProj('orb', targets[0], 300, dmg, elem, col, { splashRadius: rangeUnit * 1.15 });
+        pushProj('orb', targets[0], 310, dmg, elem, col, { splashRadius: rangeUnit * 1.15 });
       }
     }
 
@@ -1362,10 +1433,22 @@
       const ty = p.isBossTarget ? bossPos.y : p.target.y;
       const dx = tx - p.x, dy = ty - p.y;
       const dist = Math.hypot(dx, dy);
+      p.angle = Math.atan2(dy, dx);
+      p.spin = (p.spin || 0) + dt * 16;
 
       if (dist <= p.speed * dt + 8) {
+        const pTier = p.tier || 1;
         if (p.splashRadius) {
-          spawnParticles(tx, ty, p.color, 10, 75);
+          const rgb = p.color === '#f59e0b' ? '245, 158, 11' : (p.color === '#2dd4bf' ? '45, 212, 191' : '56, 189, 248');
+          state.shockwaves.push({
+            x: tx, y: ty, r: 6, maxR: p.splashRadius,
+            color: rgb, life: 0.24, maxLife: 0.24
+          });
+          spawnHitEffect('ring', tx, ty, p.color, 1.05 + pTier * 0.22);
+          spawnHitEffect('star', tx, ty, '#ffffff', 0.9 + pTier * 0.16);
+          spawnParticles(tx, ty, p.color, 10 + pTier * 2, 85, { shape: 'spark' });
+          playSfx('hazardBurst');
+          if (pTier >= 2) triggerMicroShake(pTier === 3 ? 2.6 : 1.5, 0.08);
           state.enemies.forEach(e => {
             if (e.hp > 0 && Math.hypot(e.x - tx, e.y - ty) <= p.splashRadius) {
               damageTarget(e, p.dmg, p.element, p.sourceUnit, p.critChance);
@@ -1376,16 +1459,38 @@
           }
         } else {
           damageTarget(p.target, p.dmg, p.element, p.sourceUnit, p.critChance);
+          if (p.type === 'slash') {
+            spawnHitEffect('slash', tx, ty, p.color, 0.9 + pTier * 0.24, p.angle + 0.55);
+            if (pTier >= 3) {
+              spawnHitEffect('slash', tx, ty, '#fde047', 1.15, p.angle - 0.55);
+              triggerMicroShake(1.6, 0.06);
+            }
+          } else if (p.type === 'fire') {
+            spawnHitEffect('ring', tx, ty, '#fb923c', 0.8 + pTier * 0.2);
+            spawnHitEffect('star', tx, ty, '#fef08a', 0.75 + pTier * 0.15);
+          } else if (p.type === 'jelly') {
+            spawnHitEffect('ring', tx, ty, '#ff7eb6', 0.95);
+            spawnHitEffect('star', tx, ty, '#ffffff', 0.85);
+          } else {
+            spawnHitEffect('star', tx, ty, p.color, 0.75 + pTier * 0.16, p.angle);
+          }
         }
         if (!p.isBossTarget) {
           if (p.burnDps) { p.target.burnTimer = 2.5; p.target.burnDps = Math.max(p.target.burnDps, p.burnDps); }
           if (p.knockback) p.target.dist = Math.max(0, p.target.dist - p.knockback);
         }
-        spawnParticles(tx, ty, p.color, p.type === 'jelly' ? 8 : 4, 55);
+        spawnParticles(tx, ty, p.color, p.type === 'jelly' ? 8 : (3 + pTier), 60, {
+          shape: p.type === 'arrow' || p.type === 'slash' ? 'spark' : 'circle'
+        });
         state.projectiles.splice(i, 1);
       } else {
+        p.prevX = p.x;
+        p.prevY = p.y;
         p.x += (dx / dist) * p.speed * dt;
         p.y += (dy / dist) * p.speed * dt;
+        if (p.type === 'fire' && Math.random() < 0.35) {
+          spawnParticles(p.x, p.y, '#fde047', 1, 20, { sizeMult: 0.65 });
+        }
       }
     }
 
@@ -1396,18 +1501,25 @@
         h.tick = 0.5;
         for (const e of state.enemies) {
           if (e.hp > 0 && Math.hypot(e.x - h.x, e.y - h.y) <= h.radius) {
-            damageTarget(e, h.dmg, h.type === 'poison' ? 'Magic' : 'Physical', h.sourceUnit, h.critChance);
+            damageTarget(e, h.dmg, h.type === 'poison' ? 'Magic' : 'Physical', h.sourceUnit, h.critChance, { isDot: true });
             if (h.type === 'spikes') e.slowTimer = Math.max(e.slowTimer, 0.7);
             if (h.root) e.stunTimer = Math.max(e.stunTimer, 0.5);
           }
         }
         if (state.boss && !state.boss.dead && Math.hypot(bossPos.x - h.x, bossPos.y - h.y) <= h.radius + 42) {
-          damageTarget(state.boss, h.dmg, h.type === 'poison' ? 'Magic' : 'Physical', h.sourceUnit, h.critChance);
+          damageTarget(state.boss, h.dmg, h.type === 'poison' ? 'Magic' : 'Physical', h.sourceUnit, h.critChance, { isDot: true });
         }
       }
       if (h.life <= 0) {
         if (h.explode) {
-          spawnParticles(h.x, h.y, '#818cf8', 14, 95);
+          playSfx('hazardBurst');
+          triggerMicroShake(2.8, 0.1);
+          state.shockwaves.push({
+            x: h.x, y: h.y, r: 8, maxR: h.radius * 1.45,
+            color: '129, 140, 248', life: 0.28, maxLife: 0.28
+          });
+          spawnHitEffect('ring', h.x, h.y, '#a5b4fc', 1.45);
+          spawnParticles(h.x, h.y, '#818cf8', 16, 105, { shape: 'spark' });
           state.enemies.forEach(e => {
             if (e.hp > 0 && Math.hypot(e.x - h.x, e.y - h.y) <= h.radius * 1.4) {
               damageTarget(e, h.explodeDmg, 'Physical', h.sourceUnit, h.critChance);
@@ -1423,8 +1535,15 @@
 
     for (let i = state.particles.length - 1; i >= 0; i--) {
       const pt = state.particles[i];
-      pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.life -= dt;
+      if (pt.gravity) pt.vy += pt.gravity * dt;
+      pt.x += pt.vx * dt; pt.y += pt.vy * dt;
+      if (pt.vrot) pt.rot += pt.vrot * dt;
+      pt.life -= dt;
       if (pt.life <= 0) state.particles.splice(i, 1);
+    }
+    for (let i = state.hitEffects.length - 1; i >= 0; i--) {
+      state.hitEffects[i].life -= dt;
+      if (state.hitEffects[i].life <= 0) state.hitEffects.splice(i, 1);
     }
     for (let i = state.lightPillars.length - 1; i >= 0; i--) {
       state.lightPillars[i].life -= dt;
@@ -1438,7 +1557,10 @@
     }
     for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
       const ft = state.floatingTexts[i];
-      ft.y += ft.vy * dt; ft.life -= dt;
+      if (ft.gravity) ft.vy += ft.gravity * dt;
+      ft.x += (ft.vx || 0) * dt;
+      ft.y += ft.vy * dt;
+      ft.life -= dt;
       if (ft.life <= 0) state.floatingTexts.splice(i, 1);
     }
   }
@@ -1793,7 +1915,8 @@
       }
 
       ctx.save();
-      ctx.translate(r.cx, r.y + r.h * 0.94);
+      ctx.translate(r.cx + (u.lungeX || 0), r.y + r.h * 0.94 + (u.lungeY || 0));
+      if (u.lungeX) ctx.rotate(u.lungeX * 0.016);
       ctx.scale(scaleX, scaleY);
       if (u.stunTimer > 0) ctx.globalAlpha = 0.65;
 
@@ -1848,70 +1971,29 @@
       const introDropY = b.introTimer > 0 ? Math.pow(b.introTimer / 0.55, 2) * 75 : 0;
       const jumpOffsetY = (b.jumpAnim > 0 ? Math.sin(b.jumpAnim * Math.PI) * 44 : Math.sin(state.time * 3.2) * 3.5) + introDropY;
       const breath = 1 + Math.sin(state.time * (isFinal ? 4.8 : 3.4)) * 0.035;
+      const bSq = b.hitSquash || 0;
       const bossImg = AJI.Assets.getBoss(state.chapter);
       const baseFootY = bossPos.y + 20 - jumpOffsetY;
 
       ctx.save();
-      ctx.translate(bossPos.x, baseFootY);
-      ctx.scale(2 - breath, breath);
+      ctx.translate(bossPos.x + (bSq > 0 ? (Math.random() - 0.5) * 4 * bSq : 0), baseFootY);
+      ctx.scale((2 - breath) * (1 + bSq * 0.14), breath * (1 - bSq * 0.10));
       ctx.shadowColor = isFinal ? 'rgba(192, 132, 252, 0.9)' : 'rgba(239, 68, 68, 0.85)';
-      ctx.shadowBlur = isFinal ? 18 : 12;
-
-      if (bossImg) {
-        if (b.hitFlash > 0) ctx.filter = 'brightness(1.75)';
-        AJI.Sprites.drawImageFit(ctx, bossImg, -bossSize / 2, -bossSize * 0.94, bossSize, bossSize, true);
-        ctx.filter = 'none';
-      } else {
-        AJI.Sprites.drawDefaultBoss(ctx, bossSize, state.time, b.hitFlash);
-      }
-      ctx.restore();
-
-      drawBossForegroundFX(b, bossSize, baseFootY - bossSize * 0.48);
-    }
-
-    // 8. 우측 하단 아지 본체
-    const ajiSize = Math.max(56, getCellUnitSize() * 1.82);
-    ctx.save();
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
-    ctx.beginPath();
-    ctx.ellipse(ajiPos.x - 2, ajiPos.y + 11, ajiSize * 0.34, 7, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    ctx.save();
-    const ajiBob = Math.sin(state.time * 4.5) * 0.04;
-    ctx.translate(ajiPos.x - 2, ajiPos.y + 13);
-    ctx.scale(1 - ajiBob, 1 + ajiBob + state.ajiRecoil * 0.14);
-    const ajiImg = AJI.Assets.getAji();
-    if (ajiImg) {
-      AJI.Sprites.drawImageFit(ctx, ajiImg, -ajiSize / 2, -ajiSize, ajiSize, ajiSize, true);
-    } else {
-      AJI.Sprites.drawDefaultAji(ctx, ajiSize * 0.88);
-    }
-    ctx.restore();
-
-    ctx.save();
-    const hpW = 42, hpH = 5;
-    ctx.fillStyle = 'rgba(0,0,0,0.82)';
-    ctx.fillRect(ajiPos.x - 2 - hpW / 2, ajiPos.y + 14, hpW, hpH);
-    ctx.fillStyle = '#ff7eb6';
-    ctx.fillRect(ajiPos.x - 2 - hpW / 2, ajiPos.y + 14, hpW * (state.ajiHp / state.ajiMaxHp), hpH);
-    if (state.ajiShield > 0) {
-      ctx.fillStyle = '#38bdf8';
-      ctx.fillRect(ajiPos.x - 2 - hpW / 2, ajiPos.y + 14, hpW * Math.min(1, state.ajiShield / 50), 2);
-    }
-    ctx.restore();
-
-    // 9. 적군 렌더링
+    // 9. 적군 렌더링 (피격 찌그러짐 & 미세 떨림 반응 포함!)
     for (const e of state.enemies) {
       ctx.save();
       const hop = Math.abs(Math.sin(state.time * 8 + e.wobble)) * 3;
-      ctx.translate(e.x, e.y - hop);
+      const sq = e.hitSquash || 0;
+      const jx = sq > 0 ? (Math.random() - 0.5) * 3.2 * sq : 0;
+      ctx.translate(e.x + jx, e.y - hop);
+
+      ctx.save();
+      if (sq > 0) ctx.scale(1 + sq * 0.28, 1 - sq * 0.22);
 
       const mobImg = AJI.Assets.getCommon(`mob_${e.kind}`) || AJI.Assets.getCommon('mob_normal');
       const sz = e.kind === 'tank' ? 32 : (e.kind === 'fast' ? 24 : 28);
       if (mobImg) {
-        if (e.hitFlash > 0) ctx.filter = 'brightness(1.8)';
+        if (e.hitFlash > 0) ctx.filter = 'brightness(1.85)';
         AJI.Sprites.drawImageFit(ctx, mobImg, -sz / 2, -sz * 0.78, sz, sz, true);
         ctx.filter = 'none';
       } else {
@@ -1922,6 +2004,7 @@
         ctx.beginPath(); ctx.roundRect(-half, -half - 1, half * 2, half * 2, 4); ctx.fill(); ctx.stroke();
         ctx.fillStyle = '#ef4444'; ctx.fillRect(-4, -4, 8, 3);
       }
+      ctx.restore();
 
       const bw = 18;
       ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(-bw / 2, -18, bw, 3);
@@ -1929,19 +2012,160 @@
       ctx.restore();
     }
 
-    // 10. 투사체 & VFX
+    // 10. 동물별 전용 투사체 · 타격 이펙트 · 태엽 파편 · 탄성 데미지 숫자
     for (const p of state.projectiles) {
+      const pTier = p.tier || 1;
+      const tScale = pTier === 3 ? 1.38 : (pTier === 2 ? 1.18 : 1.0);
+      const ang = p.angle || 0;
+
+      // 투사체 잔상 꼬리(Trail)
+      if (p.prevX !== undefined) {
+        ctx.save();
+        ctx.strokeStyle = p.color;
+        ctx.globalAlpha = 0.42;
+        ctx.lineWidth = (p.type === 'arrow' ? 2.2 : (p.type === 'orb' ? 5.5 : 3.2)) * tScale;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(p.x - Math.cos(ang) * 14 * tScale, p.y - Math.sin(ang) * 14 * tScale);
+        ctx.lineTo(p.x, p.y);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       ctx.save();
       ctx.translate(p.x, p.y);
+
       if (p.type === 'jelly') {
+        ctx.shadowColor = '#ff7eb6';
+        ctx.shadowBlur = 7;
         ctx.fillStyle = '#ff7eb6';
-        ctx.beginPath(); ctx.arc(0, 1, 5, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.arc(-4, -3, 2.2, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.arc(0, -5, 2.2, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.arc(4, -3, 2.2, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(0, 1, 5.2, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(-4.2, -3.2, 2.3, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(0, -5.2, 2.3, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(4.2, -3.2, 2.3, 0, Math.PI * 2); ctx.fill();
+      } else if (p.type === 'arrow') {
+        ctx.rotate(ang);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.2 * tScale;
+        ctx.beginPath(); ctx.moveTo(-8 * tScale, 0); ctx.lineTo(6 * tScale, 0); ctx.stroke();
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.moveTo(9 * tScale, 0);
+        ctx.lineTo(2 * tScale, -3.6 * tScale);
+        ctx.lineTo(2 * tScale, 3.6 * tScale);
+        ctx.closePath();
+        ctx.fill();
+      } else if (p.type === 'fire') {
+        ctx.rotate(ang);
+        ctx.shadowColor = '#f97316';
+        ctx.shadowBlur = 9 * tScale;
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath();
+        ctx.moveTo(7 * tScale, 0);
+        ctx.quadraticCurveTo(0, -5.5 * tScale, -9 * tScale, 0);
+        ctx.quadraticCurveTo(0, 5.5 * tScale, 7 * tScale, 0);
+        ctx.fill();
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath(); ctx.arc(1.5 * tScale, 0, 2.6 * tScale, 0, Math.PI * 2); ctx.fill();
+      } else if (p.type === 'slash') {
+        ctx.rotate(ang);
+        ctx.strokeStyle = p.color;
+        ctx.shadowColor = p.color;
+        ctx.shadowBlur = 7;
+        ctx.lineWidth = 2.6 * tScale;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(-3 * tScale, 0, 8 * tScale, -0.85, 0.85);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.3 * tScale;
+        ctx.beginPath();
+        ctx.arc(-2 * tScale, 0, 7.2 * tScale, -0.65, 0.65);
+        ctx.stroke();
+      } else if (p.type === 'wind') {
+        ctx.rotate(p.spin || 0);
+        ctx.strokeStyle = '#7dd3fc';
+        ctx.lineWidth = 2.5 * tScale;
+        ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.arc(0, 0, 6.5 * tScale, 0, Math.PI * 1.15); ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.4 * tScale;
+        ctx.beginPath(); ctx.arc(0, 0, 4.2 * tScale, Math.PI, Math.PI * 2.1); ctx.stroke();
+      } else if (p.type === 'coin') {
+        const flip = Math.max(0.28, Math.abs(Math.cos(p.spin || 0)));
+        ctx.scale(flip, 1);
+        ctx.fillStyle = '#fde047';
+        ctx.strokeStyle = '#b45309';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.arc(0, 0, 5.2 * tScale, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.arc(-1.5, -1.5, 1.4, 0, Math.PI * 2); ctx.fill();
+      } else if (p.type === 'orb') {
+        ctx.shadowColor = p.color;
+        ctx.shadowBlur = 10 * tScale;
+        ctx.fillStyle = p.color;
+        ctx.beginPath(); ctx.arc(0, 0, 5.8 * tScale, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.arc(-1.5, -1.5, 2.4 * tScale, 0, Math.PI * 2); ctx.fill();
       } else {
         ctx.fillStyle = p.color;
-        ctx.beginPath(); ctx.arc(0, 0, p.splashRadius ? 5.5 : 4, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(0, 0, 4 * tScale, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // 타격 순간 스파크 / 참격선 / 충격 링 / 바닥 균열 렌더링
+    for (const fx of state.hitEffects) {
+      const a = Math.max(0, fx.life / fx.maxLife);
+      const prog = 1 - a;
+      ctx.save();
+      ctx.translate(fx.x, fx.y);
+      ctx.globalAlpha = a;
+
+      if (fx.type === 'star') {
+        const r = (9 + prog * 7) * fx.scale;
+        ctx.rotate(fx.angle || 0);
+        ctx.strokeStyle = fx.color;
+        ctx.lineWidth = 2.4 * a;
+        ctx.lineCap = 'round';
+        for (let k = 0; k < 4; k++) {
+          ctx.rotate(Math.PI / 4);
+          ctx.beginPath(); ctx.moveTo(-r, 0); ctx.lineTo(r, 0); ctx.stroke();
+        }
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.arc(0, 0, 3.8 * fx.scale * a, 0, Math.PI * 2); ctx.fill();
+      } else if (fx.type === 'slash') {
+        ctx.rotate(fx.angle || -0.5);
+        const len = 18 * fx.scale * (0.7 + prog * 0.5);
+        ctx.strokeStyle = fx.color;
+        ctx.shadowColor = fx.color;
+        ctx.shadowBlur = 8;
+        ctx.lineWidth = 4.2 * a;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-len, -4 * fx.scale);
+        ctx.quadraticCurveTo(0, 6 * fx.scale, len, -4 * fx.scale);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.8 * a;
+        ctx.stroke();
+      } else if (fx.type === 'ring') {
+        const rr = (6 + prog * 20) * fx.scale;
+        ctx.strokeStyle = fx.color;
+        ctx.lineWidth = 3.0 * a;
+        ctx.beginPath(); ctx.arc(0, 0, rr, 0, Math.PI * 2); ctx.stroke();
+      } else if (fx.type === 'crack') {
+        ctx.strokeStyle = fx.color;
+        ctx.lineWidth = 2.2 * a;
+        const cr = 18 * fx.scale;
+        for (let k = 0; k < 6; k++) {
+          const ca = (Math.PI * 2 * k) / 6 + 0.2;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(ca) * 4, Math.sin(ca) * 3);
+          ctx.lineTo(Math.cos(ca + 0.12) * cr * 0.6, Math.sin(ca + 0.12) * cr * 0.45);
+          ctx.lineTo(Math.cos(ca) * cr, Math.sin(ca) * cr * 0.7);
+          ctx.stroke();
+        }
       }
       ctx.restore();
     }
@@ -1970,22 +2194,61 @@
     }
 
     for (const pt of state.particles) {
+      const alpha = Math.max(0, pt.life / pt.maxLife);
       ctx.save();
-      ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
-      ctx.fillStyle = pt.color;
-      ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = alpha;
+      ctx.translate(pt.x, pt.y);
+
+      if (pt.shape === 'gear') {
+        ctx.rotate(pt.rot || 0);
+        ctx.fillStyle = pt.color;
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 0.8;
+        const gr = pt.r * 1.15;
+        for (let t = 0; t < 4; t++) {
+          ctx.rotate(Math.PI / 4);
+          ctx.fillRect(-gr * 0.28, -gr * 1.2, gr * 0.56, gr * 2.4);
+        }
+        ctx.beginPath(); ctx.arc(0, 0, gr * 0.85, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath(); ctx.arc(0, 0, gr * 0.32, 0, Math.PI * 2); ctx.fill();
+      } else if (pt.shape === 'spark') {
+        const ang = Math.atan2(pt.vy, pt.vx);
+        ctx.rotate(ang);
+        ctx.strokeStyle = pt.color;
+        ctx.lineWidth = Math.max(1.4, pt.r * 0.7);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-pt.r * 2.1, 0);
+        ctx.lineTo(pt.r * 1.4, 0);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = pt.color;
+        ctx.beginPath(); ctx.arc(0, 0, pt.r, 0, Math.PI * 2); ctx.fill();
+      }
       ctx.restore();
     }
 
     for (const ft of state.floatingTexts) {
+      const a = Math.max(0, ft.life / ft.maxLife);
+      const elapsedRatio = 1 - a;
+      // 탄성 팝업 스케일 (처음 0.16 구간에 1.32배까지 퐁! 튀었다가 안정화)
+      const pop = ft.style === 'crit'
+        ? (elapsedRatio < 0.18 ? 0.65 + (elapsedRatio / 0.18) * 0.72 : Math.max(1.0, 1.37 - (elapsedRatio - 0.18) * 0.7))
+        : (ft.style === 'dmg' || ft.style === 'true'
+          ? (elapsedRatio < 0.16 ? 0.7 + (elapsedRatio / 0.16) * 0.45 : 1.0)
+          : 1.0);
       ctx.save();
-      ctx.globalAlpha = Math.max(0, ft.life / ft.maxLife);
+      ctx.globalAlpha = ft.style === 'dmg' ? Math.min(0.88, a * 1.3) : Math.min(1, a * 1.35);
+      ctx.translate(ft.x, ft.y);
+      ctx.scale(pop, pop);
       ctx.font = `900 ${ft.size}px sans-serif`;
       ctx.textAlign = 'center';
-      ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.lineWidth = 3;
-      ctx.strokeText(ft.text, ft.x, ft.y);
+      ctx.strokeStyle = 'rgba(0,0,0,0.88)';
+      ctx.lineWidth = ft.style === 'crit' ? 3.5 : 2.6;
+      ctx.strokeText(ft.text, 0, 0);
       ctx.fillStyle = ft.color;
-      ctx.fillText(ft.text, ft.x, ft.y);
+      ctx.fillText(ft.text, 0, 0);
       ctx.restore();
     }
 
@@ -2027,6 +2290,7 @@
         x: vx, y: vy, width: newTier === 3 ? 52 : 38,
         rgb: newTier === 3 ? '253, 224, 71' : '56, 189, 248', life: 0.75, maxLife: 0.75
       });
+      if (newTier === 3) state.hitstopTimer = 0.065;
       state.shakeTime = 0.28;
       state.shakeMag = newTier === 3 ? 6 : 4;
       spawnParticles(vx, vy, newTier === 3 ? '#fde047' : '#38bdf8', 22, 120);
@@ -2857,9 +3121,11 @@
     state.projectiles = [];
     state.hazards = [];
     state.particles = [];
+    state.hitEffects = [];
     state.floatingTexts = [];
     state.lightPillars = [];
     state.shockwaves = [];
+    state.hitstopTimer = 0;
     state.rlMods = createEmptyRlMods();
     state.selected = null;
     resetDragState();
@@ -2905,12 +3171,16 @@
     const battleActive = document.getElementById('screen-battle')?.classList.contains('active');
     if (battleActive) {
       if (!state.paused && !state.gameOver && !state.victory) {
-        const steps = (state.speedMult || 1) >= 2 ? 2 : 1;
-        for (let s = 0; s < steps; s++) {
-          updateSimulation(dt);
-          if (state.paused || state.gameOver || state.victory) break;
+        if (state.hitstopTimer > 0) {
+          state.hitstopTimer = Math.max(0, state.hitstopTimer - dt);
+        } else {
+          const steps = (state.speedMult || 1) >= 2 ? 2 : 1;
+          for (let s = 0; s < steps; s++) {
+            updateSimulation(dt);
+            if (state.paused || state.gameOver || state.victory) break;
+          }
+          updateHUD();
         }
-        updateHUD();
       }
       renderBattleCanvas();
     }
