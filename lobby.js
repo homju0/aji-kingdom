@@ -1,14 +1,10 @@
 /* ============================================================================
    《아지왕국 원정대》 lobby.js
-   [공식 추가 기획서 확정본 완벽 연동]
-   1) [🐾 편성] 내 [📋 정보 & 편성] / [👗 악세사리] 전용 탭 전환
-      - 중앙 선택 동물 + 머리(head) / 왼쪽(face) / 오른쪽(back) 3파츠 슬롯 UI
-      - 부위별 필터링, 4등급 자동 레벨업 게이지, Lv.10 아지코인 확정 상위 승급
-      - 22파츠(출전 7×3 + 아지 1) 기준 4 / 8 / 12 / 16 세트 현황 실시간 표시
-   2) [👑 아지] 전용 옷장: 9테마 × 4등급 전신 코스튬 장착 + Lv.10 확정 승급
-   3) [🎁 상점] 코스튬 뽑기 2종 완전 분리 (아지 코스튬 / 보유 동물 한정 악세사리)
-      - 각 50회 전설 천장 + 50/32/14/4 확률 + 뿅뿅뿅 팝업 애니메이션 & 효과음
-      - 테스트용 [🧪 Lv.10 승급 체험 지급] 버튼 포함
+   [2단계: 3파츠 시트 실물 이미지 연동 + 곰 모험가 즉시 체험 + 유물 PNG 표시]
+   1) [🐾 편성] → [👗 악세사리] 3파츠 네모칸 & 보유 목록에 실제 3D 파츠 PNG 표시
+      (이미지 미준비 테마/동물은 기존 이모지로 안전 폴백)
+   2) 상점 뽑기 팝업(뿅뿅뿅)에서 동물 악세사리·유물 실제 3D 이미지 출력
+   3) 상점 [🧪 곰모험가+Lv.10] 버튼으로 곰 모험가 3파츠(머리 Lv.10) 즉시 지급 & 체험
    ============================================================================ */
 (() => {
   'use strict';
@@ -161,7 +157,7 @@
       }
       .team-sel-thumb.locked { border-style: dashed; border-color: #64748b; }
       .team-sel-thumb canvas {
-        width: 94% !important; height: 94% !important;
+        width: 96% !important; height: 96% !important;
         max-width: 100% !important; max-height: 100% !important;
         object-fit: contain !important; display: block;
       }
@@ -171,7 +167,7 @@
         pointer-events: none;
       }
 
-      /* 편성 내부 서브탭: [정보 & 편성] / [👗 악세사리] */
+      /* 편성 내부 서브탭 */
       .sub-tab-row {
         display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
         background: rgba(12, 16, 30, 0.8); padding: 4px; border-radius: 11px;
@@ -193,47 +189,25 @@
         background: #f43f5e; box-shadow: 0 0 6px #fb7185;
       }
 
-      /* ★ 3파츠 악세사리 장착 무대 (머리 위 / 왼쪽 얼굴 / 중앙 동물 / 오른쪽 등) */
+      /* 3파츠 악세사리 장착 무대 */
       .acc-stage-wrap {
         background: radial-gradient(circle at 50% 52%, rgba(49, 36, 78, 0.92), rgba(14, 18, 34, 0.96));
         border: 1.5px solid rgba(250, 204, 21, 0.45);
-        border-radius: 14px;
-        padding: 10px 8px;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 8px;
+        border-radius: 14px; padding: 10px 8px;
+        display: flex; flex-direction: column; align-items: center; gap: 8px;
       }
-      .acc-diagram {
-        width: 100%;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 8px;
-      }
-      .acc-mid-row {
-        width: 100%;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 10px;
-      }
+      .acc-diagram { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+      .acc-mid-row { width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; }
       .acc-center-frame {
-        width: 108px;
-        height: 108px;
-        border-radius: 16px;
+        width: 114px; height: 114px; border-radius: 16px;
         background: radial-gradient(circle at 50% 45%, #2d3861, #0d1222);
         border: 2.5px solid #facc15;
         box-shadow: 0 0 18px rgba(250, 204, 21, 0.28), inset 0 0 14px rgba(0, 0, 0, 0.65);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        overflow: hidden;
-        position: relative;
-        flex-shrink: 0;
+        display: flex; align-items: center; justify-content: center;
+        overflow: hidden; position: relative; flex-shrink: 0;
       }
       .acc-center-frame canvas {
-        width: 94% !important; height: 94% !important;
+        width: 98% !important; height: 98% !important;
         object-fit: contain !important; display: block;
       }
       .acc-center-name {
@@ -242,30 +216,18 @@
         padding: 1px 6px; border-radius: 99px; white-space: nowrap;
       }
 
-      /* 부위 장착 네모칸 (머리 / 얼굴 / 등) */
       .acc-part-slot {
-        width: 78px;
-        height: 78px;
-        border-radius: 12px;
+        width: 78px; height: 78px; border-radius: 12px;
         background: rgba(12, 16, 28, 0.9);
         border: 2px dashed rgba(148, 163, 184, 0.5);
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 2px;
-        cursor: pointer;
-        position: relative;
-        padding: 4px;
-        text-align: center;
-        transition: transform 0.12s, box-shadow 0.15s, border-color 0.15s;
-        flex-shrink: 0;
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        gap: 2px; cursor: pointer; position: relative; padding: 4px; text-align: center;
+        transition: transform 0.12s, box-shadow 0.15s, border-color 0.15s; flex-shrink: 0;
       }
       .acc-part-slot:active { transform: scale(0.95); }
       .acc-part-slot.selected-part {
         box-shadow: 0 0 14px rgba(56, 189, 248, 0.85), inset 0 0 10px rgba(56, 189, 248, 0.28);
-        border-color: #38bdf8 !important;
-        border-style: solid !important;
+        border-color: #38bdf8 !important; border-style: solid !important;
       }
       .acc-part-slot.equipped { border-style: solid; }
       .acc-part-slot.rarity-common { border-color: #4ade80; background: rgba(20, 48, 34, 0.72); }
@@ -277,7 +239,12 @@
         box-shadow: 0 0 12px rgba(250, 204, 21, 0.4);
       }
       .acc-slot-icon { font-size: 24px; line-height: 1; }
-      .acc-slot-label { font-size: 9.5px; color: #cbd5e1; line-height: 1.15; white-space: nowrap; }
+      .acc-slot-img-wrap {
+        width: 42px; height: 42px; display: flex; align-items: center; justify-content: center;
+        overflow: hidden;
+      }
+      .acc-slot-img-wrap canvas { width: 100%; height: 100%; object-fit: contain; display: block; }
+      .acc-slot-label { font-size: 9px; color: #cbd5e1; line-height: 1.1; white-space: nowrap; }
       .acc-slot-lv {
         position: absolute; bottom: 2px; right: 3px; font-size: 8.5px;
         background: rgba(0, 0, 0, 0.85); color: #fde047; padding: 0 3px; border-radius: 4px;
@@ -286,7 +253,7 @@
         position: absolute; top: -5px; right: -5px;
         background: linear-gradient(180deg, #fde047, #d97706);
         color: #291500; font-size: 8.5px; padding: 1px 4px; border-radius: 99px;
-        border: 1px solid #fffbeb; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
+        border: 1px solid #fffbeb; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.7); z-index: 3;
       }
 
       /* 보유 코스튬/악세사리 인벤토리 카드 */
@@ -294,11 +261,8 @@
       .cos-inv-card {
         background: rgba(15, 20, 36, 0.92);
         border: 1.5px solid rgba(148, 163, 184, 0.35);
-        border-radius: 11px;
-        padding: 7px 8px;
-        display: flex;
-        align-items: center;
-        gap: 8px;
+        border-radius: 11px; padding: 7px 8px;
+        display: flex; align-items: center; gap: 8px;
       }
       .cos-inv-card.rarity-common { border-color: #4ade80; }
       .cos-inv-card.rarity-rare { border-color: #38bdf8; }
@@ -307,31 +271,23 @@
         border-color: #facc15;
         background: linear-gradient(135deg, rgba(84, 52, 14, 0.78), rgba(26, 18, 12, 0.94));
       }
-      .cos-inv-card.is-equipped {
-        box-shadow: 0 0 10px rgba(250, 204, 21, 0.45) inset;
-      }
+      .cos-inv-card.is-equipped { box-shadow: 0 0 10px rgba(250, 204, 21, 0.45) inset; }
       .cos-inv-icon {
-        width: 46px; height: 46px; border-radius: 10px;
-        background: rgba(10, 14, 24, 0.9);
-        border: 1.5px solid rgba(255, 255, 255, 0.2);
+        width: 48px; height: 48px; border-radius: 10px;
+        background: radial-gradient(circle at 50% 45%, rgba(255, 255, 255, 0.1), rgba(10, 14, 24, 0.92));
+        border: 1.5px solid rgba(255, 255, 255, 0.22);
         display: flex; align-items: center; justify-content: center;
-        font-size: 24px; flex-shrink: 0; overflow: hidden;
+        font-size: 24px; flex-shrink: 0; overflow: hidden; padding: 2px;
       }
-      .cos-inv-icon canvas { width: 94%; height: 94%; object-fit: contain; display: block; }
+      .cos-inv-icon canvas { width: 100%; height: 100%; object-fit: contain; display: block; }
       .cos-inv-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
       .cos-exp-track {
         width: 100%; height: 6px; background: rgba(0, 0, 0, 0.65);
         border-radius: 99px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.14);
       }
-      .cos-exp-fill {
-        height: 100%; background: linear-gradient(90deg, #38bdf8, #4ade80);
-      }
-      .cos-exp-fill.max {
-        background: linear-gradient(90deg, #f59e0b, #fde047);
-      }
-      .cos-inv-actions {
-        display: flex; flex-direction: column; gap: 4px; flex-shrink: 0; align-items: flex-end;
-      }
+      .cos-exp-fill { height: 100%; background: linear-gradient(90deg, #38bdf8, #4ade80); }
+      .cos-exp-fill.max { background: linear-gradient(90deg, #f59e0b, #fde047); }
+      .cos-inv-actions { display: flex; flex-direction: column; gap: 4px; flex-shrink: 0; align-items: flex-end; }
       .promo-btn {
         border-radius: 7px; border: 1.5px solid #fef08a;
         background: linear-gradient(180deg, #eab308, #b45309);
@@ -340,16 +296,11 @@
       }
       .promo-btn:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
 
-      /* 22파츠 4/8/12/16 세트 현황 박스 */
       .set-summary-box {
         background: rgba(12, 18, 34, 0.85);
         border: 1px solid rgba(74, 222, 128, 0.35);
-        border-radius: 10px;
-        padding: 7px 9px;
-        font-size: 10.5px;
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
+        border-radius: 10px; padding: 7px 9px; font-size: 10.5px;
+        display: flex; flex-direction: column; gap: 4px;
       }
       .set-tier-pills { display: flex; gap: 4px; flex-wrap: wrap; }
       .set-tier-pill {
@@ -357,12 +308,8 @@
         background: rgba(148, 163, 184, 0.16); color: #94a3b8;
         border: 1px solid rgba(148, 163, 184, 0.25);
       }
-      .set-tier-pill.on {
-        background: rgba(34, 197, 94, 0.22); color: #86efac;
-        border-color: #4ade80;
-      }
+      .set-tier-pill.on { background: rgba(34, 197, 94, 0.22); color: #86efac; border-color: #4ade80; }
 
-      /* 기존 로비 공용 컴포넌트 */
       .ch-nav-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
       .ch-arrow-btn {
         width: 32px; height: 32px; border-radius: 9px;
@@ -391,7 +338,7 @@
         position: relative; cursor: pointer; overflow: hidden;
       }
       .deck-mini-slot.active { border-color: #38bdf8; box-shadow: 0 0 8px rgba(56, 189, 248, 0.75); }
-      .deck-mini-slot canvas { width: 94%; height: 94%; object-fit: contain; display: block; }
+      .deck-mini-slot canvas { width: 96%; height: 96%; object-fit: contain; display: block; }
       .deck-mini-lv {
         position: absolute; bottom: 1px; right: 2px; font-size: 8.5px;
         background: rgba(0, 0, 0, 0.82); color: #fde047; padding: 0 2px; border-radius: 3px;
@@ -409,7 +356,7 @@
       .roster-card.in-deck { border-color: #facc15; background: rgba(120, 53, 15, 0.28); }
       .roster-card.selected { border-color: #38bdf8; box-shadow: 0 0 8px rgba(56, 189, 248, 0.65); }
       .roster-card.locked { opacity: 0.48; filter: grayscale(0.8); }
-      .roster-thumb { width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+      .roster-thumb { width: 52px; height: 52px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
       .roster-thumb canvas { width: 100%; height: 100%; object-fit: contain; display: block; }
       .tag-chip {
         display: inline-block; font-size: 9px; padding: 1px 5px; border-radius: 99px;
@@ -418,14 +365,12 @@
       .tag-chip.gold { background: rgba(250, 204, 21, 0.22); color: #fde047; border: 1px solid rgba(250, 204, 21, 0.5); }
       .team-stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
       .team-stat-cell {
-        background: rgba(15, 23, 42, 0.78);
-        border: 1px solid rgba(148, 163, 184, 0.25);
+        background: rgba(15, 23, 42, 0.78); border: 1px solid rgba(148, 163, 184, 0.25);
         border-radius: 8px; padding: 5px 4px; text-align: center; font-size: 10px;
       }
       .team-evo-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
       .team-evo-box {
-        background: rgba(15, 23, 42, 0.72);
-        border: 1.5px solid rgba(230, 184, 76, 0.28);
+        background: rgba(15, 23, 42, 0.72); border: 1.5px solid rgba(230, 184, 76, 0.28);
         border-radius: 8px; padding: 5px 4px; text-align: center; font-size: 10px;
         cursor: pointer; transition: border-color 0.12s, background 0.12s;
       }
@@ -476,7 +421,6 @@
       }
       .album-thumb img { width: 100%; height: 100%; object-fit: cover; }
 
-      /* 로비 토스트 알림 */
       #lobby-toast {
         position: absolute; top: 54px; left: 50%; transform: translateX(-50%) translateY(-10px);
         background: rgba(15, 23, 42, 0.94); border: 1.5px solid #fde047; color: #fef08a;
@@ -487,9 +431,7 @@
       }
       #lobby-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
-      /* ======================================================================
-         ★ 상점 뽑기 전용 소환 팝업 & 뿅뿅뿅 애니메이션 CSS
-         ====================================================================== */
+      /* ★ 상점 뽑기 전용 소환 팝업 & 뿅뿅뿅 애니메이션 CSS */
       #gacha-popup-modal {
         position: absolute; inset: 0; z-index: 80;
         display: none; flex-direction: column; align-items: center; justify-content: center;
@@ -619,17 +561,17 @@
       @keyframes gachaCardSheen { 0% { left: -65%; } 45% { left: 135%; } 100% { left: 135%; } }
 
       .gacha-card-thumb {
-        width: 46px; height: 46px; border-radius: 9px; position: relative;
+        width: 48px; height: 48px; border-radius: 9px; position: relative;
         background: radial-gradient(circle at 50% 45%, rgba(255, 255, 255, 0.14), rgba(10, 14, 26, 0.92));
         border: 1.5px solid rgba(255, 255, 255, 0.25);
         display: flex; align-items: center; justify-content: center;
-        overflow: hidden; flex-shrink: 0; font-size: 26px;
+        overflow: hidden; flex-shrink: 0; font-size: 26px; padding: 2px;
       }
-      .gacha-cards-grid.single-pull .gacha-card-thumb { width: 104px; height: 104px; border-radius: 16px; font-size: 54px; }
-      .gacha-card-thumb canvas, .gacha-card-thumb img { width: 94%; height: 94%; object-fit: contain; display: block; }
+      .gacha-cards-grid.single-pull .gacha-card-thumb { width: 108px; height: 108px; border-radius: 16px; font-size: 54px; }
+      .gacha-card-thumb canvas, .gacha-card-thumb img { width: 96%; height: 96%; object-fit: contain; display: block; }
       .gacha-thumb-mini-badge {
-        position: absolute; bottom: 1px; right: 1px; font-size: 12px;
-        background: rgba(0, 0, 0, 0.8); border-radius: 5px; padding: 0 2px; line-height: 1.1;
+        position: absolute; bottom: 1px; right: 1px; font-size: 11px;
+        background: rgba(0, 0, 0, 0.84); color: #fef08a; border-radius: 5px; padding: 0 3px; line-height: 1.15;
       }
       .gacha-card-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
       .gacha-card-title { font-size: 10.5px; color: #ffffff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -686,7 +628,7 @@
     el.textContent = msg;
     el.classList.add('show');
     clearTimeout(el._t);
-    el._t = setTimeout(() => el.classList.remove('show'), 2200);
+    el._t = setTimeout(() => el.classList.remove('show'), 2400);
   }
 
   function createAjiPreviewCanvas(px = 100, specificThemeId = null) {
@@ -781,7 +723,7 @@
   }
 
   /* ==========================================================================
-     3. 상점 뽑기 & 승급 축하 전용 팝업 ("뿅뿅뿅" 순차 등장 애니메이션)
+     3. 상점 뽑기 & 승급 축하 전용 팝업 (★ 3D 파츠·유물 실물 이미지 자동 표시!)
      ========================================================================== */
   const GachaPopup = {
     runId: 0,
@@ -849,19 +791,43 @@
       const px = isSingle ? 110 : 58;
 
       if (item.kind === 'animal' && AJI.Sprites?.createSymbolCanvas) {
-        thumb.appendChild(AJI.Sprites.createSymbolCanvas(item.animalId, 1, px));
-      } else if (item.kind === 'animalPart' && AJI.Sprites?.createSymbolCanvas) {
-        thumb.appendChild(AJI.Sprites.createSymbolCanvas(item.animalId, 1, px));
-        const mini = document.createElement('span');
-        mini.className = 'gacha-thumb-mini-badge';
-        mini.textContent = item.partIcon || '👗';
-        thumb.appendChild(mini);
+        thumb.appendChild(AJI.Sprites.createSymbolCanvas(item.animalId, 1, px, false));
+      } else if (item.kind === 'animalPart') {
+        // ★ 실제 3D 파츠 시트/PNG가 있으면 파츠 실물 이미지를 바로 표시!
+        const partCanvas = (item.themeId && item.partId && AJI.Sprites?.createPartPreviewCanvas)
+          ? AJI.Sprites.createPartPreviewCanvas(item.animalId, item.themeId, item.partId, px)
+          : null;
+
+        if (partCanvas) {
+          thumb.appendChild(partCanvas);
+          const aDef = AJI.ANIMALS[item.animalId];
+          if (aDef) {
+            const mini = document.createElement('span');
+            mini.className = 'gacha-thumb-mini-badge';
+            mini.textContent = aDef.name;
+            thumb.appendChild(mini);
+          }
+        } else if (AJI.Sprites?.createSymbolCanvas) {
+          thumb.appendChild(AJI.Sprites.createSymbolCanvas(item.animalId, 1, px, false));
+          const mini = document.createElement('span');
+          mini.className = 'gacha-thumb-mini-badge';
+          mini.textContent = item.partIcon || '👗';
+          thumb.appendChild(mini);
+        }
       } else if (item.kind === 'ajiCostume') {
         const cosCanvas = createAjiPreviewCanvas(px, item.themeId);
         if (cosCanvas) thumb.appendChild(cosCanvas);
         else thumb.textContent = item.themeIcon || '👑';
       } else if (item.kind === 'treasure') {
-        thumb.textContent = item.icon || '🧸';
+        // ★ 유물 PNG(images/treasures/tr_*.png)가 있으면 실제 3D 유물 그림 표시!
+        const trImg = item.treasureId && AJI.Assets?.getTreasureImg ? AJI.Assets.getTreasureImg(item.treasureId) : null;
+        if (trImg) {
+          const im = document.createElement('img');
+          im.src = trImg.src;
+          thumb.appendChild(im);
+        } else {
+          thumb.textContent = item.icon || '🧸';
+        }
       } else {
         thumb.textContent = '🎁';
       }
@@ -1282,12 +1248,11 @@
     },
 
     /* ------------------------------------------------------------------------
-       TAB 2: 🐾 편성 ([📋 정보 & 편성] + [👗 악세사리] 전용 3파츠 UI)
+       TAB 2: 🐾 편성 ([📋 정보 & 편성] + [👗 악세사리])
        ------------------------------------------------------------------------ */
     renderTeamTab(box) {
       const d = AJI.Save.data;
 
-      // 1) 상단 출전팀 7마리 바
       const deckCard = document.createElement('div');
       deckCard.className = 'lobby-card';
       deckCard.innerHTML = `
@@ -1324,7 +1289,6 @@
       });
       box.appendChild(deckCard);
 
-      // 2) [📋 정보 & 편성] / [👗 악세사리] 서브탭 스위치
       const anyPromo = AJI.Costume.canAnyAnimalPartPromote(this.selectedRosterId);
       const subBar = document.createElement('div');
       subBar.className = 'sub-tab-row';
@@ -1345,7 +1309,6 @@
       }
     },
 
-    /* ---- 편성 서브탭 A: [📋 정보 & 편성] ---- */
     renderAnimalInfoSubTab(box) {
       const d = AJI.Save.data;
       const aid = this.selectedRosterId;
@@ -1438,7 +1401,7 @@
         `;
 
         const thumbEl = detailCard.querySelector('#team-sel-thumb');
-        thumbEl.insertBefore(AJI.Sprites.createSymbolCanvas(aid, pTier, 84, true), thumbEl.firstChild);
+        thumbEl.insertBefore(AJI.Sprites.createSymbolCanvas(aid, pTier, 88, true), thumbEl.firstChild);
 
         detailCard.querySelector('#btn-card-up').onclick = () => {
           if (own.cards < needCards || d.ajiCoin < coinCost) return;
@@ -1481,7 +1444,7 @@
           ${evoHtml}
         `;
         const thumbEl = detailCard.querySelector('#team-sel-thumb');
-        thumbEl.insertBefore(AJI.Sprites.createSymbolCanvas(aid, pTier, 84), thumbEl.firstChild);
+        thumbEl.insertBefore(AJI.Sprites.createSymbolCanvas(aid, pTier, 88, false), thumbEl.firstChild);
         detailCard.querySelector('#btn-go-shop-animal').onclick = () => this.open('shop');
       }
 
@@ -1493,7 +1456,6 @@
       });
       box.appendChild(detailCard);
 
-      // 전체 15종 동물 도감 로스터
       const rosterCard = document.createElement('div');
       rosterCard.className = 'lobby-card';
       const ownedCount = Object.keys(d.ownedAnimals).length;
@@ -1547,7 +1509,7 @@
       box.appendChild(rosterCard);
     },
 
-    /* ---- 편성 서브탭 B: [👗 악세사리] 중앙 동물 + 머리/왼/오른쪽 3파츠 전용 UI ---- */
+    /* ---- 편성 서브탭 B: [👗 악세사리] 3파츠 실물 이미지 슬롯 & 목록 ---- */
     renderAnimalAccessorySubTab(box) {
       const d = AJI.Save.data;
       const aid = this.selectedRosterId;
@@ -1588,12 +1550,32 @@
         }
 
         if (eq) {
-          el.innerHTML += `
-            <div class="acc-slot-icon">${eq.themeIcon}</div>
-            <div class="acc-slot-label" style="color:#fef08a;">${eq.themeName}</div>
-            <div style="font-size:8.5px; color:#93c5fd;">${pMeta.shortName}</div>
-            <span class="acc-slot-lv">Lv.${eq.level}</span>
-          `;
+          // ★ 실제 3D 파츠 그림이 있으면 슬롯 안에 바로 표시!
+          const partCv = AJI.Sprites?.createPartPreviewCanvas
+            ? AJI.Sprites.createPartPreviewCanvas(aid, eq.theme, partId, 52)
+            : null;
+          if (partCv) {
+            const imgWrap = document.createElement('div');
+            imgWrap.className = 'acc-slot-img-wrap';
+            imgWrap.appendChild(partCv);
+            el.appendChild(imgWrap);
+          } else {
+            const ico = document.createElement('div');
+            ico.className = 'acc-slot-icon';
+            ico.textContent = eq.themeIcon;
+            el.appendChild(ico);
+          }
+
+          const lbl = document.createElement('div');
+          lbl.className = 'acc-slot-label';
+          lbl.style.color = '#fef08a';
+          lbl.textContent = `${eq.themeName} ${pMeta.shortName}`;
+          el.appendChild(lbl);
+
+          const lvEl = document.createElement('span');
+          lvEl.className = 'acc-slot-lv';
+          lvEl.textContent = `Lv.${eq.level}`;
+          el.appendChild(lvEl);
         } else {
           el.innerHTML += `
             <div class="acc-slot-icon" style="opacity:0.45;">${pMeta.icon}</div>
@@ -1601,6 +1583,7 @@
             <div style="font-size:8.5px; color:#64748b;">+ 비어있음</div>
           `;
         }
+
         el.onclick = () => {
           this.selectedPart = partId;
           this.renderTab();
@@ -1614,18 +1597,16 @@
 
       const diagram = document.createElement('div');
       diagram.className = 'acc-diagram';
-
-      // 상단: 머리 장식(head)
       diagram.appendChild(buildPartSlotEl('head'));
 
-      // 중단: [얼굴 장식(face)] — [중앙 동물] — [등 장식(back)]
       const midRow = document.createElement('div');
       midRow.className = 'acc-mid-row';
       midRow.appendChild(buildPartSlotEl('face'));
 
       const centerFrame = document.createElement('div');
       centerFrame.className = 'acc-center-frame';
-      centerFrame.appendChild(AJI.Sprites.createSymbolCanvas(aid, this.previewTier || 1, 112, true));
+      // ★ 장착한 3파츠가 실시간으로 씌워진 동물 모습 표시!
+      centerFrame.appendChild(AJI.Sprites.createSymbolCanvas(aid, this.previewTier || 1, 120, true));
       const cName = document.createElement('span');
       cName.className = 'acc-center-name';
       cName.textContent = `${def.name} (Lv.${own.level})`;
@@ -1686,25 +1667,34 @@
 
           const row = document.createElement('div');
           row.className = `cos-inv-card rarity-${item.rarity}` + (item.isEquipped ? ' is-equipped' : '');
-          row.innerHTML = `
-            <div class="cos-inv-icon">${item.themeIcon}</div>
-            <div class="cos-inv-body">
-              <div style="font-size:11.5px; color:#fff; display:flex; align-items:center; gap:4px; flex-wrap:wrap;">
-                <span>${item.rarityIcon}${item.rarityLabel}</span>
-                <strong style="color:#fde047;">${item.themeName} ${curPartMeta.shortName}</strong>
-                ${item.isEquipped ? '<span class="tag-chip gold">착용중</span>' : ''}
-              </div>
-              <div style="font-size:10px; color:#86efac;">
-                공격력 +${(item.atkPct * 100).toFixed(1)}% · <span style="color:#cbd5e1;">${expLabel}</span>
-              </div>
-              <div class="cos-exp-track">
-                <div class="cos-exp-fill${isMax ? ' max' : ''}" style="width:${pct}%"></div>
-              </div>
+
+          const iconWrap = document.createElement('div');
+          iconWrap.className = 'cos-inv-icon';
+          const partCv = AJI.Sprites?.createPartPreviewCanvas
+            ? AJI.Sprites.createPartPreviewCanvas(aid, item.theme, item.part, 54)
+            : null;
+          if (partCv) iconWrap.appendChild(partCv);
+          else iconWrap.textContent = item.themeIcon;
+
+          const bodyDiv = document.createElement('div');
+          bodyDiv.className = 'cos-inv-body';
+          bodyDiv.innerHTML = `
+            <div style="font-size:11.5px; color:#fff; display:flex; align-items:center; gap:4px; flex-wrap:wrap;">
+              <span>${item.rarityIcon}${item.rarityLabel}</span>
+              <strong style="color:#fde047;">${item.themeName} ${curPartMeta.shortName}</strong>
+              ${item.isEquipped ? '<span class="tag-chip gold">착용중</span>' : ''}
             </div>
-            <div class="cos-inv-actions"></div>
+            <div style="font-size:10px; color:#86efac;">
+              공격력 +${(item.atkPct * 100).toFixed(1)}% · <span style="color:#cbd5e1;">${expLabel}</span>
+            </div>
+            <div class="cos-exp-track">
+              <div class="cos-exp-fill${isMax ? ' max' : ''}" style="width:${pct}%"></div>
+            </div>
           `;
 
-          const actBox = row.querySelector('.cos-inv-actions');
+          const actBox = document.createElement('div');
+          actBox.className = 'cos-inv-actions';
+
           const eqBtn = document.createElement('button');
           eqBtn.className = item.isEquipped ? 'mini-action-btn red' : 'mini-action-btn blue';
           eqBtn.textContent = item.isEquipped ? '해제' : '장착';
@@ -1734,6 +1724,8 @@
                 results: [{
                   kind: 'animalPart',
                   animalId: aid,
+                  themeId: item.theme,
+                  partId: item.part,
                   partIcon: curPartMeta.icon,
                   rarity: res.nextRarity,
                   isNew: res.grantRes.isNew,
@@ -1748,6 +1740,9 @@
             actBox.appendChild(pBtn);
           }
 
+          row.appendChild(iconWrap);
+          row.appendChild(bodyDiv);
+          row.appendChild(actBox);
           listEl.appendChild(row);
         });
 
@@ -1755,14 +1750,13 @@
       }
       box.appendChild(invCard);
 
-      // 3) 22파츠 세트 효과 요약
       const setWrap = document.createElement('div');
       setWrap.innerHTML = buildSetSummaryHTML();
       box.appendChild(setWrap.firstElementChild);
     },
 
     /* ------------------------------------------------------------------------
-       TAB 3: 👑 아지 (본체 영구 강화 + 9테마×4등급 전신 옷장 & Lv.10 확정 승급)
+       TAB 3: 👑 아지
        ------------------------------------------------------------------------ */
     renderAjiTab(box) {
       const d = AJI.Save.data;
@@ -1797,7 +1791,6 @@
       hero.appendChild(info);
       box.appendChild(hero);
 
-      // 아지 본체 3종 영구 강화
       const upCard = document.createElement('div');
       upCard.className = 'lobby-card';
       upCard.innerHTML = `<div class="lobby-card-title"><span>⚡ 아지 본체 영구 강화 (아지코인 사용)</span></div>`;
@@ -1829,7 +1822,6 @@
       });
       box.appendChild(upCard);
 
-      // 아지 전신 코스튬 옷장 (4등급 Lv.1~10 자동 레벨업 + Lv.10 확정 상위 승급)
       const ownedAjiList = AJI.Costume.getOwnedAjiList();
       const cosCard = document.createElement('div');
       cosCard.className = 'lobby-card';
@@ -2016,7 +2008,7 @@
     },
 
     /* ------------------------------------------------------------------------
-       TAB 5: 🎁 상점 (4종 뽑기: 동물 / 아지 코스튬 / 보유 동물 악세사리 / 애착보물)
+       TAB 5: 🎁 상점 (4종 뽑기 + 곰 모험가 3파츠 즉시 체험 버튼)
        ------------------------------------------------------------------------ */
     pullAnimalGacha(count) {
       const cost = count === 10 ? 900 : 100;
@@ -2061,7 +2053,6 @@
       });
     },
 
-    // ① 아지 전용 전신 코스튬 뽑기 (9테마 × 4등급 · 50회 전설 천장)
     pullAjiCostumeGacha(count) {
       const cost = count === 10 ? 1350 : 150;
       const d = AJI.Save.data;
@@ -2105,7 +2096,6 @@
       });
     },
 
-    // ② 동물 악세사리 뽑기 (보유 동물 한정 × 3파츠 × 9테마 × 4등급 · 50회 전설 천장)
     pullAnimalPartGacha(count) {
       const cost = count === 10 ? 1350 : 150;
       const d = AJI.Save.data;
@@ -2132,6 +2122,8 @@
         results.push({
           kind: 'animalPart',
           animalId: aid,
+          themeId: theme.id,
+          partId: part.id,
           partIcon: part.icon,
           isNew: grantRes.isNew,
           lvUp: grantRes.levelsGained > 0,
@@ -2181,6 +2173,7 @@
 
         results.push({
           kind: 'treasure',
+          treasureId: pick.id,
           icon: pick.icon,
           isNew,
           lvUp: !isNew,
@@ -2209,7 +2202,7 @@
       const isResetArmed = Date.now() < this.resetArmedUntil;
       const ownedAnimalCnt = Object.keys(d.ownedAnimals || {}).length;
 
-      // 테스트 계정 전용 툴바 (재화 리필 + Lv.10 승급 즉시 테스트 + 초기화)
+      // 테스트 계정 전용 툴바 (곰 모험가 3파츠 실물 착용 + Lv.10 승급 즉시 체험!)
       const testBar = document.createElement('div');
       testBar.className = 'test-bar';
       testBar.innerHTML = `
@@ -2218,7 +2211,7 @@
         </div>
         <div style="display:flex; gap:4px; flex-wrap:wrap;">
           <button class="mini-action-btn green" id="btn-test-refill">💰+10만</button>
-          <button class="mini-action-btn purple" id="btn-test-lv10">🧪Lv.10 승급테스트</button>
+          <button class="mini-action-btn purple" id="btn-test-lv10">🐻모험가3파츠+승급</button>
           <button class="mini-action-btn red" id="btn-test-reset">${isResetArmed ? '⚠️한번더!' : '🔄초기화'}</button>
         </div>
       `;
@@ -2229,13 +2222,13 @@
         this.renderTab();
       };
       testBar.querySelector('#btn-test-lv10').onclick = () => {
-        // 55개 = Lv.1 해금(1) + Lv.1→10 자동 성장(54) = 정확히 Lv.10 완성!
+        // 곰 모험가 3파츠(머리 Lv.10 + 얼굴 희귀 + 등 영웅) & 아지 한복 Lv.10 지급!
+        AJI.Costume.grantAnimalCostume('bear', 'head', 'adventurer', 'common', 55);
+        AJI.Costume.grantAnimalCostume('bear', 'face', 'adventurer', 'rare', 1);
+        AJI.Costume.grantAnimalCostume('bear', 'back', 'adventurer', 'epic', 1);
         AJI.Costume.grantAjiCostume('hanbok', 'common', 55);
-        AJI.Costume.grantAnimalCostume('bear', 'head', 'hanbok', 'common', 55);
-        AJI.Costume.grantAnimalCostume('bear', 'face', 'hanbok', 'rare', 1);
-        AJI.Costume.grantAnimalCostume('bear', 'back', 'hanbok', 'epic', 1);
         AJI.Save.save();
-        showToast('🧪 곰 한복 3파츠(머리 Lv.10!) & 아지 한복 Lv.10 지급 완료!');
+        showToast('🐻 곰 모험가 3파츠(머리 Lv.10!) 지급! [편성→악세사리]에서 착용해 보세요!');
         this.renderTab();
       };
       testBar.querySelector('#btn-test-reset').onclick = () => {
@@ -2255,7 +2248,6 @@
       };
       box.appendChild(testBar);
 
-      // 1) 동물 동료 뽑기
       const c1 = document.createElement('div');
       c1.className = 'lobby-card';
       c1.innerHTML = `
@@ -2273,7 +2265,6 @@
       c1.querySelector('#btn-gacha-animal-10').onclick = () => this.pullAnimalGacha(10);
       box.appendChild(c1);
 
-      // 2) 아지 코스튬 뽑기 (분리 ①)
       const c2 = document.createElement('div');
       c2.className = 'lobby-card';
       c2.innerHTML = `
@@ -2291,7 +2282,6 @@
       c2.querySelector('#btn-gacha-aji-cos-10').onclick = () => this.pullAjiCostumeGacha(10);
       box.appendChild(c2);
 
-      // 3) 동물 악세사리 뽑기 (분리 ② — 보유 동물 한정)
       const c3 = document.createElement('div');
       c3.className = 'lobby-card';
       c3.innerHTML = `
@@ -2309,7 +2299,6 @@
       c3.querySelector('#btn-gacha-part-10').onclick = () => this.pullAnimalPartGacha(10);
       box.appendChild(c3);
 
-      // 4) 애착보물 뽑기
       const c4 = document.createElement('div');
       c4.className = 'lobby-card';
       c4.innerHTML = `
@@ -2327,7 +2316,6 @@
       c4.querySelector('#btn-gacha-tr-10').onclick = () => this.pullTreasureGacha(10);
       box.appendChild(c4);
 
-      // 5) 마일리지 확정 교환소
       const ownedTrs = AJI.TREASURES.filter(t => d.ownedTreasures[t.id]);
       const c5 = document.createElement('div');
       c5.className = 'lobby-card';
@@ -2386,7 +2374,7 @@
           sub: '스탬프 교환',
           chestIcon: '🎩',
           results: [{
-            kind: 'animalPart', animalId: aid, partIcon: part.icon,
+            kind: 'animalPart', animalId: aid, themeId: theme.id, partId: part.id, partIcon: part.icon,
             isNew: grantRes.isNew, lvUp: grantRes.levelsGained > 0,
             pityHit: true, pityText: '확정 교환!', rarity: 'legendary',
             title: `${aDef.name} ${theme.name} ${part.shortName}`,
@@ -2410,7 +2398,7 @@
           sub: '스탬프 교환',
           chestIcon: '👑',
           results: [{
-            kind: 'treasure', icon: pick.icon,
+            kind: 'treasure', treasureId: pick.id, icon: pick.icon,
             isNew, lvUp: !isNew, pityHit: true, pityText: '확정 교환!', rarity: 'legendary',
             title: pick.name,
             sub: `전설 확정 Lv.${d.ownedTreasures[pick.id].level} 획득!`
