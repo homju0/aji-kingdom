@@ -1,104 +1,112 @@
+/* ============================================================================
+   《아지왕국 원정대》 data.js
+   [6단계 업데이트: 전투 상성 안 B (단일 방어력 + 마법 방어 50% 기본 관통) + 3파츠 시트 엔진]
+   1) AJI.COMBAT_RULES: 물리(방어 100%) / 마법(방어 50% 기본 관통) / 아지(100% 고정 피해)
+   2) images/costumes/{동물ID}_{테마ID}_sheet.png 자동 3등분 + 투명 여백 크롭 + 렌즈 반투명
+   3) AJI.PART_TRANSFORMS: 곰 확정 좌표 포함 동물별 3파츠 좌표 테이블
+   4) images/treasures/{tr_id}.png 유물(애착보물) 자동 로더
+   ============================================================================ */
 (() => {
   'use strict';
 
   const AJI = (window.AJI = window.AJI || {});
 
   /* ==========================================================================
-     0. 슬롯·대기실·드래그 고스트 확대용 경량 CSS 자동 주입
+     1-B. ★ 동물별 3파츠 착용 좌표·크기·각도 테이블 (공용 9장 시트 공유)
+     - 9종 공용 시트({테마ID}_sheet.png) 1세트를 15종 동물 체형에 맞춰 얹습니다.
+     - 스튜디오에서 동물별로 맞춘 수치가 나오면 아래 해당 동물 줄만 수정하면 됩니다.
      ========================================================================== */
-  function injectCrispSizeCSS() {
-    if (document.getElementById('aji-crisp-size-css')) return;
-    const style = document.createElement('style');
-    style.id = 'aji-crisp-size-css';
-    style.textContent = `
-      .reel-cell { padding: 0 !important; }
-      .reel-cell canvas, .reel-cell img {
-        width: 98% !important;
-        height: 98% !important;
-        object-fit: contain !important;
-      }
-      .bench-unit-visual {
-        width: 94% !important;
-        height: 94% !important;
-      }
-      .bench-unit-visual canvas, .bench-unit-visual img {
-        width: 100% !important;
-        height: 100% !important;
-        object-fit: contain !important;
-      }
-      .insp-thumb { width: 34px !important; height: 34px !important; }
-      #drag-ghost { width: 66px !important; height: 66px !important; }
-    `;
-    document.head.appendChild(style);
-  }
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', injectCrispSizeCSS);
-  } else {
-    injectCrispSizeCSS();
-  }
-
-  /* ==========================================================================
-     1. 15종 동물 마스터 데이터
-     ========================================================================== */
-  AJI.ANIMALS = {
-    bear: {
-      id: 'bear', name: '곰', role: 'TankOrMelee', element: 'Physical', elementKo: '물리',
-      names: ['아기곰', '해머곰', '크래쉬곰'],
-      spd: 1.0, range: [1.5, 1.5, 2.2], dmg: [10, 100, 300],
-      color: '#a16207', accent: '#fde047',
-      tutorialDefault: true, tutorialReward: false,
-      desc: '근접 광역 피해 + 기절(10/20/25%)'
+  AJI.PART_TRANSFORMS = {
+    default: {
+      head: { x: 0.040, y: -0.460, scale: 0.40, rot: 0, flipH: false },
+      face: { x: 0.020, y: -0.200, scale: 0.42, rot: 0, flipH: false },
+      back: { x: 0.140, y:  0.080, scale: 0.58, rot: 0, flipH: false }
     },
-    rabbit: {
-      id: 'rabbit', name: '토끼', role: 'RangedDps', element: 'Physical', elementKo: '물리',
-      names: ['바니아처', '크로스바니', '발칸바니'],
-      spd: 2.0, range: [4.0, 4.0, 4.0], dmg: [4, 30, 90],
-      color: '#f472b6', accent: '#fbcfe8',
-      tutorialDefault: true, tutorialReward: false,
-      desc: '단일 초고속 원거리 (2단 2연사 / 3단 3연사)'
+    // 곰 (실측 확정 수치)
+    bear: {
+      head: { x: 0.105, y: -0.490, scale: 0.38, rot:  2, flipH: false },
+      face: { x: 0.025, y: -0.210, scale: 0.45, rot:  2, flipH: false },
+      back: { x: 0.215, y:  0.080, scale: 0.60, rot: -4, flipH: false }
+    },
+    // 고양이 · 여우 · 늑대 · 하이에나 · 사자 · 치타 · 수달 · 원숭이 (둥근 머리/귀 체형)
+    cat: {
+      head: { x: 0.030, y: -0.470, scale: 0.37, rot:  0, flipH: false },
+      face: { x: 0.015, y: -0.205, scale: 0.44, rot:  0, flipH: false },
+      back: { x: 0.160, y:  0.090, scale: 0.56, rot: -2, flipH: false }
     },
     fox: {
-      id: 'fox', name: '여우', role: 'RangedDps', element: 'Magic', elementKo: '마법',
-      names: ['불꼬미호', '플레임미호', '볼케닉미호'],
-      spd: 1.0, range: [3.0, 3.0, 3.0], dmg: [7, 50, 150],
-      color: '#ea580c', accent: '#fdba74',
-      tutorialDefault: true, tutorialReward: false,
-      desc: '화염 다수 타격 + 화상 지속 피해'
+      head: { x: 0.030, y: -0.470, scale: 0.37, rot:  0, flipH: false },
+      face: { x: 0.015, y: -0.205, scale: 0.43, rot:  0, flipH: false },
+      back: { x: 0.160, y:  0.090, scale: 0.56, rot: -2, flipH: false }
     },
-    snake: {
-      id: 'snake', name: '뱀', role: 'RangedDps', element: 'Magic', elementKo: '마법',
-      names: ['코브링', '바이퍼', '바실리스크'],
-      spd: 1.0, range: [1.8, 1.8, 2.1], dmg: [4, 25, 80],
-      color: '#16a34a', accent: '#86efac',
-      tutorialDefault: true, tutorialReward: false,
-      desc: '독 안개 범위 지속 피해 (3단 범위 2배+속박)'
+    wolf: {
+      head: { x: 0.035, y: -0.475, scale: 0.38, rot:  0, flipH: false },
+      face: { x: 0.020, y: -0.205, scale: 0.44, rot:  0, flipH: false },
+      back: { x: 0.180, y:  0.085, scale: 0.58, rot: -3, flipH: false }
     },
-    cat: {
-      id: 'cat', name: '고양이', role: 'AuraOrSupport', element: 'Utility', elementKo: '유틸',
-      names: ['코인캣', '럭키캣', '잭팟캣'],
-      spd: 1.3, range: [2.5, 2.5, 2.5], dmg: [5, 40, 110],
-      color: '#eab308', accent: '#fef08a',
-      tutorialDefault: true, tutorialReward: false,
-      desc: '타격 시 골드 획득 (+1/+2/+4G, 3단 아지코인 확률)'
+    hyena: {
+      head: { x: 0.035, y: -0.475, scale: 0.38, rot:  0, flipH: false },
+      face: { x: 0.020, y: -0.205, scale: 0.44, rot:  0, flipH: false },
+      back: { x: 0.180, y:  0.085, scale: 0.58, rot: -3, flipH: false }
+    },
+    otter: {
+      head: { x: 0.045, y: -0.475, scale: 0.38, rot:  0, flipH: false },
+      face: { x: 0.020, y: -0.205, scale: 0.44, rot:  0, flipH: false },
+      back: { x: 0.180, y:  0.085, scale: 0.58, rot: -3, flipH: false }
+    },
+    monkey: {
+      head: { x: 0.045, y: -0.480, scale: 0.39, rot:  0, flipH: false },
+      face: { x: 0.020, y: -0.205, scale: 0.44, rot:  0, flipH: false },
+      back: { x: 0.180, y:  0.085, scale: 0.58, rot: -3, flipH: false }
+    },
+    lion: {
+      head: { x: 0.045, y: -0.485, scale: 0.40, rot:  0, flipH: false },
+      face: { x: 0.020, y: -0.205, scale: 0.45, rot:  0, flipH: false },
+      back: { x: 0.200, y:  0.085, scale: 0.60, rot: -3, flipH: false }
+    },
+    cheetah: {
+      head: { x: 0.035, y: -0.475, scale: 0.38, rot:  0, flipH: false },
+      face: { x: 0.020, y: -0.205, scale: 0.44, rot:  0, flipH: false },
+      back: { x: 0.180, y:  0.085, scale: 0.58, rot: -3, flipH: false }
+    },
+    // 특이 체형 6종 (토끼 긴 귀 · 사슴 뿔 · 고슴도치 가시 · 뱀 후드 · 독수리 · 거북이 등껍질)
+    rabbit: {
+      head: { x: 0.020, y: -0.430, scale: 0.34, rot: -3, flipH: false },
+      face: { x: 0.015, y: -0.175, scale: 0.42, rot:  0, flipH: false },
+      back: { x: 0.160, y:  0.100, scale: 0.55, rot: -2, flipH: false }
+    },
+    deer: {
+      head: { x: 0.020, y: -0.435, scale: 0.33, rot:  0, flipH: false },
+      face: { x: 0.015, y: -0.185, scale: 0.43, rot:  0, flipH: false },
+      back: { x: 0.170, y:  0.095, scale: 0.56, rot: -2, flipH: false }
     },
     hedgehog: {
-      id: 'hedgehog', name: '고슴도치', role: 'TankOrMelee', element: 'Physical', elementKo: '물리',
-      names: ['도치릿', '가시도치', '버스트도치'],
-      spd: 1.2, range: [2.1, 2.1, 2.3], dmg: [5, 35, 120],
-      color: '#6366f1', accent: '#c7d2fe',
-      tutorialDefault: false, tutorialReward: true,
-      desc: '가시 장판 지속 피해 + 둔화 (3단 소멸 폭발)'
+      head: { x: 0.030, y: -0.495, scale: 0.40, rot:  0, flipH: false },
+      face: { x: 0.015, y: -0.195, scale: 0.43, rot:  0, flipH: false },
+      back: { x: 0.210, y:  0.085, scale: 0.62, rot: -3, flipH: false }
+    },
+    snake: {
+      head: { x: 0.020, y: -0.465, scale: 0.38, rot:  0, flipH: false },
+      face: { x: 0.015, y: -0.195, scale: 0.44, rot:  0, flipH: false },
+      back: { x: 0.150, y:  0.095, scale: 0.60, rot:  0, flipH: false }
     },
     eagle: {
-      id: 'eagle', name: '독수리', role: 'RangedDps', element: 'Magic', elementKo: '마법',
-      names: ['깃수리', '윈드수리', '스톰수리'],
-      spd: 1.1, range: [3.5, 3.5, 3.5], dmg: [8, 45, 140],
-      color: '#0284c7', accent: '#7dd3fc',
-      tutorialDefault: false, tutorialReward: true,
-      desc: '바람 마법 무작위 다수(2/4/8명) + 넉백'
+      head: { x: 0.030, y: -0.475, scale: 0.38, rot:  0, flipH: false },
+      face: { x: 0.020, y: -0.200, scale: 0.42, rot:  0, flipH: false },
+      back: { x: 0.190, y:  0.085, scale: 0.60, rot: -2, flipH: false }
     },
     turtle: {
-      id: 'turtle', name: '거북이', role: 'AuraOrSupport', element: 'Physical', elementKo: '물리',
+      head: { x: 0.035, y: -0.470, scale: 0.37, rot:  0, flipH: false },
+      face: { x: 0.020, y: -0.200, scale: 0.43, rot:  0, flipH: false },
+      back: { x: 0.215, y:  0.085, scale: 0.62, rot: -3, flipH: false }
+    }
+  };
+
+  // 필요 시 특정 동물+테마 조합만 미세 덮어쓰기 (예: 'rabbit_angel': { head: { ... } })
+  AJI.PART_TRANSFORMS_BY_THEME = {};
+
+  // 예외적으로 특정 동물 전용 시트({animalId}_{theme}_sheet.png)를 따로 만든 경우만 여기에 등록 (기본은 비어 있음 = 9장 공용)
+  AJI.CUSTOM_ANIMAL_SHEETS = [];
       names: ['토티', '철갑북이', '캐논북이'],
       spd: 1.0, range: [3.8, 3.8, 4.0], dmg: [0, 0, 200],
       color: '#0f766e', accent: '#99f6e4',
@@ -1062,7 +1070,7 @@
 
   AJI.Assets = {
     version: 0,
-    folder: { bg: {}, boss: {}, ajiCostumes: {}, animals: {}, common: {}, parts: {}, treasures: {} },
+    folder: { bg: {}, boss: {}, ajiCostumes: {}, animals: {}, common: {}, commonParts: {}, parts: {}, treasures: {} },
     sheetTried: {},
     partTried: {},
     custom: { bg: null, tile: null, aji: null, boss: null, animals: {} },
@@ -1133,7 +1141,7 @@
     },
 
     // ★ 3파츠 가로 1열 시트 PNG를 자동으로 좌(head) / 중(face) / 우(back) 3등분하여 캐시
-    sliceThreePartSheet(sheetImg, animalId, theme) {
+    sliceThreePartSheet(sheetImg, targetMap, keyPrefix, theme) {
       const w = sheetImg.naturalWidth;
       const h = sheetImg.naturalHeight;
       if (!w || !h) return;
@@ -1157,26 +1165,25 @@
         }
 
         const trimmed = trimCanvasAlphaSafe(c);
-        this.folder.parts[`${animalId}_${theme}_${p}`] = trimmed;
+        targetMap[`${keyPrefix}_${p}`] = trimmed;
       });
       this.notify();
     },
 
-    // 1순위: images/costumes/{동물}_{테마}_sheet.png 자동 3등분
-    // 2순위: images/costumes/{동물}_{테마}_{부위}.png 개별 파일 폴백
-    loadAnimalCostumeSheetOrParts(animalId, theme) {
-      const sheetKey = `${animalId}_${theme}`;
-      if (this.sheetTried[sheetKey]) return;
-      this.sheetTried[sheetKey] = true;
+    // ★ 공용 9장 마스터 시트 로드: images/costumes/{테마ID}_sheet.png
+    loadCommonCostumeSheet(theme) {
+      const key = `common_${theme}`;
+      if (this.sheetTried[key]) return;
+      this.sheetTried[key] = true;
 
       const sheetImg = new Image();
       sheetImg.onload = () => {
-        this.sliceThreePartSheet(sheetImg, animalId, theme);
+        this.sliceThreePartSheet(sheetImg, this.folder.commonParts, theme, theme);
       };
       sheetImg.onerror = () => {
-        // 시트 파일이 없으면 개별 3파츠 PNG 탐색
+        // 시트가 없으면 개별 공용 파츠({테마ID}_{부위}.png) 폴백 탐색
         ['head', 'face', 'back'].forEach(p => {
-          const pk = `${animalId}_${theme}_${p}`;
+          const pk = `${theme}_${p}`;
           if (this.partTried[pk]) return;
           this.partTried[pk] = true;
           const img = new Image();
@@ -1188,20 +1195,40 @@
             if (p === 'face' && EYEWEAR_LENS_THEMES.has(theme)) {
               applyGlassLensTranslucencySafe(c);
             }
-            this.folder.parts[pk] = trimCanvasAlphaSafe(c);
+            this.folder.commonParts[pk] = trimCanvasAlphaSafe(c);
             this.notify();
           };
-          img.src = `images/costumes/${animalId}_${theme}_${p}.png`;
+          img.src = `images/costumes/${theme}_${p}.png`;
         });
       };
-      sheetImg.src = `images/costumes/${animalId}_${theme}_sheet.png`;
+      sheetImg.src = `images/costumes/${theme}_sheet.png`;
     },
 
+    // 예외 전용 시트가 등록된 경우에만 개별 로드
+    loadOverrideAnimalSheet(animalId, theme) {
+      const overrideKey = `${animalId}_${theme}`;
+      if (!AJI.CUSTOM_ANIMAL_SHEETS.includes(overrideKey)) return;
+      if (this.sheetTried[overrideKey]) return;
+      this.sheetTried[overrideKey] = true;
+
+      const sheetImg = new Image();
+      sheetImg.onload = () => {
+        this.sliceThreePartSheet(sheetImg, this.folder.parts, overrideKey, theme);
+      };
+      sheetImg.src = `images/costumes/${overrideKey}_sheet.png`;
+    },
+
+    // 파츠 이미지 조회: 1순위 동물 전용 예외 파츠 → 2순위 공용 9종 마스터 시트 파츠
     getAnimalPartImg(animalId, theme, part) {
-      if (!animalId || !theme || !part) return null;
-      const k = `${animalId}_${theme}_${part}`;
-      if (this.folder.parts[k]) return this.folder.parts[k];
-      this.loadAnimalCostumeSheetOrParts(animalId, theme);
+      if (!theme || !part) return null;
+      if (animalId) {
+        const overridePartKey = `${animalId}_${theme}_${part}`;
+        if (this.folder.parts[overridePartKey]) return this.folder.parts[overridePartKey];
+        this.loadOverrideAnimalSheet(animalId, theme);
+      }
+      const commonPartKey = `${theme}_${part}`;
+      if (this.folder.commonParts[commonPartKey]) return this.folder.commonParts[commonPartKey];
+      this.loadCommonCostumeSheet(theme);
       return null;
     },
 
@@ -1218,13 +1245,15 @@
       this.tryLoadAny(['images/common/sym_coin.png', 'images/sym_coin.png'], img => { this.folder.common.sym_coin = img; }, true);
       this.tryLoadAny(['images/common/sym_joker.png', 'images/sym_joker.png'], img => { this.folder.common.sym_joker = img; }, true);
 
-      // 아지 전신 코스튬 9종
+      // 아지 전신 코스튬 9종 & 동물 공용 3파츠 시트 9종 사전 로드
       AJI.COSTUME_THEMES.forEach(t => {
         this.tryLoadAny([
           `images/common/aji_${t.id}.png`,
           `images/costumes/aji_${t.id}.png`,
           `images/aji_${t.id}.png`
         ], img => { this.folder.ajiCostumes[t.id] = img; }, true);
+
+        this.loadCommonCostumeSheet(t.id);
       });
 
       // 유물(애착보물) 8종 자동 스캔
@@ -1252,11 +1281,10 @@
         });
       });
 
-      // 세이브에 이미 보유/장착 중인 동물 악세사리 시트 사전 로드
-      const d = AJI.Save.data;
-      Object.keys(d.ownedAnimalCostumes || {}).forEach(key => {
-        const parsed = AJI.Costume.parseAnimalKey(key);
-        if (parsed) this.loadAnimalCostumeSheetOrParts(parsed.animalId, parsed.theme);
+      // 등록된 예외 시트만 사전 로드
+      AJI.CUSTOM_ANIMAL_SHEETS.forEach(ov => {
+        const idx = ov.indexOf('_');
+        if (idx > 0) this.loadOverrideAnimalSheet(ov.slice(0, idx), ov.slice(idx + 1));
       });
     },
 
