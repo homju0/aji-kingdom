@@ -29,8 +29,9 @@
       <div class="hud-row">
         <button class="hud-btn lobby" id="btn-to-lobby">🏠 로비</button>
         <button class="hud-btn" id="btn-pause">⏸ 일시정지</button>
+        <button class="hud-btn" id="btn-speed" title="전투 속도 전환 (1배속 / 2배속)">⚡ 1x</button>
         <button class="hud-btn" id="btn-skip" disabled>⏩ 5s</button>
-        <button class="hud-btn boss" id="btn-boss-test">👹 보스전</button>
+        <button class="hud-btn" id="btn-battle-sound" title="효과음 켜기/끄기">🔊</button>
         <button class="hud-btn img" id="btn-custom-img">🖼️ 이미지</button>
       </div>
     </header>
@@ -39,7 +40,7 @@
     <main id="map-container">
       <canvas id="battle-canvas"></canvas>
 
-      <!-- Stage 3: Central Boss HP HUD (보스전 시 자동 표시) -->
+      <!-- Stage 3: Central Boss HP HUD (보스전 시 battle.js가 상단 도킹 바로 표시) -->
       <div id="boss-hud">
         <div class="boss-hud-top">
           <span id="boss-name">👹 톱니바퀴 나무꾼 로봇</span>
@@ -69,7 +70,7 @@
     <!-- 3. MIDDLE TACTICAL STRIP (SLIM INSPECTOR + 2 AJI ACTIVE BUFFS) -->
     <section id="middle-strip">
       <div id="inspector-bar">
-        <div class="insp-empty">타워·대기실 탭: 정보/머지 | 잠긴 칸(🔒) 탭: 골드 해금</div>
+        <div class="insp-empty">타워 탭: 간단 정보 · 정보칸 재탭: 상세 · 🔒 탭: 해금</div>
       </div>
       <div id="buff-group">
         <button class="buff-btn" id="btn-buff-atk" title="8초간 전체 타워 공격력 +40% (쿨타임 20초)">
@@ -182,6 +183,7 @@
       <div class="lobby-currencies">
         <span class="hud-pill gold">🪙 <span id="lobby-aji-coin">0</span></span>
         <span class="hud-pill gem">💎 <span id="lobby-gem">0</span></span>
+        <button class="hud-btn" id="btn-lobby-sound" title="효과음 켜기/끄기">🔊</button>
         <button class="hud-btn img" id="btn-lobby-img">🖼️ 이미지</button>
       </div>
     </header>
@@ -288,10 +290,12 @@
 <div id="drag-ghost"></div>
 <input type="file" id="hidden-file-input" accept="image/*" style="display:none">
 
-<!-- 4 JS Modules Loaded in Order (No CORS Issues on Local file:// or GitHub Pages) -->
+<!-- 6 JS Modules Loaded in Order (sound.js + shop.js 분리 포함) -->
 <script src="data.js"></script>
+<script src="sound.js"></script>
 <script src="slot.js"></script>
 <script src="battle.js"></script>
+<script src="shop.js"></script>
 <script src="lobby.js"></script>
 </body>
 </html>
