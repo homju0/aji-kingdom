@@ -1,10 +1,8 @@
 /* ============================================================================
-   《아지왕국 원정대》 data.js
-   [6단계 업데이트: 전투 상성 안 B (단일 방어력 + 마법 방어 50% 기본 관통) + 3파츠 시트 엔진]
-   1) AJI.COMBAT_RULES: 물리(방어 100%) / 마법(방어 50% 기본 관통) / 아지(100% 고정 피해)
-   2) images/costumes/{동물ID}_{테마ID}_sheet.png 자동 3등분 + 투명 여백 크롭 + 렌즈 반투명
-   3) AJI.PART_TRANSFORMS: 곰 확정 좌표 포함 동물별 3파츠 좌표 테이블
-   4) images/treasures/{tr_id}.png 유물(애착보물) 자동 로더
+   《아지왕국 원정대》 data.js (완전 검증 복구본)
+   - 15종 동물 + 전투 상성 안 B (단일 방어력 + 마법 방어 50% 기본 관통)
+   - 공용 9장 마스터 시트(images/costumes/{테마ID}_sheet.png) 자동 3등분 + 15종 좌표
+   - 유물(images/treasures/*.png) + 아지 전신 코스튬 9종 + 로컬 세이브 전체 포함
    ============================================================================ */
 (() => {
   'use strict';
@@ -12,101 +10,101 @@
   const AJI = (window.AJI = window.AJI || {});
 
   /* ==========================================================================
-     1-B. ★ 동물별 3파츠 착용 좌표·크기·각도 테이블 (공용 9장 시트 공유)
-     - 9종 공용 시트({테마ID}_sheet.png) 1세트를 15종 동물 체형에 맞춰 얹습니다.
-     - 스튜디오에서 동물별로 맞춘 수치가 나오면 아래 해당 동물 줄만 수정하면 됩니다.
+     0. 슬롯·대기실·드래그 고스트 확대용 경량 CSS 자동 주입
      ========================================================================== */
-  AJI.PART_TRANSFORMS = {
-    default: {
-      head: { x: 0.040, y: -0.460, scale: 0.40, rot: 0, flipH: false },
-      face: { x: 0.020, y: -0.200, scale: 0.42, rot: 0, flipH: false },
-      back: { x: 0.140, y:  0.080, scale: 0.58, rot: 0, flipH: false }
-    },
-    // 곰 (실측 확정 수치)
+  function injectCrispSizeCSS() {
+    if (document.getElementById('aji-crisp-size-css')) return;
+    const style = document.createElement('style');
+    style.id = 'aji-crisp-size-css';
+    style.textContent = `
+      .reel-cell { padding: 0 !important; }
+      .reel-cell canvas, .reel-cell img {
+        width: 98% !important;
+        height: 98% !important;
+        object-fit: contain !important;
+      }
+      .bench-unit-visual {
+        width: 94% !important;
+        height: 94% !important;
+      }
+      .bench-unit-visual canvas, .bench-unit-visual img {
+        width: 100% !important;
+        height: 100% !important;
+        object-fit: contain !important;
+      }
+      .insp-thumb { width: 34px !important; height: 34px !important; }
+      #drag-ghost { width: 66px !important; height: 66px !important; }
+    `;
+    document.head.appendChild(style);
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', injectCrispSizeCSS);
+  } else {
+    injectCrispSizeCSS();
+  }
+
+  /* ==========================================================================
+     1. 15종 동물 마스터 데이터
+     ========================================================================== */
+  AJI.ANIMALS = {
     bear: {
-      head: { x: 0.105, y: -0.490, scale: 0.38, rot:  2, flipH: false },
-      face: { x: 0.025, y: -0.210, scale: 0.45, rot:  2, flipH: false },
-      back: { x: 0.215, y:  0.080, scale: 0.60, rot: -4, flipH: false }
+      id: 'bear', name: '곰', role: 'TankOrMelee', element: 'Physical', elementKo: '물리',
+      names: ['아기곰', '해머곰', '크래쉬곰'],
+      spd: 1.0, range: [1.5, 1.5, 2.2], dmg: [10, 100, 300],
+      color: '#a16207', accent: '#fde047',
+      tutorialDefault: true, tutorialReward: false,
+      desc: '근접 광역 피해 + 기절(10/20/25%)'
     },
-    // 고양이 · 여우 · 늑대 · 하이에나 · 사자 · 치타 · 수달 · 원숭이 (둥근 머리/귀 체형)
-    cat: {
-      head: { x: 0.030, y: -0.470, scale: 0.37, rot:  0, flipH: false },
-      face: { x: 0.015, y: -0.205, scale: 0.44, rot:  0, flipH: false },
-      back: { x: 0.160, y:  0.090, scale: 0.56, rot: -2, flipH: false }
+    rabbit: {
+      id: 'rabbit', name: '토끼', role: 'RangedDps', element: 'Physical', elementKo: '물리',
+      names: ['바니아처', '크로스바니', '발칸바니'],
+      spd: 2.0, range: [4.0, 4.0, 4.0], dmg: [4, 30, 90],
+      color: '#f472b6', accent: '#fbcfe8',
+      tutorialDefault: true, tutorialReward: false,
+      desc: '단일 초고속 원거리 (2단 2연사 / 3단 3연사)'
     },
     fox: {
-      head: { x: 0.030, y: -0.470, scale: 0.37, rot:  0, flipH: false },
-      face: { x: 0.015, y: -0.205, scale: 0.43, rot:  0, flipH: false },
-      back: { x: 0.160, y:  0.090, scale: 0.56, rot: -2, flipH: false }
-    },
-    wolf: {
-      head: { x: 0.035, y: -0.475, scale: 0.38, rot:  0, flipH: false },
-      face: { x: 0.020, y: -0.205, scale: 0.44, rot:  0, flipH: false },
-      back: { x: 0.180, y:  0.085, scale: 0.58, rot: -3, flipH: false }
-    },
-    hyena: {
-      head: { x: 0.035, y: -0.475, scale: 0.38, rot:  0, flipH: false },
-      face: { x: 0.020, y: -0.205, scale: 0.44, rot:  0, flipH: false },
-      back: { x: 0.180, y:  0.085, scale: 0.58, rot: -3, flipH: false }
-    },
-    otter: {
-      head: { x: 0.045, y: -0.475, scale: 0.38, rot:  0, flipH: false },
-      face: { x: 0.020, y: -0.205, scale: 0.44, rot:  0, flipH: false },
-      back: { x: 0.180, y:  0.085, scale: 0.58, rot: -3, flipH: false }
-    },
-    monkey: {
-      head: { x: 0.045, y: -0.480, scale: 0.39, rot:  0, flipH: false },
-      face: { x: 0.020, y: -0.205, scale: 0.44, rot:  0, flipH: false },
-      back: { x: 0.180, y:  0.085, scale: 0.58, rot: -3, flipH: false }
-    },
-    lion: {
-      head: { x: 0.045, y: -0.485, scale: 0.40, rot:  0, flipH: false },
-      face: { x: 0.020, y: -0.205, scale: 0.45, rot:  0, flipH: false },
-      back: { x: 0.200, y:  0.085, scale: 0.60, rot: -3, flipH: false }
-    },
-    cheetah: {
-      head: { x: 0.035, y: -0.475, scale: 0.38, rot:  0, flipH: false },
-      face: { x: 0.020, y: -0.205, scale: 0.44, rot:  0, flipH: false },
-      back: { x: 0.180, y:  0.085, scale: 0.58, rot: -3, flipH: false }
-    },
-    // 특이 체형 6종 (토끼 긴 귀 · 사슴 뿔 · 고슴도치 가시 · 뱀 후드 · 독수리 · 거북이 등껍질)
-    rabbit: {
-      head: { x: 0.020, y: -0.430, scale: 0.34, rot: -3, flipH: false },
-      face: { x: 0.015, y: -0.175, scale: 0.42, rot:  0, flipH: false },
-      back: { x: 0.160, y:  0.100, scale: 0.55, rot: -2, flipH: false }
-    },
-    deer: {
-      head: { x: 0.020, y: -0.435, scale: 0.33, rot:  0, flipH: false },
-      face: { x: 0.015, y: -0.185, scale: 0.43, rot:  0, flipH: false },
-      back: { x: 0.170, y:  0.095, scale: 0.56, rot: -2, flipH: false }
-    },
-    hedgehog: {
-      head: { x: 0.030, y: -0.495, scale: 0.40, rot:  0, flipH: false },
-      face: { x: 0.015, y: -0.195, scale: 0.43, rot:  0, flipH: false },
-      back: { x: 0.210, y:  0.085, scale: 0.62, rot: -3, flipH: false }
+      id: 'fox', name: '여우', role: 'RangedDps', element: 'Magic', elementKo: '마법',
+      names: ['불꼬미호', '플레임미호', '볼케닉미호'],
+      spd: 1.0, range: [3.0, 3.0, 3.0], dmg: [7, 50, 150],
+      color: '#ea580c', accent: '#fdba74',
+      tutorialDefault: true, tutorialReward: false,
+      desc: '화염 다수 타격 + 화상 지속 피해'
     },
     snake: {
-      head: { x: 0.020, y: -0.465, scale: 0.38, rot:  0, flipH: false },
-      face: { x: 0.015, y: -0.195, scale: 0.44, rot:  0, flipH: false },
-      back: { x: 0.150, y:  0.095, scale: 0.60, rot:  0, flipH: false }
+      id: 'snake', name: '뱀', role: 'RangedDps', element: 'Magic', elementKo: '마법',
+      names: ['코브링', '바이퍼', '바실리스크'],
+      spd: 1.0, range: [1.8, 1.8, 2.1], dmg: [4, 25, 80],
+      color: '#16a34a', accent: '#86efac',
+      tutorialDefault: true, tutorialReward: false,
+      desc: '독 안개 범위 지속 피해 (3단 범위 2배+속박)'
+    },
+    cat: {
+      id: 'cat', name: '고양이', role: 'AuraOrSupport', element: 'Utility', elementKo: '유틸',
+      names: ['코인캣', '럭키캣', '잭팟캣'],
+      spd: 1.3, range: [2.5, 2.5, 2.5], dmg: [5, 40, 110],
+      color: '#eab308', accent: '#fef08a',
+      tutorialDefault: true, tutorialReward: false,
+      desc: '타격 시 골드 획득 (+1/+2/+4G, 3단 아지코인 확률)'
+    },
+    hedgehog: {
+      id: 'hedgehog', name: '고슴도치', role: 'TankOrMelee', element: 'Physical', elementKo: '물리',
+      names: ['도치릿', '가시도치', '버스트도치'],
+      spd: 1.2, range: [2.1, 2.1, 2.3], dmg: [5, 35, 120],
+      color: '#6366f1', accent: '#c7d2fe',
+      tutorialDefault: false, tutorialReward: true,
+      desc: '가시 장판 지속 피해 + 둔화 (3단 소멸 폭발)'
     },
     eagle: {
-      head: { x: 0.030, y: -0.475, scale: 0.38, rot:  0, flipH: false },
-      face: { x: 0.020, y: -0.200, scale: 0.42, rot:  0, flipH: false },
-      back: { x: 0.190, y:  0.085, scale: 0.60, rot: -2, flipH: false }
+      id: 'eagle', name: '독수리', role: 'RangedDps', element: 'Magic', elementKo: '마법',
+      names: ['깃수리', '윈드수리', '스톰수리'],
+      spd: 1.1, range: [3.5, 3.5, 3.5], dmg: [8, 45, 140],
+      color: '#0284c7', accent: '#7dd3fc',
+      tutorialDefault: false, tutorialReward: true,
+      desc: '바람 마법 무작위 다수(2/4/8명) + 넉백'
     },
     turtle: {
-      head: { x: 0.035, y: -0.470, scale: 0.37, rot:  0, flipH: false },
-      face: { x: 0.020, y: -0.200, scale: 0.43, rot:  0, flipH: false },
-      back: { x: 0.215, y:  0.085, scale: 0.62, rot: -3, flipH: false }
-    }
-  };
-
-  // 필요 시 특정 동물+테마 조합만 미세 덮어쓰기 (예: 'rabbit_angel': { head: { ... } })
-  AJI.PART_TRANSFORMS_BY_THEME = {};
-
-  // 예외적으로 특정 동물 전용 시트({animalId}_{theme}_sheet.png)를 따로 만든 경우만 여기에 등록 (기본은 비어 있음 = 9장 공용)
-  AJI.CUSTOM_ANIMAL_SHEETS = [];
+      id: 'turtle', name: '거북이', role: 'AuraOrSupport', element: 'Physical', elementKo: '물리',
       names: ['토티', '철갑북이', '캐논북이'],
       spd: 1.0, range: [3.8, 3.8, 4.0], dmg: [0, 0, 200],
       color: '#0f766e', accent: '#99f6e4',
@@ -182,8 +180,7 @@
   };
 
   /* ==========================================================================
-     1-B. ★ 동물별 3파츠 착용 좌표·크기·각도 테이블 (스튜디오와 100% 동일 공식!)
-     추후 다른 동물도 스튜디오에서 맞춘 수치만 여기에 한 줄씩 추가하면 즉시 적용됩니다.
+     1-B. ★ 동물별 3파츠 착용 좌표·크기·각도 테이블 (공용 9장 시트 공유)
      ========================================================================== */
   AJI.PART_TRANSFORMS = {
     default: {
@@ -191,16 +188,88 @@
       face: { x: 0.020, y: -0.200, scale: 0.42, rot: 0, flipH: false },
       back: { x: 0.140, y:  0.080, scale: 0.58, rot: 0, flipH: false }
     },
-    // 사용자님 스튜디오 실측 확정 수치 (3.jpg / 4.jpg / 5.jpg 반영!)
     bear: {
       head: { x: 0.105, y: -0.490, scale: 0.38, rot:  2, flipH: false },
       face: { x: 0.025, y: -0.210, scale: 0.45, rot:  2, flipH: false },
       back: { x: 0.215, y:  0.080, scale: 0.60, rot: -4, flipH: false }
+    },
+    cat: {
+      head: { x: 0.030, y: -0.470, scale: 0.37, rot:  0, flipH: false },
+      face: { x: 0.015, y: -0.205, scale: 0.44, rot:  0, flipH: false },
+      back: { x: 0.160, y:  0.090, scale: 0.56, rot: -2, flipH: false }
+    },
+    fox: {
+      head: { x: 0.030, y: -0.470, scale: 0.37, rot:  0, flipH: false },
+      face: { x: 0.015, y: -0.205, scale: 0.43, rot:  0, flipH: false },
+      back: { x: 0.160, y:  0.090, scale: 0.56, rot: -2, flipH: false }
+    },
+    wolf: {
+      head: { x: 0.035, y: -0.475, scale: 0.38, rot:  0, flipH: false },
+      face: { x: 0.020, y: -0.205, scale: 0.44, rot:  0, flipH: false },
+      back: { x: 0.180, y:  0.085, scale: 0.58, rot: -3, flipH: false }
+    },
+    hyena: {
+      head: { x: 0.035, y: -0.475, scale: 0.38, rot:  0, flipH: false },
+      face: { x: 0.020, y: -0.205, scale: 0.44, rot:  0, flipH: false },
+      back: { x: 0.180, y:  0.085, scale: 0.58, rot: -3, flipH: false }
+    },
+    otter: {
+      head: { x: 0.045, y: -0.475, scale: 0.38, rot:  0, flipH: false },
+      face: { x: 0.020, y: -0.205, scale: 0.44, rot:  0, flipH: false },
+      back: { x: 0.180, y:  0.085, scale: 0.58, rot: -3, flipH: false }
+    },
+    monkey: {
+      head: { x: 0.045, y: -0.480, scale: 0.39, rot:  0, flipH: false },
+      face: { x: 0.020, y: -0.205, scale: 0.44, rot:  0, flipH: false },
+      back: { x: 0.180, y:  0.085, scale: 0.58, rot: -3, flipH: false }
+    },
+    lion: {
+      head: { x: 0.045, y: -0.485, scale: 0.40, rot:  0, flipH: false },
+      face: { x: 0.020, y: -0.205, scale: 0.45, rot:  0, flipH: false },
+      back: { x: 0.200, y:  0.085, scale: 0.60, rot: -3, flipH: false }
+    },
+    cheetah: {
+      head: { x: 0.035, y: -0.475, scale: 0.38, rot:  0, flipH: false },
+      face: { x: 0.020, y: -0.205, scale: 0.44, rot:  0, flipH: false },
+      back: { x: 0.180, y:  0.085, scale: 0.58, rot: -3, flipH: false }
+    },
+    rabbit: {
+      head: { x: 0.020, y: -0.430, scale: 0.34, rot: -3, flipH: false },
+      face: { x: 0.015, y: -0.175, scale: 0.42, rot:  0, flipH: false },
+      back: { x: 0.160, y:  0.100, scale: 0.55, rot: -2, flipH: false }
+    },
+    deer: {
+      head: { x: 0.020, y: -0.435, scale: 0.33, rot:  0, flipH: false },
+      face: { x: 0.015, y: -0.185, scale: 0.43, rot:  0, flipH: false },
+      back: { x: 0.170, y:  0.095, scale: 0.56, rot: -2, flipH: false }
+    },
+    hedgehog: {
+      head: { x: 0.030, y: -0.495, scale: 0.40, rot:  0, flipH: false },
+      face: { x: 0.015, y: -0.195, scale: 0.43, rot:  0, flipH: false },
+      back: { x: 0.210, y:  0.085, scale: 0.62, rot: -3, flipH: false }
+    },
+    snake: {
+      head: { x: 0.020, y: -0.465, scale: 0.38, rot:  0, flipH: false },
+      face: { x: 0.015, y: -0.195, scale: 0.44, rot:  0, flipH: false },
+      back: { x: 0.150, y:  0.095, scale: 0.60, rot:  0, flipH: false }
+    },
+    eagle: {
+      head: { x: 0.030, y: -0.475, scale: 0.38, rot:  0, flipH: false },
+      face: { x: 0.020, y: -0.200, scale: 0.42, rot:  0, flipH: false },
+      back: { x: 0.190, y:  0.085, scale: 0.60, rot: -2, flipH: false }
+    },
+    turtle: {
+      head: { x: 0.035, y: -0.470, scale: 0.37, rot:  0, flipH: false },
+      face: { x: 0.020, y: -0.200, scale: 0.43, rot:  0, flipH: false },
+      back: { x: 0.215, y:  0.085, scale: 0.62, rot: -3, flipH: false }
     }
   };
 
-  // 필요 시 특정 동물+테마 조합만 미세 덮어쓰기 (예: 'bear_angel': { back: { x: 0.05, ... } })
+  // 필요 시 특정 동물+테마 조합만 미세 덮어쓰기
   AJI.PART_TRANSFORMS_BY_THEME = {};
+
+  // 예외적으로 특정 동물 전용 시트({animalId}_{theme}_sheet.png)를 따로 만든 경우만 여기에 등록
+  AJI.CUSTOM_ANIMAL_SHEETS = [];
 
   AJI.getPartTransform = function (animalId, part, theme = '') {
     const base = AJI.PART_TRANSFORMS.default[part] || { x: 0, y: 0, scale: 0.45, rot: 0, flipH: false };
@@ -674,7 +743,6 @@
     },
 
     grantAnimalCostume(animalId, part, theme, rarity, amount = 1) {
-      // 획득 시점에 해당 시트 이미지를 백그라운드로 미리 로드
       if (AJI.Assets?.getAnimalPartImg) AJI.Assets.getAnimalPartImg(animalId, theme, part);
       return this.grantToStore(AJI.Save.data.ownedAnimalCostumes, this.makeAnimalKey(animalId, part, theme, rarity), amount);
     },
@@ -938,7 +1006,7 @@
   };
 
   /* ==========================================================================
-     8. 아웃게임 영구 보너스 & 전투 공식 계산기
+     8. 아웃게임 영구 보너스 & 전투 공식 계산기 (안 B: 단일 방어력 + 비대칭 물리/마법)
      ========================================================================== */
   AJI.getTier = function (level) {
     if (level >= 8) return 3;
@@ -991,12 +1059,11 @@
     return (base + cardBonus) * (1 + (level - 1) * 0.25) * AJI.getTierMult(tier) * (1 + outBonus + extraPct);
   };
 
-  // ★ 전투 상성 안 B (단일 방어력 + 비대칭 물리/마법 + 아지 고정피해)
   AJI.COMBAT_RULES = {
     mode: 'singleDef_asymmetric',
-    magicBasePenPct: 0.50, // 마법 공격은 적 방어력 50% 기본 관통
-    maxTotalPenPct: 0.90,  // 관통 합계 상한 90%
-    defenseConst: 100      // 100 / (100 + effDef)
+    magicBasePenPct: 0.50,
+    maxTotalPenPct: 0.90,
+    defenseConst: 100
   };
 
   AJI.calcActualDamage = function (baseDmg, defense, element, penPct = 0) {
@@ -1009,7 +1076,7 @@
   };
 
   /* ==========================================================================
-     9. 자동 이미지 로더 + 투명 여백 크롭 + ★ 3파츠 시트 자동 3분할 엔진
+     9. 자동 이미지 로더 + 투명 여백 크롭 + ★ 공용 9장 시트 자동 3분할 엔진
      ========================================================================== */
   function trimCanvasAlphaSafe(srcCanvas) {
     const w = srcCanvas.width;
@@ -1056,7 +1123,6 @@
         const r = d[i], gr = d[i + 1], b = d[i + 2];
         const minC = Math.min(r, gr, b);
         const maxC = Math.max(r, gr, b);
-        // 고글/안경 렌즈 안쪽 밝은 무채색 픽셀을 맑은 반투명 유리로 변환 (눈이 비치도록!)
         if (minC >= 224 && (maxC - minC) <= 20) {
           d[i] = 225;
           d[i + 1] = 242;
@@ -1140,7 +1206,6 @@
       attempt();
     },
 
-    // ★ 3파츠 가로 1열 시트 PNG를 자동으로 좌(head) / 중(face) / 우(back) 3등분하여 캐시
     sliceThreePartSheet(sheetImg, targetMap, keyPrefix, theme) {
       const w = sheetImg.naturalWidth;
       const h = sheetImg.naturalHeight;
@@ -1181,7 +1246,6 @@
         this.sliceThreePartSheet(sheetImg, this.folder.commonParts, theme, theme);
       };
       sheetImg.onerror = () => {
-        // 시트가 없으면 개별 공용 파츠({테마ID}_{부위}.png) 폴백 탐색
         ['head', 'face', 'back'].forEach(p => {
           const pk = `${theme}_${p}`;
           if (this.partTried[pk]) return;
@@ -1204,7 +1268,6 @@
       sheetImg.src = `images/costumes/${theme}_sheet.png`;
     },
 
-    // 예외 전용 시트가 등록된 경우에만 개별 로드
     loadOverrideAnimalSheet(animalId, theme) {
       const overrideKey = `${animalId}_${theme}`;
       if (!AJI.CUSTOM_ANIMAL_SHEETS.includes(overrideKey)) return;
@@ -1218,7 +1281,6 @@
       sheetImg.src = `images/costumes/${overrideKey}_sheet.png`;
     },
 
-    // 파츠 이미지 조회: 1순위 동물 전용 예외 파츠 → 2순위 공용 9종 마스터 시트 파츠
     getAnimalPartImg(animalId, theme, part) {
       if (!theme || !part) return null;
       if (animalId) {
@@ -1245,7 +1307,6 @@
       this.tryLoadAny(['images/common/sym_coin.png', 'images/sym_coin.png'], img => { this.folder.common.sym_coin = img; }, true);
       this.tryLoadAny(['images/common/sym_joker.png', 'images/sym_joker.png'], img => { this.folder.common.sym_joker = img; }, true);
 
-      // 아지 전신 코스튬 9종 & 동물 공용 3파츠 시트 9종 사전 로드
       AJI.COSTUME_THEMES.forEach(t => {
         this.tryLoadAny([
           `images/common/aji_${t.id}.png`,
@@ -1256,7 +1317,6 @@
         this.loadCommonCostumeSheet(t.id);
       });
 
-      // 유물(애착보물) 8종 자동 스캔
       AJI.TREASURES.forEach(tr => {
         this.tryLoadAny([
           `images/treasures/${tr.id}.png`,
@@ -1264,14 +1324,12 @@
         ], img => { this.folder.treasures[tr.id] = img; }, true);
       });
 
-      // 챕터 배경 & 보스
       for (let ch = 1; ch <= 10; ch++) {
         const p = String(ch).padStart(2, '0');
         this.tryLoadAny([`images/common/bg_ch${p}.png`, `images/bg_ch${p}.png`], img => { this.folder.bg[ch] = img; }, false);
         this.tryLoadAny([`images/common/boss_ch${p}.png`, `images/boss_ch${p}.png`], img => { this.folder.boss[ch] = img; }, true);
       }
 
-      // 15종 동물 × 1~3단계
       AJI.ANIMAL_IDS.forEach(aid => {
         [1, 2, 3].forEach(tier => {
           this.tryLoadAny([
@@ -1281,7 +1339,6 @@
         });
       });
 
-      // 등록된 예외 시트만 사전 로드
       AJI.CUSTOM_ANIMAL_SHEETS.forEach(ov => {
         const idx = ov.indexOf('_');
         if (idx > 0) this.loadOverrideAnimalSheet(ov.slice(0, idx), ov.slice(idx + 1));
@@ -1306,7 +1363,7 @@
   };
 
   /* ==========================================================================
-     10. 고화질 Fit & ★ 3파츠 레이어 합성 렌더러 (스튜디오 좌표 100% 동일 재현!)
+     10. 고화질 Fit & ★ 3파츠 레이어 합성 렌더러
      ========================================================================== */
   AJI.Sprites = {
     drawImageFit(ctx, img, dx, dy, boxW, boxH, alignBottom = false) {
@@ -1326,11 +1383,9 @@
       return { ox, oy, bw: dw, bh: dh, cx: ox + dw * 0.5, cy: oy + dh * 0.5 };
     },
 
-    // ★ 동물 본체 + 장착된 3파츠(back → animal → face → head) 통합 렌더러
     drawAnimalWithParts(ctx, animalId, tier, dx, dy, boxW, boxH, alignBottom = false, withParts = true) {
       const img = AJI.Assets.getAnimal(animalId, tier);
 
-      // 1) 동물 실제 그려질 영역(cx, cy, bw, bh) 선계산 (스튜디오와 100% 동일한 기준점!)
       let bw = boxW * 0.86;
       let bh = boxH * 0.86;
       let ox = dx + (boxW - bw) * 0.5;
@@ -1378,7 +1433,6 @@
         ctx.restore();
       };
 
-      // 레이어 순서: 등(back) → 동물 본체 → 얼굴(face) → 머리(head)
       drawSinglePart('back');
 
       if (img) {
@@ -1394,7 +1448,6 @@
       drawSinglePart('head');
     },
 
-    // 악세사리 슬롯·목록·상점 뽑기 팝업용 개별 파츠 썸네일 캔버스 생성
     createPartPreviewCanvas(animalId, theme, part, px = 64) {
       const partImg = AJI.Assets.getAnimalPartImg(animalId, theme, part);
       if (!partImg) return null;
@@ -1601,7 +1654,6 @@
       ctx.restore();
     },
 
-    // HD 초선명 심볼 캔버스 (파츠 장착 중이면 모자/배낭 잘림 방지 여백 자동 확보!)
     createSymbolCanvas(symId, tier = 1, px = 52, withParts = false) {
       const dpr = Math.max(window.devicePixelRatio || 1, 2.5);
       const realPx = Math.min(256, Math.max(144, Math.round(px * dpr)));
@@ -1617,7 +1669,6 @@
       } else {
         const hasEquipped = withParts && AJI.Costume?.hasAnyEquippedPart(symId);
         if (hasEquipped) {
-          // 모자(머리 위)와 등 장식이 캔버스 끝에서 잘리지 않도록 스튜디오 비율로 배치
           const innerBox = realPx * 0.72;
           const dx = (realPx - innerBox) * 0.5;
           const dy = realPx * 0.21;
