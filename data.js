@@ -1,6 +1,13 @@
 /* ============================================================================
    《아지왕국 원정대》 data.js
-   (HD 고화질 선명화 + 투명 여백 자동 크롭 + 전체 데이터/로더/세이브)
+   [공식 추가 기획서 확정본 반영]
+   1) 동물 3파츠(head/face/back) × 15종 귀속 × 9테마 × 4등급
+   2) 아지 본체 전신 코스튬 9테마 × 4등급 (세트 1파츠 카운트)
+   3) 22파츠(출전 7×3 + 아지 1) 기준 4 / 8 / 12 / 16 세트 효과
+   4) 하드코어형 계단식 자동 레벨업 (Lv.1→10 총 54개 추가) + Lv.10 여분(extra) 보호
+   5) 아지코인 확정 상위 승급 (일반 500 / 희귀 2,000 / 영웅 8,000) + 장착 자동 승계
+   6) 동물타워 카드 계단식 수동 레벨업 (필요 카드 Lv×5 / 아지코인 Lv×120)
+   7) HD 고화질 선명화 · 투명 여백 자동 크롭 · 악세사리 PNG 자동 레이어 합성 준비
    ============================================================================ */
 (() => {
   'use strict';
@@ -8,7 +15,7 @@
   const AJI = (window.AJI = window.AJI || {});
 
   /* ==========================================================================
-     0. 슬롯·대기실·드래그 고스트 확대용 경량 CSS 자동 주입 (style.css 수정 불필요)
+     0. 슬롯·대기실·드래그 고스트 확대용 경량 CSS 자동 주입
      ========================================================================== */
   function injectCrispSizeCSS() {
     if (document.getElementById('aji-crisp-size-css')) return;
@@ -42,7 +49,7 @@
   }
 
   /* ==========================================================================
-     1. 15종 동물 마스터 데이터 (GEMINI.md 7번 표 기준)
+     1. 15종 동물 마스터 데이터
      ========================================================================== */
   AJI.ANIMALS = {
     bear: {
@@ -170,6 +177,16 @@
   AJI.ANIMAL_IDS = Object.keys(AJI.ANIMALS);
   AJI.DEFAULT_DECK_7 = ['bear', 'rabbit', 'fox', 'snake', 'cat', 'hedgehog', 'eagle'];
 
+  // 동물 카드 계단식 수동 레벨업 테이블 함수 (Lv.N → Lv.N+1: N*5장, N*120 아지코인)
+  AJI.getAnimalCardLevelUpNeed = function (level) {
+    const lv = Math.max(1, level || 1);
+    return lv * 5;
+  };
+  AJI.getAnimalCardLevelUpCost = function (level) {
+    const lv = Math.max(1, level || 1);
+    return lv * 120;
+  };
+
   /* ==========================================================================
      2. 슬롯머신 1~10단계 설정
      ========================================================================== */
@@ -195,15 +212,15 @@
      3. 10개 챕터 × 8스테이지 & 보스 데이터
      ========================================================================== */
   AJI.CHAPTERS = [
-    { ch: 1,  title: '아지왕국 외곽 숲',   bossName: '톱니바퀴 나무꾼 로봇',    bossHp: 18000,  album: ['숲속 산책', '첫 모험'],          bgColor: ['#2d5236', '#1d3626'] },
-    { ch: 2,  title: '태엽 항구 & 바다',   bossName: '증기 잠수함 문어 선장',    bossHp: 35000,  album: ['바닷가 물놀이', '모래사장'],      bgColor: ['#1e4e68', '#133145'] },
-    { ch: 3,  title: '황금 모래 사막',     bossName: '모래시계 스핑크스 골렘',   bossHp: 62000,  album: ['선글라스 아지', '사막 휴식'],     bgColor: ['#8c6d3f', '#5c4422'] },
-    { ch: 4,  title: '증기 기관 광산',     bossName: '드릴 거대 두더지 머신',    bossHp: 105000, album: ['반짝이는 눈망울', '보물 상자'],   bgColor: ['#4a3728', '#2b1f17'] },
-    { ch: 5,  title: '만년설 빙하 마을',   bossName: '제설기 빙하 매머드 로봇',  bossHp: 170000, album: ['겨울 패딩', '눈밭 산책'],         bgColor: ['#4b6b84', '#2a4257'] },
-    { ch: 6,  title: '달콤한 과자 공방',   bossName: '오븐 증기 진저브레드 거인', bossHp: 260000, album: ['간식 먹방', '생일 케이크'],       bgColor: ['#7c4d5b', '#4d2d39'] },
-    { ch: 7,  title: '용암 대장간 협곡',   bossName: '용광로 화염 드래곤 메카',  bossHp: 400000, album: ['늠름한 카리스마', '용감한 포즈'], bgColor: ['#542822', '#2e1411'] },
-    { ch: 8,  title: '유령 태엽 저택',     bossName: '태엽 호박 마차 유령 백작', bossHp: 600000, album: ['장난꾸러기', '숨바꼭질'],         bgColor: ['#3b2c54', '#211833'] },
-    { ch: 9,  title: '은하수 별빛 우주',   bossName: '블랙홀 태엽 UFO 함선',     bossHp: 900000, album: ['우주 비행사', '밤하늘'],          bgColor: ['#1d2247', '#0f132b'] },
+    { ch: 1,  title: '아지왕국 외곽 숲',   bossName: '톱니바퀴 나무꾼 로봇',    bossHp: 18000,   album: ['숲속 산책', '첫 모험'],          bgColor: ['#2d5236', '#1d3626'] },
+    { ch: 2,  title: '태엽 항구 & 바다',   bossName: '증기 잠수함 문어 선장',    bossHp: 35000,   album: ['바닷가 물놀이', '모래사장'],      bgColor: ['#1e4e68', '#133145'] },
+    { ch: 3,  title: '황금 모래 사막',     bossName: '모래시계 스핑크스 골렘',   bossHp: 62000,   album: ['선글라스 아지', '사막 휴식'],     bgColor: ['#8c6d3f', '#5c4422'] },
+    { ch: 4,  title: '증기 기관 광산',     bossName: '드릴 거대 두더지 머신',    bossHp: 105000,  album: ['반짝이는 눈망울', '보물 상자'],   bgColor: ['#4a3728', '#2b1f17'] },
+    { ch: 5,  title: '만년설 빙하 마을',   bossName: '제설기 빙하 매머드 로봇',  bossHp: 170000,  album: ['겨울 패딩', '눈밭 산책'],         bgColor: ['#4b6b84', '#2a4257'] },
+    { ch: 6,  title: '달콤한 과자 공방',   bossName: '오븐 증기 진저브레드 거인', bossHp: 260000,  album: ['간식 먹방', '생일 케이크'],       bgColor: ['#7c4d5b', '#4d2d39'] },
+    { ch: 7,  title: '용암 대장간 협곡',   bossName: '용광로 화염 드래곤 메카',  bossHp: 400000,  album: ['늠름한 카리스마', '용감한 포즈'], bgColor: ['#542822', '#2e1411'] },
+    { ch: 8,  title: '유령 태엽 저택',     bossName: '태엽 호박 마차 유령 백작', bossHp: 600000,  album: ['장난꾸러기', '숨바꼭질'],         bgColor: ['#3b2c54', '#211833'] },
+    { ch: 9,  title: '은하수 별빛 우주',   bossName: '블랙홀 태엽 UFO 함선',     bossHp: 900000,  album: ['우주 비행사', '밤하늘'],          bgColor: ['#1d2247', '#0f132b'] },
     { ch: 10, title: '천공의 유토피아',    bossName: '천재 박사 & 최종 합체 로봇', bossHp: 1400000, album: ['왕관 쓴 아지 대장', '대가족 엔딩'], bgColor: ['#6e634f', '#3d372c'] }
   ];
 
@@ -358,18 +375,43 @@
   };
 
   /* ==========================================================================
-     5. 코스튬(9종 테마) & 애착보물 & 강아지 앨범 20장
+     5. 공식 추가 기획서: 9종 테마 × 3파츠 × 4등급 코스튬 & 4/8/12/16 세트
      ========================================================================== */
   AJI.COSTUME_THEMES = [
-    { id: 'adventurer', name: '모험가',     rarity: 'common',    atkPct: 0.05, set2: '공격력 +10%', set4: '공속 +15%', set6: '전체 피해 +30%' },
-    { id: 'pierrot',    name: '삐에로',     rarity: 'common',    atkPct: 0.05, set2: '치명타 +8%',  set4: '공속 +15%', set6: '전체 피해 +30%' },
-    { id: 'suit',       name: '정장',       rarity: 'rare',      atkPct: 0.08, set2: '공격력 +12%', set4: '골드 +15%', set6: '전체 피해 +35%' },
-    { id: 'uniform',    name: '교복',       rarity: 'rare',      atkPct: 0.08, set2: '공속 +10%',   set4: '공격력 +15%', set6: '전체 피해 +35%' },
-    { id: 'noble',      name: '귀족',       rarity: 'epic',      atkPct: 0.12, set2: '공격력 +15%', set4: '시작 골드 +30G', set6: '전체 피해 +40%' },
-    { id: 'christmas',  name: '크리스마스', rarity: 'epic',      atkPct: 0.12, set2: '공속 +12%',   set4: '적 둔화 +10%', set6: '전체 피해 +40%' },
-    { id: 'hanbok',     name: '한복',       rarity: 'epic',      atkPct: 0.12, set2: '공격력 +15%', set4: '아지 HP +40', set6: '전체 피해 +40%' },
-    { id: 'angel',      name: '천사',       rarity: 'legendary', atkPct: 0.18, set2: '전체 피해 +18%', set4: '아지 젤리 +50%', set6: '전체 피해 +55%' },
-    { id: 'devil',      name: '악마',       rarity: 'legendary', atkPct: 0.18, set2: '치명타 +15%', set4: '공격력 +25%', set6: '전체 피해 +55%' }
+    { id: 'adventurer', name: '모험가',     icon: '🧭', color: '#d97706', rarity: 'common',    atkPct: 0.05 },
+    { id: 'pierrot',    name: '삐에로',     icon: '🤡', color: '#ec4899', rarity: 'common',    atkPct: 0.05 },
+    { id: 'suit',       name: '정장',       icon: '🤵', color: '#64748b', rarity: 'rare',      atkPct: 0.08 },
+    { id: 'uniform',    name: '교복',       icon: '🎓', color: '#3b82f6', rarity: 'rare',      atkPct: 0.08 },
+    { id: 'noble',      name: '귀족',       icon: '👑', color: '#a855f7', rarity: 'epic',      atkPct: 0.12 },
+    { id: 'christmas',  name: '크리스마스', icon: '🎄', color: '#16a34a', rarity: 'epic',      atkPct: 0.12 },
+    { id: 'hanbok',     name: '한복',       icon: '👘', color: '#e11d48', rarity: 'epic',      atkPct: 0.12 },
+    { id: 'angel',      name: '천사',       icon: '👼', color: '#38bdf8', rarity: 'legendary', atkPct: 0.18 },
+    { id: 'devil',      name: '악마',       icon: '😈', color: '#dc2626', rarity: 'legendary', atkPct: 0.18 }
+  ];
+
+  // 동물당 3파츠: 머리(head) / 얼굴(face) / 등(back)
+  AJI.COSTUME_PARTS = [
+    { id: 'head', name: '머리 장식', shortName: '머리', icon: '🎩', desc: '모자·왕관·머리띠' },
+    { id: 'face', name: '얼굴 장식', shortName: '얼굴', icon: '🕶️', desc: '안경·고글·가면' },
+    { id: 'back', name: '등 장식',   shortName: '등',   icon: '🪽', desc: '망토·날개·배낭' }
+  ];
+
+  AJI.COSTUME_RARITY_ORDER = ['common', 'rare', 'epic', 'legendary'];
+
+  // 4등급 드랍률(50/32/14/4), Lv.1~10 스탯, Lv.10 확정 상위 승급 비용
+  AJI.COSTUME_RARITY_META = {
+    common:    { id: 'common',    label: '일반', icon: '🟢', color: '#4ade80', rank: 1, dropPct: 50, baseAtk: 0.02, stepAtk: 0.005, nextRarity: 'rare',      promoteCost: 500  },
+    rare:      { id: 'rare',      label: '희귀', icon: '🔵', color: '#38bdf8', rank: 2, dropPct: 32, baseAtk: 0.05, stepAtk: 0.010, nextRarity: 'epic',      promoteCost: 2000 },
+    epic:      { id: 'epic',      label: '영웅', icon: '🟣', color: '#c084fc', rank: 3, dropPct: 14, baseAtk: 0.10, stepAtk: 0.015, nextRarity: 'legendary', promoteCost: 8000 },
+    legendary: { id: 'legendary', label: '전설', icon: '🟡', color: '#facc15', rank: 4, dropPct: 4,  baseAtk: 0.18, stepAtk: 0.025, nextRarity: null,        promoteCost: 0    }
+  };
+
+  // 22파츠(출전 7×3 + 아지 1) 기준 4 / 8 / 12 / 16 세트 보너스 (Data-Driven)
+  AJI.COSTUME_SET_TIERS = [
+    { count: 4,  label: '4세트',  stat: 'allDmgPct', val: 0.10, desc: '전체 공격력 +10%' },
+    { count: 8,  label: '8세트',  stat: 'allSpdPct', val: 0.12, desc: '전체 공격속도 +12%' },
+    { count: 12, label: '12세트', stat: 'allDmgPct', val: 0.25, desc: '전체 최종 피해 +25%' },
+    { count: 16, label: '16세트', stat: 'allDmgPct', val: 0.50, desc: '전체 최종 피해 +50%' }
   ];
 
   AJI.TREASURES = [
@@ -401,14 +443,18 @@
   });
 
   /* ==========================================================================
-     6. 로컬 세이브 시스템
+     6. 로컬 세이브 시스템 (신규 코스튬 스키마 + 구버전 세이브 안전 마이그레이션)
      ========================================================================== */
   const SAVE_KEY = 'aji_kingdom_expedition_save_v1';
+
+  function createEmptyParts() {
+    return { head: null, face: null, back: null };
+  }
 
   function createDefaultSave() {
     const ownedAnimals = {};
     AJI.DEFAULT_DECK_7.forEach(id => {
-      ownedAnimals[id] = { level: 1, cards: 1, costume: '' };
+      ownedAnimals[id] = { level: 1, cards: 1, parts: createEmptyParts() };
     });
     return {
       ajiCoin: 300,
@@ -417,18 +463,99 @@
       ajiHpLv: 1,
       ajiDmgLv: 1,
       ajiBuffLv: 1,
-      equippedAjiCostume: '',
+      equippedAjiCostume: null, // { theme: 'hanbok', rarity: 'epic' } | null
       selectedChapter: 1,
       selectedStage: 1,
       clearedStages: {},
       deck: [...AJI.DEFAULT_DECK_7],
       ownedAnimals,
-      ownedCostumes: {},
+      ownedAjiCostumes: {},    // { 'hanbok_common': { level: 1..10, exp: 0, extra: 0 } }
+      ownedAnimalCostumes: {}, // { 'bear_head_hanbok_common': { level: 1..10, exp: 0, extra: 0 } }
+      ownedCostumes: {},       // 구버전 lobby.js 임시 호환용 빈 객체 유지
       ownedTreasures: {},
       unlockedAlbums: {},
-      costumePity: 0,
+      ajiCostumePity: 0,
+      animalCostumePity: 0,
       treasurePity: 0
     };
+  }
+
+  function migrateSaveData(data) {
+    const d = Object.assign(createDefaultSave(), data || {});
+    if (!Array.isArray(d.deck) || d.deck.length !== 7) {
+      d.deck = [...AJI.DEFAULT_DECK_7];
+    }
+    if (!d.ownedAjiCostumes || typeof d.ownedAjiCostumes !== 'object') {
+      d.ownedAjiCostumes = {};
+    }
+    if (!d.ownedAnimalCostumes || typeof d.ownedAnimalCostumes !== 'object') {
+      d.ownedAnimalCostumes = {};
+    }
+    if (!d.ownedCostumes || typeof d.ownedCostumes !== 'object') {
+      d.ownedCostumes = {};
+    }
+    if (typeof d.ajiCostumePity !== 'number') {
+      d.ajiCostumePity = typeof d.costumePity === 'number' ? d.costumePity : 0;
+    }
+    if (typeof d.animalCostumePity !== 'number') {
+      d.animalCostumePity = 0;
+    }
+
+    // 구버전 ownedCostumes -> 신규 ownedAjiCostumes 자동 이관 (최초 1회)
+    if (Object.keys(d.ownedCostumes).length > 0 && Object.keys(d.ownedAjiCostumes).length === 0) {
+      const legacyRarityMap = {
+        adventurer: 'common', pierrot: 'common',
+        suit: 'rare', uniform: 'rare',
+        noble: 'epic', christmas: 'epic', hanbok: 'epic',
+        angel: 'legendary', devil: 'legendary'
+      };
+      Object.entries(d.ownedCostumes).forEach(([themeId, oldEntry]) => {
+        const rar = legacyRarityMap[themeId] || 'common';
+        const key = `${themeId}_${rar}`;
+        const lv = Math.min(10, Math.max(1, (oldEntry && oldEntry.level) || 1));
+        d.ownedAjiCostumes[key] = { level: lv, exp: 0, extra: 0 };
+      });
+      if (typeof d.equippedAjiCostume === 'string' && d.equippedAjiCostume) {
+        const rar = legacyRarityMap[d.equippedAjiCostume] || 'common';
+        d.equippedAjiCostume = { theme: d.equippedAjiCostume, rarity: rar };
+      }
+    }
+
+    // equippedAjiCostume 형식 정규화
+    if (typeof d.equippedAjiCostume === 'string') {
+      if (!d.equippedAjiCostume) {
+        d.equippedAjiCostume = null;
+      } else {
+        const matchedKey = Object.keys(d.ownedAjiCostumes).find(k => k.startsWith(`${d.equippedAjiCostume}_`));
+        d.equippedAjiCostume = matchedKey
+          ? { theme: d.equippedAjiCostume, rarity: matchedKey.split('_').pop() }
+          : null;
+      }
+    } else if (d.equippedAjiCostume && (!d.equippedAjiCostume.theme || !d.equippedAjiCostume.rarity)) {
+      d.equippedAjiCostume = null;
+    }
+
+    // ownedAnimals 각 항목에 3파츠(parts: head/face/back) 보장
+    if (!d.ownedAnimals || typeof d.ownedAnimals !== 'object') {
+      d.ownedAnimals = {};
+    }
+    AJI.DEFAULT_DECK_7.forEach(aid => {
+      if (!d.ownedAnimals[aid]) {
+        d.ownedAnimals[aid] = { level: 1, cards: 1, parts: createEmptyParts() };
+      }
+    });
+    Object.keys(d.ownedAnimals).forEach(aid => {
+      const entry = d.ownedAnimals[aid];
+      if (!entry.parts || typeof entry.parts !== 'object') {
+        entry.parts = createEmptyParts();
+      } else {
+        ['head', 'face', 'back'].forEach(p => {
+          if (entry.parts[p] === undefined) entry.parts[p] = null;
+        });
+      }
+    });
+
+    return d;
   }
 
   AJI.Save = {
@@ -436,13 +563,7 @@
     load() {
       try {
         const raw = localStorage.getItem(SAVE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          this.data = Object.assign(createDefaultSave(), parsed);
-          if (!Array.isArray(this.data.deck) || this.data.deck.length !== 7) {
-            this.data.deck = [...AJI.DEFAULT_DECK_7];
-          }
-        }
+        this.data = migrateSaveData(raw ? JSON.parse(raw) : createDefaultSave());
       } catch (e) {
         this.data = createDefaultSave();
       }
@@ -461,7 +582,430 @@
   AJI.Save.load();
 
   /* ==========================================================================
-     7. 아웃게임 영구 보너스 & 전투 공식 계산기
+     7. 코스튬 성장(자동 레벨업) · 확정 상위 승급 · 장착 · 22파츠 세트 계산 엔진
+     ========================================================================== */
+  AJI.Costume = {
+    makeAjiKey(theme, rarity) {
+      return `${theme}_${rarity}`;
+    },
+
+    makeAnimalKey(animalId, part, theme, rarity) {
+      return `${animalId}_${part}_${theme}_${rarity}`;
+    },
+
+    parseAjiKey(key) {
+      const idx = key.lastIndexOf('_');
+      if (idx < 0) return null;
+      return { theme: key.slice(0, idx), rarity: key.slice(idx + 1) };
+    },
+
+    parseAnimalKey(key) {
+      const parts = key.split('_');
+      if (parts.length < 4) return null;
+      return {
+        animalId: parts[0],
+        part: parts[1],
+        theme: parts[2],
+        rarity: parts[3]
+      };
+    },
+
+    getTheme(themeId) {
+      return AJI.COSTUME_THEMES.find(t => t.id === themeId) || AJI.COSTUME_THEMES[0];
+    },
+
+    getPart(partId) {
+      return AJI.COSTUME_PARTS.find(p => p.id === partId) || AJI.COSTUME_PARTS[0];
+    },
+
+    getRarityMeta(rarity) {
+      return AJI.COSTUME_RARITY_META[rarity] || AJI.COSTUME_RARITY_META.common;
+    },
+
+    // 하드코어형 계단식 필요 중복 수: Lv.1→2: 2개, ..., Lv.9→10: 10개 (Lv.1→10 총 54개)
+    getExpNeed(level) {
+      if (level >= 10) return 0;
+      return Math.max(2, level + 1);
+    },
+
+    // 등급·레벨별 개별 공격력 보너스 (소수점 오차 보정)
+    getAtkBonus(rarity, level) {
+      const meta = this.getRarityMeta(rarity);
+      const lv = Math.min(10, Math.max(1, level || 1));
+      return Math.round((meta.baseAtk + (lv - 1) * meta.stepAtk) * 10000) / 10000;
+    },
+
+    // 공식 드랍 확률: 일반 50% / 희귀 32% / 영웅 14% / 전설 4% (+ 50회 전설 확정 천장)
+    rollRarity(pityCount) {
+      if ((pityCount || 0) >= 49) return 'legendary';
+      const r = Math.random() * 100;
+      if (r < 4) return 'legendary';
+      if (r < 18) return 'epic';
+      if (r < 50) return 'rare';
+      return 'common';
+    },
+
+    // 중복 조각을 엔트리에 자동 반영 (Lv.1~10 자동 상승, Lv.10 초과는 extra 보관)
+    applyCopies(entry, copies) {
+      let levelsGained = 0;
+      let extraGained = 0;
+      for (let i = 0; i < copies; i++) {
+        if (entry.level >= 10) {
+          entry.extra = (entry.extra || 0) + 1;
+          extraGained++;
+        } else {
+          entry.exp = (entry.exp || 0) + 1;
+          const need = this.getExpNeed(entry.level);
+          if (entry.exp >= need) {
+            entry.exp -= need;
+            entry.level++;
+            levelsGained++;
+          }
+        }
+      }
+      return { levelsGained, extraGained };
+    },
+
+    grantToStore(store, key, amount = 1) {
+      const isNew = !store[key];
+      let levelsGained = 0;
+      let extraGained = 0;
+
+      if (isNew) {
+        store[key] = { level: 1, exp: 0, extra: 0 };
+        if (amount > 1) {
+          const res = this.applyCopies(store[key], amount - 1);
+          levelsGained = res.levelsGained;
+          extraGained = res.extraGained;
+        }
+      } else {
+        const res = this.applyCopies(store[key], amount);
+        levelsGained = res.levelsGained;
+        extraGained = res.extraGained;
+      }
+
+      return { isNew, levelsGained, extraGained, entry: store[key] };
+    },
+
+    grantAjiCostume(theme, rarity, amount = 1) {
+      const key = this.makeAjiKey(theme, rarity);
+      return this.grantToStore(AJI.Save.data.ownedAjiCostumes, key, amount);
+    },
+
+    grantAnimalCostume(animalId, part, theme, rarity, amount = 1) {
+      const key = this.makeAnimalKey(animalId, part, theme, rarity);
+      return this.grantToStore(AJI.Save.data.ownedAnimalCostumes, key, amount);
+    },
+
+    // 아지 본체 코스튬 장착/해제
+    equipAjiCostume(theme, rarity) {
+      const d = AJI.Save.data;
+      if (!theme || !rarity) {
+        d.equippedAjiCostume = null;
+        AJI.Save.save();
+        return true;
+      }
+      const key = this.makeAjiKey(theme, rarity);
+      if (!d.ownedAjiCostumes[key]) return false;
+      d.equippedAjiCostume = { theme, rarity };
+      AJI.Save.save();
+      return true;
+    },
+
+    // 동물 3파츠 악세사리 장착/해제
+    equipAnimalPart(animalId, part, theme, rarity) {
+      const d = AJI.Save.data;
+      const oa = d.ownedAnimals[animalId];
+      if (!oa) return false;
+      if (!oa.parts) oa.parts = createEmptyParts();
+
+      if (!theme || !rarity) {
+        oa.parts[part] = null;
+        AJI.Save.save();
+        return true;
+      }
+      const key = this.makeAnimalKey(animalId, part, theme, rarity);
+      if (!d.ownedAnimalCostumes[key]) return false;
+      oa.parts[part] = { theme, rarity };
+      AJI.Save.save();
+      return true;
+    },
+
+    // 특정 동물의 특정 부위에 현재 장착된 파츠 상세 정보 조회
+    getEquippedAnimalPart(animalId, part) {
+      const d = AJI.Save.data;
+      const oa = d.ownedAnimals[animalId];
+      const eq = oa && oa.parts ? oa.parts[part] : null;
+      if (!eq || !eq.theme || !eq.rarity) return null;
+      const key = this.makeAnimalKey(animalId, part, eq.theme, eq.rarity);
+      const entry = d.ownedAnimalCostumes[key];
+      if (!entry) return null;
+      const meta = this.getRarityMeta(eq.rarity);
+      const themeInfo = this.getTheme(eq.theme);
+      return {
+        key,
+        animalId,
+        part,
+        theme: eq.theme,
+        themeName: themeInfo.name,
+        themeIcon: themeInfo.icon,
+        rarity: eq.rarity,
+        rarityLabel: meta.label,
+        rarityIcon: meta.icon,
+        level: entry.level,
+        exp: entry.exp || 0,
+        extra: entry.extra || 0,
+        expNeed: this.getExpNeed(entry.level),
+        atkPct: this.getAtkBonus(eq.rarity, entry.level)
+      };
+    },
+
+    // 특정 동물의 특정 부위 보유 악세사리 목록 (등급 높은 순 → 레벨 높은 순)
+    getOwnedAnimalParts(animalId, part) {
+      const d = AJI.Save.data;
+      const prefix = `${animalId}_${part}_`;
+      const eq = d.ownedAnimals[animalId]?.parts?.[part] || null;
+      const list = [];
+
+      Object.entries(d.ownedAnimalCostumes || {}).forEach(([key, entry]) => {
+        if (!key.startsWith(prefix) || !entry) return;
+        const parsed = this.parseAnimalKey(key);
+        if (!parsed) return;
+        const meta = this.getRarityMeta(parsed.rarity);
+        const themeInfo = this.getTheme(parsed.theme);
+        const isEquipped = Boolean(eq && eq.theme === parsed.theme && eq.rarity === parsed.rarity);
+        list.push({
+          key,
+          animalId: parsed.animalId,
+          part: parsed.part,
+          theme: parsed.theme,
+          themeName: themeInfo.name,
+          themeIcon: themeInfo.icon,
+          rarity: parsed.rarity,
+          rarityRank: meta.rank,
+          rarityLabel: meta.label,
+          rarityIcon: meta.icon,
+          level: entry.level,
+          exp: entry.exp || 0,
+          extra: entry.extra || 0,
+          expNeed: this.getExpNeed(entry.level),
+          atkPct: this.getAtkBonus(parsed.rarity, entry.level),
+          isEquipped,
+          canPromote: Boolean(entry.level >= 10 && meta.nextRarity),
+          nextRarity: meta.nextRarity,
+          promoteCost: meta.promoteCost
+        });
+      });
+
+      list.sort((a, b) => {
+        if (b.rarityRank !== a.rarityRank) return b.rarityRank - a.rarityRank;
+        if (b.level !== a.level) return b.level - a.level;
+        return a.theme.localeCompare(b.theme);
+      });
+      return list;
+    },
+
+    // 아지 본체 보유 코스튬 목록 (등급 높은 순 → 레벨 높은 순)
+    getOwnedAjiList() {
+      const d = AJI.Save.data;
+      const eq = d.equippedAjiCostume;
+      const list = [];
+
+      Object.entries(d.ownedAjiCostumes || {}).forEach(([key, entry]) => {
+        if (!entry) return;
+        const parsed = this.parseAjiKey(key);
+        if (!parsed) return;
+        const meta = this.getRarityMeta(parsed.rarity);
+        const themeInfo = this.getTheme(parsed.theme);
+        const isEquipped = Boolean(eq && eq.theme === parsed.theme && eq.rarity === parsed.rarity);
+        list.push({
+          key,
+          theme: parsed.theme,
+          themeName: themeInfo.name,
+          themeIcon: themeInfo.icon,
+          rarity: parsed.rarity,
+          rarityRank: meta.rank,
+          rarityLabel: meta.label,
+          rarityIcon: meta.icon,
+          level: entry.level,
+          exp: entry.exp || 0,
+          extra: entry.extra || 0,
+          expNeed: this.getExpNeed(entry.level),
+          atkPct: this.getAtkBonus(parsed.rarity, entry.level),
+          isEquipped,
+          canPromote: Boolean(entry.level >= 10 && meta.nextRarity),
+          nextRarity: meta.nextRarity,
+          promoteCost: meta.promoteCost
+        });
+      });
+
+      list.sort((a, b) => {
+        if (b.rarityRank !== a.rarityRank) return b.rarityRank - a.rarityRank;
+        if (b.level !== a.level) return b.level - a.level;
+        return a.theme.localeCompare(b.theme);
+      });
+      return list;
+    },
+
+    // 승급 가능 알림 배지 체크 헬퍼
+    canPartPromote(animalId, part) {
+      return this.getOwnedAnimalParts(animalId, part).some(item => item.canPromote);
+    },
+
+    canAnyAnimalPartPromote(animalId) {
+      return ['head', 'face', 'back'].some(p => this.canPartPromote(animalId, p));
+    },
+
+    // 아지 본체 코스튬 Lv.10 확정 승급
+    promoteAjiCostume(theme, rarity) {
+      const d = AJI.Save.data;
+      const meta = this.getRarityMeta(rarity);
+      if (!meta.nextRarity) return { ok: false, reason: '이미 최고 등급(전설)입니다.' };
+      if ((d.ajiCoin || 0) < meta.promoteCost) {
+        return { ok: false, reason: `아지코인이 부족합니다 (🪙${meta.promoteCost.toLocaleString()} 필요).` };
+      }
+
+      const oldKey = this.makeAjiKey(theme, rarity);
+      const item = d.ownedAjiCostumes[oldKey];
+      if (!item || item.level < 10) {
+        return { ok: false, reason: 'Lv.10 달성 후 상위 승급이 가능합니다.' };
+      }
+
+      d.ajiCoin -= meta.promoteCost;
+
+      // Lv.10 소모 & 여분(extra) 보호 자동 복구
+      const leftover = item.extra || 0;
+      if (leftover > 0) {
+        d.ownedAjiCostumes[oldKey] = { level: 1, exp: 0, extra: 0 };
+        if (leftover > 1) this.applyCopies(d.ownedAjiCostumes[oldKey], leftover - 1);
+      } else {
+        delete d.ownedAjiCostumes[oldKey];
+      }
+
+      const nextRarity = meta.nextRarity;
+      const grantRes = this.grantAjiCostume(theme, nextRarity, 1);
+
+      // 장착 중이던 코스튬이면 상위 등급으로 자동 승계
+      if (d.equippedAjiCostume && d.equippedAjiCostume.theme === theme && d.equippedAjiCostume.rarity === rarity) {
+        d.equippedAjiCostume = { theme, rarity: nextRarity };
+      }
+
+      AJI.Save.save();
+      return { ok: true, nextRarity, grantRes };
+    },
+
+    // 동물 악세사리 Lv.10 확정 승급
+    promoteAnimalCostume(animalId, part, theme, rarity) {
+      const d = AJI.Save.data;
+      const meta = this.getRarityMeta(rarity);
+      if (!meta.nextRarity) return { ok: false, reason: '이미 최고 등급(전설)입니다.' };
+      if ((d.ajiCoin || 0) < meta.promoteCost) {
+        return { ok: false, reason: `아지코인이 부족합니다 (🪙${meta.promoteCost.toLocaleString()} 필요).` };
+      }
+
+      const oldKey = this.makeAnimalKey(animalId, part, theme, rarity);
+      const item = d.ownedAnimalCostumes[oldKey];
+      if (!item || item.level < 10) {
+        return { ok: false, reason: 'Lv.10 달성 후 상위 승급이 가능합니다.' };
+      }
+
+      d.ajiCoin -= meta.promoteCost;
+
+      const leftover = item.extra || 0;
+      if (leftover > 0) {
+        d.ownedAnimalCostumes[oldKey] = { level: 1, exp: 0, extra: 0 };
+        if (leftover > 1) this.applyCopies(d.ownedAnimalCostumes[oldKey], leftover - 1);
+      } else {
+        delete d.ownedAnimalCostumes[oldKey];
+      }
+
+      const nextRarity = meta.nextRarity;
+      const grantRes = this.grantAnimalCostume(animalId, part, theme, nextRarity, 1);
+
+      const oa = d.ownedAnimals[animalId];
+      const eq = oa && oa.parts ? oa.parts[part] : null;
+      if (eq && eq.theme === theme && eq.rarity === rarity) {
+        oa.parts[part] = { theme, rarity: nextRarity };
+      }
+
+      AJI.Save.save();
+      return { ok: true, nextRarity, grantRes };
+    },
+
+    // 출전팀 7마리(21파츠) + 아지 본체(1파츠) = 총 22파츠 세트 효과 계산 (4 / 8 / 12 / 16)
+    getEquippedSetSummary() {
+      const d = AJI.Save.data;
+      const themeCounts = {};
+      let totalEquipped = 0;
+      let totalPartsAtkPct = 0;
+
+      // 1) 아지 본체 전신 (1파츠)
+      if (d.equippedAjiCostume && d.equippedAjiCostume.theme && d.equippedAjiCostume.rarity) {
+        const key = this.makeAjiKey(d.equippedAjiCostume.theme, d.equippedAjiCostume.rarity);
+        const entry = d.ownedAjiCostumes[key];
+        if (entry) {
+          totalEquipped++;
+          themeCounts[d.equippedAjiCostume.theme] = (themeCounts[d.equippedAjiCostume.theme] || 0) + 1;
+          totalPartsAtkPct += this.getAtkBonus(d.equippedAjiCostume.rarity, entry.level);
+        }
+      }
+
+      // 2) 출전팀 7마리 × 3파츠 (21파츠)
+      (d.deck || []).forEach(aid => {
+        const oa = d.ownedAnimals[aid];
+        if (!oa || !oa.parts) return;
+        ['head', 'face', 'back'].forEach(part => {
+          const eq = oa.parts[part];
+          if (!eq || !eq.theme || !eq.rarity) return;
+          const key = this.makeAnimalKey(aid, part, eq.theme, eq.rarity);
+          const entry = d.ownedAnimalCostumes[key];
+          if (entry) {
+            totalEquipped++;
+            themeCounts[eq.theme] = (themeCounts[eq.theme] || 0) + 1;
+            totalPartsAtkPct += this.getAtkBonus(eq.rarity, entry.level) * 0.5;
+          }
+        });
+      });
+
+      // 3) 4 / 8 / 12 / 16 세트 보너스 집계 (복수 테마 동시 발동 지원)
+      let setDmgPct = 0;
+      let setSpdPct = 0;
+      const activeSets = [];
+      const themeProgress = [];
+
+      Object.entries(themeCounts)
+        .sort((a, b) => b[1] - a[1])
+        .forEach(([themeId, cnt]) => {
+          const tInfo = this.getTheme(themeId);
+          let highestTier = 0;
+          AJI.COSTUME_SET_TIERS.forEach(tier => {
+            if (cnt >= tier.count) {
+              highestTier = tier.count;
+              if (tier.stat === 'allDmgPct') setDmgPct += tier.val;
+              else if (tier.stat === 'allSpdPct') setSpdPct += tier.val;
+            }
+          });
+          themeProgress.push({ themeId, name: tInfo.name, icon: tInfo.icon, count: cnt, highestTier });
+          if (highestTier > 0) {
+            activeSets.push(`${tInfo.icon}${tInfo.name} ${highestTier}세트(${cnt}/22)`);
+          }
+        });
+
+      return {
+        totalEquipped,
+        maxParts: 22,
+        themeCounts,
+        themeProgress,
+        activeSets,
+        totalPartsAtkPct,
+        setDmgPct,
+        setSpdPct
+      };
+    }
+  };
+
+  /* ==========================================================================
+     8. 아웃게임 영구 보너스 & 전투 공식 계산기 (22파츠 코스튬 + 애착보물 통합)
      ========================================================================== */
   AJI.getTier = function (level) {
     if (level >= 8) return 3;
@@ -481,6 +1025,7 @@
     let ajiBuffBonus = (d.ajiBuffLv - 1) * 0.05;
     let ajiDmgPct = 0;
 
+    // 1) 애착보물 전체 패시브 합산
     AJI.TREASURES.forEach(tr => {
       const own = d.ownedTreasures[tr.id];
       if (!own) return;
@@ -492,25 +1037,10 @@
       else if (tr.stat === 'ajiDmgPct') ajiDmgPct += val;
     });
 
-    const themeCounts = {};
-    if (d.equippedAjiCostume) {
-      themeCounts[d.equippedAjiCostume] = (themeCounts[d.equippedAjiCostume] || 0) + 1;
-      const cTheme = AJI.COSTUME_THEMES.find(t => t.id === d.equippedAjiCostume);
-      if (cTheme) allDmgPct += cTheme.atkPct;
-    }
-    d.deck.forEach(aid => {
-      const oa = d.ownedAnimals[aid];
-      if (oa && oa.costume) {
-        themeCounts[oa.costume] = (themeCounts[oa.costume] || 0) + 1;
-        const cTheme = AJI.COSTUME_THEMES.find(t => t.id === oa.costume);
-        if (cTheme) allDmgPct += cTheme.atkPct * 0.5;
-      }
-    });
-    Object.values(themeCounts).forEach(cnt => {
-      if (cnt >= 2) allDmgPct += 0.10;
-      if (cnt >= 4) allSpdPct += 0.15;
-      if (cnt >= 6) allDmgPct += 0.30;
-    });
+    // 2) 22파츠 코스튬 개별 보너스 + 4/8/12/16 세트 보너스 합산
+    const cosSum = AJI.Costume.getEquippedSetSummary();
+    allDmgPct += cosSum.totalPartsAtkPct + cosSum.setDmgPct;
+    allSpdPct += cosSum.setSpdPct;
 
     return {
       allDmgPct, allSpdPct, startGoldBonus,
@@ -537,11 +1067,12 @@
   };
 
   /* ==========================================================================
-     8. 자동 이미지 로더 + 투명 여백 자동 감지(computeTrim)
+     9. 자동 이미지 로더 + 투명 여백 자동 감지(computeTrim) + 파츠 지연 로더
      ========================================================================== */
   AJI.Assets = {
     version: 0,
-    folder: { bg: {}, boss: {}, ajiCostumes: {}, animals: {}, common: {} },
+    folder: { bg: {}, boss: {}, ajiCostumes: {}, animals: {}, common: {}, parts: {} },
+    partTried: {},
     custom: { bg: null, tile: null, aji: null, boss: null, animals: {} },
     listeners: [],
 
@@ -551,7 +1082,6 @@
       this.listeners.forEach(fn => { try { fn(); } catch (e) {} });
     },
 
-    // PNG 주변의 빈 투명 여백을 자동 감지해 캐릭터 본체 영역만 깔끔히 추출
     computeTrim(img, allowTrim = true) {
       if (!allowTrim || !img || !img.naturalWidth || !img.naturalHeight) return;
       try {
@@ -591,9 +1121,7 @@
             img._trim = { sx, sy, sw: tw, sh: th };
           }
         }
-      } catch (e) {
-        // file:// 로컬 실행 환경에서 보안 제약 시 원본 그대로 사용
-      }
+      } catch (e) {}
     },
 
     tryLoadAny(urls, onOk, allowTrim = true) {
@@ -621,6 +1149,7 @@
       this.tryLoadAny(['images/common/sym_coin.png', 'images/sym_coin.png'], img => { this.folder.common.sym_coin = img; }, true);
       this.tryLoadAny(['images/common/sym_joker.png', 'images/sym_joker.png'], img => { this.folder.common.sym_joker = img; }, true);
 
+      // 아지 전신 코스튬 9종 자동 스캔
       AJI.COSTUME_THEMES.forEach(t => {
         this.tryLoadAny([
           `images/common/aji_${t.id}.png`,
@@ -631,7 +1160,6 @@
 
       for (let ch = 1; ch <= 10; ch++) {
         const p = String(ch).padStart(2, '0');
-        // 배경은 여백 크롭하지 않고 꽉 채움(allowTrim = false)
         this.tryLoadAny([`images/common/bg_ch${p}.png`, `images/bg_ch${p}.png`], img => { this.folder.bg[ch] = img; }, false);
         this.tryLoadAny([`images/common/boss_ch${p}.png`, `images/boss_ch${p}.png`], img => { this.folder.boss[ch] = img; }, true);
       }
@@ -646,13 +1174,28 @@
       });
     },
 
+    // 추후 images/costumes/{animalId}_{theme}_{part}.png 추가 시 자동 레이어 로드
+    getAnimalPartImg(animalId, theme, part) {
+      if (!animalId || !theme || !part) return null;
+      const k = `${animalId}_${theme}_${part}`;
+      if (this.folder.parts[k]) return this.folder.parts[k];
+      if (!this.partTried[k]) {
+        this.partTried[k] = true;
+        this.tryLoadAny([`images/costumes/${animalId}_${theme}_${part}.png`], img => {
+          this.folder.parts[k] = img;
+        }, false);
+      }
+      return null;
+    },
+
     getBg(chapter = 1) { return this.custom.bg || this.folder.bg[chapter] || null; },
     getTile() { return this.custom.tile || this.folder.common.tile || null; },
     getBoss(chapter = 1) { return this.custom.boss || this.folder.boss[chapter] || null; },
     getAji() {
       if (this.custom.aji) return this.custom.aji;
-      const cos = AJI.Save.data.equippedAjiCostume;
-      if (cos && this.folder.ajiCostumes[cos]) return this.folder.ajiCostumes[cos];
+      const eq = AJI.Save.data.equippedAjiCostume;
+      const themeId = typeof eq === 'string' ? eq : (eq && eq.theme ? eq.theme : '');
+      if (themeId && this.folder.ajiCostumes[themeId]) return this.folder.ajiCostumes[themeId];
       return this.folder.common.aji || null;
     },
     getAnimal(aid, tier) {
@@ -663,10 +1206,9 @@
   };
 
   /* ==========================================================================
-     9. 고화질 이미지 Fit 헬퍼 & 공유 벡터 스프라이트 렌더러
+     10. 고화질 이미지 Fit 헬퍼 & 공유 벡터 스프라이트 렌더러 (파츠 레이어 합성 포함)
      ========================================================================== */
   AJI.Sprites = {
-    // 비율을 유지하면서 투명 여백 없이 목표 박스에 초선명하게 맞춰 그리기
     drawImageFit(ctx, img, dx, dy, boxW, boxH, alignBottom = false) {
       if (!img || !img.naturalWidth || !img.naturalHeight) return;
       const t = img._trim || { sx: 0, sy: 0, sw: img.naturalWidth, sh: img.naturalHeight };
@@ -678,6 +1220,15 @@
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(img, t.sx, t.sy, t.sw, t.sh, ox, oy, dw, dh);
+    },
+
+    drawEquippedAnimalPartLayer(ctx, animalId, part, dx, dy, boxW, boxH, alignBottom = false) {
+      const eq = AJI.Save.data.ownedAnimals?.[animalId]?.parts?.[part];
+      if (!eq || !eq.theme) return;
+      const partImg = AJI.Assets.getAnimalPartImg(animalId, eq.theme, part);
+      if (partImg) {
+        this.drawImageFit(ctx, partImg, dx, dy, boxW, boxH, alignBottom);
+      }
     },
 
     drawSpecialSymbol(ctx, symId, size) {
@@ -872,8 +1423,8 @@
       ctx.restore();
     },
 
-    // HD 초선명 심볼 캔버스 (모바일 Retina 3x에서도 흐려지지 않음!)
-    createSymbolCanvas(symId, tier = 1, px = 52) {
+    // HD 초선명 심볼 캔버스 (+ 추후 동물 파츠 PNG 존재 시 등→본체→얼굴→머리 순 자동 레이어 합성)
+    createSymbolCanvas(symId, tier = 1, px = 52, withParts = false) {
       const dpr = Math.max(window.devicePixelRatio || 1, 2.5);
       const realPx = Math.min(256, Math.max(144, Math.round(px * dpr)));
       const c = document.createElement('canvas');
@@ -886,13 +1437,23 @@
       if (symId === 'coin' || symId === 'joker') {
         this.drawSpecialSymbol(g, symId, realPx);
       } else {
+        const pad = Math.round(realPx * 0.02);
+        const box = realPx - pad * 2;
+        if (withParts) this.drawEquippedAnimalPartLayer(g, symId, 'back', pad, pad, box, box, false);
+
         const img = AJI.Assets.getAnimal(symId, tier);
         if (img) {
-          const pad = Math.round(realPx * 0.02);
-          this.drawImageFit(g, img, pad, pad, realPx - pad * 2, realPx - pad * 2, false);
+          this.drawImageFit(g, img, pad, pad, box, box, false);
         } else {
+          g.save();
           g.translate(realPx / 2, realPx * 0.92);
           this.drawDefaultAnimal(g, symId, tier, realPx * 0.88);
+          g.restore();
+        }
+
+        if (withParts) {
+          this.drawEquippedAnimalPartLayer(g, symId, 'face', pad, pad, box, box, false);
+          this.drawEquippedAnimalPartLayer(g, symId, 'head', pad, pad, box, box, false);
         }
       }
       return c;
