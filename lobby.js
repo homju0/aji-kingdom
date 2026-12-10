@@ -1,6 +1,6 @@
 /* ============================================================================
    《아지왕국 원정대》 lobby.js
-   (로비 우선 시작 + 테스트 계정 대량 재화 + 편성 화면 상세 스탯/진화표 강화)
+   (편성 대표 이미지 겹침 완전 수정 + 1~3단 진화 미리보기 + 상단 재화 바 겹침 수정)
    ============================================================================ */
 (() => {
   'use strict';
@@ -33,6 +33,31 @@
         font-family: 'Jua', 'Noto Sans KR', 'Malgun Gothic', sans-serif !important;
         letter-spacing: 0.2px;
       }
+      /* 상단 로비 바: 6자리 재화 + 이미지 버튼이 모바일에서 절대 겹치지 않도록 최적화 */
+      #lobby-top-bar {
+        padding: 0 7px !important;
+        gap: 4px !important;
+      }
+      .lobby-brand {
+        font-size: 12px !important;
+        white-space: nowrap !important;
+        flex-shrink: 0 !important;
+      }
+      .lobby-currencies {
+        gap: 3px !important;
+        min-width: 0 !important;
+        flex-shrink: 1 !important;
+      }
+      .lobby-currencies .hud-pill {
+        font-size: 9.5px !important;
+        padding: 1.5px 4.5px !important;
+      }
+      #btn-lobby-img {
+        font-size: 9px !important;
+        padding: 2.5px 5px !important;
+        flex-shrink: 0 !important;
+      }
+
       .lobby-hero-box {
         display: flex;
         align-items: center;
@@ -54,7 +79,47 @@
         overflow: hidden;
         flex-shrink: 0;
       }
-      .lobby-aji-frame canvas { width: 96%; height: 96%; object-fit: contain; }
+      .lobby-aji-frame canvas { width: 96%; height: 96%; object-fit: contain; display: block; }
+
+      /* 편성 화면 선택 동물 대표 액자 (겹침 완벽 방지 + 전신 100% 표시) */
+      .team-sel-thumb {
+        width: 82px;
+        height: 82px;
+        border-radius: 12px;
+        background: radial-gradient(circle at 50% 48%, #252f4d, #0d1220);
+        border: 2px solid #facc15;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        flex-shrink: 0;
+        position: relative;
+        box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.55);
+      }
+      .team-sel-thumb.locked {
+        border-style: dashed;
+        border-color: #64748b;
+      }
+      .team-sel-thumb canvas {
+        width: 94% !important;
+        height: 94% !important;
+        max-width: 100% !important;
+        max-height: 100% !important;
+        object-fit: contain !important;
+        display: block;
+      }
+      .team-sel-tier-tag {
+        position: absolute;
+        bottom: 2px;
+        right: 3px;
+        font-size: 8.5px;
+        background: rgba(0, 0, 0, 0.82);
+        color: #fde047;
+        padding: 0.5px 4px;
+        border-radius: 4px;
+        pointer-events: none;
+      }
+
       .ch-nav-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
       .ch-arrow-btn {
         width: 32px; height: 32px; border-radius: 9px;
@@ -83,7 +148,7 @@
         position: relative; cursor: pointer; overflow: hidden;
       }
       .deck-mini-slot.active { border-color: #38bdf8; box-shadow: 0 0 8px rgba(56, 189, 248, 0.75); }
-      .deck-mini-slot canvas { width: 94%; height: 94%; object-fit: contain; }
+      .deck-mini-slot canvas { width: 94%; height: 94%; object-fit: contain; display: block; }
       .deck-mini-lv {
         position: absolute; bottom: 1px; right: 2px; font-size: 8.5px;
         background: rgba(0, 0, 0, 0.82); color: #fde047; padding: 0 2px; border-radius: 3px;
@@ -97,8 +162,8 @@
       .roster-card.in-deck { border-color: #facc15; background: rgba(120, 53, 15, 0.28); }
       .roster-card.selected { border-color: #38bdf8; box-shadow: 0 0 8px rgba(56, 189, 248, 0.65); }
       .roster-card.locked { opacity: 0.48; filter: grayscale(0.8); }
-      .roster-thumb { width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; }
-      .roster-thumb canvas { width: 100%; height: 100%; object-fit: contain; }
+      .roster-thumb { width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+      .roster-thumb canvas { width: 100%; height: 100%; object-fit: contain; display: block; }
       .tag-chip {
         display: inline-block; font-size: 9px; padding: 1px 5px; border-radius: 99px;
         background: rgba(255, 255, 255, 0.12); color: #e2e8f0;
@@ -120,11 +185,18 @@
       }
       .team-evo-box {
         background: rgba(15, 23, 42, 0.72);
-        border: 1px solid rgba(230, 184, 76, 0.28);
+        border: 1.5px solid rgba(230, 184, 76, 0.28);
         border-radius: 8px;
         padding: 5px 4px;
         text-align: center;
         font-size: 10px;
+        cursor: pointer;
+        transition: border-color 0.12s, background 0.12s;
+      }
+      .team-evo-box.active-preview {
+        border-color: #fde047;
+        background: rgba(217, 119, 6, 0.28);
+        box-shadow: 0 0 8px rgba(250, 204, 21, 0.35);
       }
       .team-skill-box {
         background: rgba(15, 23, 42, 0.8);
@@ -268,6 +340,7 @@
     currentTab: 'stage',
     selectedDeckSlot: 0,
     selectedRosterId: 'bear',
+    previewTier: 1,
     lastGachaTitle: '',
     lastGachaResults: null,
 
@@ -458,7 +531,7 @@
     },
 
     /* ------------------------------------------------------------------------
-       TAB 2: 🐾 편성 (상세 스탯·1~3단 진화표·고유 스킬 + 7마리 편성 & 코스튬)
+       TAB 2: 🐾 편성 (겹침 없는 82px 전신 액자 + 1~3단 진화 미리보기 + 상세 스탯)
        ------------------------------------------------------------------------ */
     renderTeamTab(box) {
       const d = AJI.Save.data;
@@ -484,6 +557,7 @@
         slot.appendChild(tag);
         slot.onclick = () => {
           this.selectedDeckSlot = idx;
+          if (this.selectedRosterId !== aid) this.previewTier = 1;
           this.selectedRosterId = aid;
           this.renderTab();
         };
@@ -491,7 +565,7 @@
       });
       box.appendChild(deckCard);
 
-      // 선택된 동물 상세 정보 카드 (모든 전투 스탯 + 1/2/3단 진화표 + 스킬 설명)
+      // 선택된 동물 상세 정보 카드
       const aid = this.selectedRosterId;
       const def = AJI.ANIMALS[aid] || AJI.ANIMALS.bear;
       const own = d.ownedAnimals[aid];
@@ -500,6 +574,7 @@
       const cardBonus = (cardLv - 1) * 2;
       const elemClass = def.element === 'Magic' ? 'elem-magic' : (def.element === 'Utility' ? 'elem-util' : 'elem-phys');
       const rngStr = def.range[0] === def.range[2] ? `${def.range[0]}칸` : `${def.range[0]}~${def.range[2]}칸`;
+      const pTier = this.previewTier || 1;
 
       const detailCard = document.createElement('div');
       detailCard.className = 'lobby-card';
@@ -519,11 +594,12 @@
             <div style="color:#fde047; font-size:11.5px;">+${cardBonus} 공</div>
           </div>
         </div>
-        <div class="team-evo-grid">
+        <div class="team-evo-grid" id="team-evo-preview-row">
           ${[0, 1, 2].map(idx => {
             const dmgVal = def.dmg[idx] > 0 ? `${def.dmg[idx] + cardBonus}` : '오라/지원';
+            const activeCls = pTier === idx + 1 ? ' active-preview' : '';
             return `
-              <div class="team-evo-box">
+              <div class="team-evo-box${activeCls}" data-tier="${idx + 1}" title="탭하여 ${idx + 1}단계 외형 미리보기">
                 <div style="font-size:9px; color:#94a3b8;">${idx + 1}단 (${idx === 0 ? 'Lv.1~4' : (idx === 1 ? 'Lv.5~7' : 'Lv.8~10')})</div>
                 <div style="color:#fde68a; margin:1px 0;">${def.names[idx]}</div>
                 <div style="font-size:9.5px; color:#cbd5e1;">⚔️ ${dmgVal}</div>
@@ -552,13 +628,16 @@
 
         detailCard.innerHTML = `
           <div style="display:flex; gap:10px; align-items:center;">
-            <div id="team-sel-thumb" style="width:62px; height:62px; background:#0f172a; border:2px solid #facc15; border-radius:10px; display:flex; align-items:center; justify-content:center; flex-shrink:0;"></div>
-            <div style="flex:1; display:flex; flex-direction:column; gap:4px;">
+            <div id="team-sel-thumb" class="team-sel-thumb">
+              <span class="team-sel-tier-tag">${pTier}단</span>
+            </div>
+            <div style="flex:1; min-width:0; display:flex; flex-direction:column; gap:5px;">
               <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
-                <span style="font-size:14.5px; color:#fde047;">${def.name}</span>
+                <span style="font-size:15px; color:#fde047;">${def.names[pTier - 1]}</span>
                 <span style="font-size:11.5px; color:#7dd3fc;">카드 Lv.${own.level}</span>
                 <span class="elem-badge ${elemClass}" style="font-size:9px;">${def.elementKo}</span>
               </div>
+              <div style="font-size:10px; color:#94a3b8;">아래 1~3단 카드를 누르면 진화 모습을 크게 볼 수 있어요!</div>
               <div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">
                 <button class="mini-action-btn green" id="btn-card-up" ${canUp ? '' : 'disabled'}>
                   ⬆️ 레벨업 (${own.cards}/${needCards}장 · 🪙${coinCost})
@@ -578,7 +657,9 @@
             ✨ 발동 세트 효과: ${setList.length ? setList.join(' / ') : '없음 (동일 테마 2/4/6명 착용 시 발동)'}
           </div>
         `;
-        detailCard.querySelector('#team-sel-thumb').appendChild(AJI.Sprites.createSymbolCanvas(aid, 1, 60));
+
+        const thumbEl = detailCard.querySelector('#team-sel-thumb');
+        thumbEl.insertBefore(AJI.Sprites.createSymbolCanvas(aid, pTier, 84), thumbEl.firstChild);
 
         detailCard.querySelector('#btn-card-up').onclick = () => {
           if (own.cards < needCards || d.ajiCoin < coinCost) return;
@@ -606,10 +687,12 @@
       } else {
         detailCard.innerHTML = `
           <div style="display:flex; gap:10px; align-items:center;">
-            <div id="team-sel-thumb" style="width:62px; height:62px; background:#0f172a; border:2px dashed #64748b; border-radius:10px; display:flex; align-items:center; justify-content:center; flex-shrink:0;"></div>
-            <div style="flex:1; display:flex; flex-direction:column; gap:4px;">
-              <div style="display:flex; align-items:center; gap:5px;">
-                <span style="font-size:14px; color:#cbd5e1;">🔒 ${def.name} (미보유)</span>
+            <div id="team-sel-thumb" class="team-sel-thumb locked">
+              <span class="team-sel-tier-tag">${pTier}단</span>
+            </div>
+            <div style="flex:1; min-width:0; display:flex; flex-direction:column; gap:5px;">
+              <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+                <span style="font-size:14.5px; color:#cbd5e1;">🔒 ${def.names[pTier - 1]} (미보유)</span>
                 <span class="elem-badge ${elemClass}" style="font-size:9px;">${def.elementKo}</span>
               </div>
               <button class="mini-action-btn" id="btn-go-shop-animal" style="align-self:flex-start;">🎁 상점 동물 뽑기로 해금</button>
@@ -617,9 +700,19 @@
           </div>
           ${evoHtml}
         `;
-        detailCard.querySelector('#team-sel-thumb').appendChild(AJI.Sprites.createSymbolCanvas(aid, 1, 60));
+        const thumbEl = detailCard.querySelector('#team-sel-thumb');
+        thumbEl.insertBefore(AJI.Sprites.createSymbolCanvas(aid, pTier, 84), thumbEl.firstChild);
         detailCard.querySelector('#btn-go-shop-animal').onclick = () => this.open('shop');
       }
+
+      // 1단 / 2단 / 3단 진화 카드 클릭 시 위 82px 액자에서 외형 미리보기 전환
+      detailCard.querySelectorAll('.team-evo-box').forEach(el => {
+        el.addEventListener('click', () => {
+          this.previewTier = parseInt(el.dataset.tier, 10) || 1;
+          this.renderTab();
+        });
+      });
+
       box.appendChild(detailCard);
 
       // 전체 15종 동물 도감 리스트
@@ -658,6 +751,7 @@
         `;
         cardEl.appendChild(meta);
         cardEl.onclick = () => {
+          if (this.selectedRosterId !== id) this.previewTier = 1;
           this.selectedRosterId = id;
           this.renderTab();
         };
