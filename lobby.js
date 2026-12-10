@@ -1,8 +1,9 @@
 /* ============================================================================
-   《아지왕국 원정대》 lobby.js (4단계 경량화 버전)
-   - 상점/소환 팝업은 shop.js(AJI.Shop / AJI.GachaPopup)로 완전 분리
-   - 사운드는 sound.js(AJI.Sound)로 통합 + 상단 🔊/🔇 토글 버튼 연동
-   - 로비 우선 시작, 챕터/스테이지 선택, 편성·3파츠 악세사리, 아지 옷장, 앨범 담당
+   《아지왕국 원정대》 lobby.js (따뜻한 동화 목재 & 크림 양피지 UI 개편본)
+   - 상단 재화 자동 축약(99.9만 / 100만)으로 모바일 겹침 영구 해결
+   - 전체 폰트·버튼 확대 + 크림 양피지·오크 목재 카드 + 말랑한 3D 젤리 버튼
+   - 로비 메인 하단 여백 해소 (원정 수집 현황 & 빠른 이동 카드 추가)
+   - 상점(shop.js) · 사운드(sound.js) · 3파츠 악세사리 · 아지 옷장 · 앨범 100% 연동
    ============================================================================ */
 (() => {
   'use strict';
@@ -19,8 +20,25 @@
     }
   }
 
+  // 모바일 상단 바 겹침 방지를 위한 한글 단위 축약 포맷터 (예: 999,999 → 99.9만 / 1,000,294 → 100만)
+  function formatShortNum(val) {
+    const n = Math.floor(Number(val) || 0);
+    if (n >= 100000000) {
+      const v = Math.floor(n / 10000000) / 10;
+      return `${v % 1 === 0 ? v.toFixed(0) : v.toFixed(1)}억`;
+    }
+    if (n >= 1000000) {
+      return `${Math.floor(n / 10000).toLocaleString()}만`;
+    }
+    if (n >= 10000) {
+      const v = Math.floor(n / 1000) / 10;
+      return `${v % 1 === 0 ? v.toFixed(0) : v.toFixed(1)}만`;
+    }
+    return n.toLocaleString();
+  }
+
   /* ==========================================================================
-     1. 둥근 한글 폰트(Jua) & 로비 전용 스타일 자동 주입
+     1. 동화 목재 & 크림 양피지 로비 전용 CSS 자동 주입
      ========================================================================== */
   function injectLobbyFontAndCSS() {
     if (!document.getElementById('aji-rounded-font')) {
@@ -31,7 +49,9 @@
       document.head.appendChild(link);
     }
 
-    if (document.getElementById('aji-lobby-extra-css')) return;
+    const old = document.getElementById('aji-lobby-extra-css');
+    if (old) old.remove();
+
     const style = document.createElement('style');
     style.id = 'aji-lobby-extra-css';
     style.textContent = `
@@ -40,89 +60,98 @@
         letter-spacing: 0.2px;
       }
 
-      /* 상단 로비 바 겹침 방지 & 사운드 버튼 정리 */
-      #lobby-top-bar { padding: 0 7px !important; gap: 4px !important; }
-      .lobby-brand { font-size: 11.5px !important; white-space: nowrap !important; flex-shrink: 0 !important; }
-      .lobby-currencies { gap: 3px !important; min-width: 0 !important; flex-shrink: 1 !important; }
-      .lobby-currencies .hud-pill { font-size: 9px !important; padding: 1.5px 4px !important; }
+      /* 상단 로비 바: 축약 재화 + 큼직한 버튼 겹침 0% */
+      #lobby-top-bar { padding: 0 8px !important; gap: 5px !important; }
+      .lobby-brand { font-size: 13.5px !important; white-space: nowrap !important; flex-shrink: 0 !important; }
+      .lobby-currencies { gap: 4px !important; min-width: 0 !important; flex-shrink: 1 !important; }
+      .lobby-currencies .hud-pill { font-size: 11px !important; padding: 2px 7px !important; }
       #btn-lobby-sound {
-        background: linear-gradient(180deg, #334155, #1e293b);
-        color: #fef08a; border: 1px solid #64748b;
-        font-size: 10px !important; padding: 2px 5px !important; flex-shrink: 0 !important;
+        background: linear-gradient(180deg, #b57a49 0%, #7d4c24 100%);
+        color: #fff4b8; border: 2px solid #f0ca96;
+        font-size: 13px !important; height: 28px !important; padding: 0 7px !important; flex-shrink: 0 !important;
       }
-      #btn-lobby-sound.muted { opacity: 0.6; color: #94a3b8; }
-      #btn-lobby-img { font-size: 9px !important; padding: 2.5px 5px !important; flex-shrink: 0 !important; }
+      #btn-lobby-sound.muted { opacity: 0.62; color: #e2cbb4; }
+      #btn-lobby-img {
+        font-size: 11px !important; height: 28px !important; padding: 0 7px !important; flex-shrink: 0 !important;
+      }
 
+      /* 아지 대장 히어로 카드 (따뜻한 오크 목재 + 황금 크림 액자) */
       .lobby-hero-box {
-        display: flex; align-items: center; gap: 10px;
-        background: linear-gradient(135deg, rgba(61, 35, 76, 0.92), rgba(24, 28, 48, 0.96));
-        border: 1.5px solid rgba(250, 204, 21, 0.55); border-radius: 14px; padding: 10px;
+        display: flex; align-items: center; gap: 12px;
+        background: linear-gradient(145deg, #8b542b 0%, #693c1e 60%, #522d15 100%);
+        border: 2.5px solid #f2c46d; border-radius: 18px; padding: 12px;
+        box-shadow: 0 4px 0 rgba(78, 41, 18, 0.45), 0 8px 18px rgba(74, 40, 16, 0.22), inset 0 2px 0 rgba(255, 244, 210, 0.3);
       }
       .lobby-aji-frame {
-        width: 82px; height: 82px; border-radius: 14px;
-        background: radial-gradient(circle at 50% 45%, #3b2d54, #141726);
-        border: 2px solid #facc15;
+        width: 90px; height: 90px; border-radius: 16px;
+        background: radial-gradient(circle at 50% 45%, #fff9ea 0%, #ebd09c 100%);
+        border: 3px solid #ffd85c;
+        box-shadow: inset 0 2px 6px rgba(138, 82, 34, 0.32), 0 3px 8px rgba(42, 18, 6, 0.4);
         display: flex; align-items: center; justify-content: center;
         overflow: hidden; flex-shrink: 0;
       }
       .lobby-aji-frame canvas { width: 96%; height: 96%; object-fit: contain; display: block; }
 
+      /* 편성 대표 동물 액자 (크림 방석 프레임) */
       .team-sel-thumb {
-        width: 82px; height: 82px; border-radius: 12px;
-        background: radial-gradient(circle at 50% 48%, #252f4d, #0d1220);
-        border: 2px solid #facc15;
+        width: 88px; height: 88px; border-radius: 14px;
+        background: radial-gradient(circle at 50% 48%, #fff9eb 0%, #e8ca94 100%);
+        border: 3px solid #ffd85c;
         display: flex; align-items: center; justify-content: center;
         overflow: hidden; flex-shrink: 0; position: relative;
-        box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.55);
+        box-shadow: inset 0 2px 6px rgba(138, 82, 34, 0.28), 0 3px 8px rgba(42, 18, 6, 0.35);
       }
-      .team-sel-thumb.locked { border-style: dashed; border-color: #64748b; }
+      .team-sel-thumb.locked { border-style: dashed; border-color: #c8ad8d; opacity: 0.78; }
       .team-sel-thumb canvas {
         width: 96% !important; height: 96% !important;
         max-width: 100% !important; max-height: 100% !important;
         object-fit: contain !important; display: block;
       }
       .team-sel-tier-tag {
-        position: absolute; bottom: 2px; right: 3px; font-size: 8.5px;
-        background: rgba(0, 0, 0, 0.82); color: #fde047; padding: 0.5px 4px; border-radius: 4px;
+        position: absolute; bottom: 2px; right: 3px; font-size: 10px;
+        background: rgba(66, 34, 15, 0.9); color: #ffe47a; padding: 1px 5px; border-radius: 6px;
         pointer-events: none;
       }
 
-      /* 편성 내부 서브탭 */
+      /* 편성 내부 서브탭 (목재 레일 + 꿀빛 활성 버튼) */
       .sub-tab-row {
         display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
-        background: rgba(12, 16, 30, 0.8); padding: 4px; border-radius: 11px;
-        border: 1.5px solid rgba(230, 184, 76, 0.3);
+        background: linear-gradient(180deg, #5c351c 0%, #462613 100%);
+        padding: 5px; border-radius: 14px;
+        border: 2px solid #dfa960;
+        box-shadow: inset 0 2px 5px rgba(24, 10, 2, 0.45);
       }
       .sub-tab-btn {
-        height: 34px; border-radius: 8px; border: 1.5px solid transparent;
-        background: transparent; color: #94a3b8; font-size: 12px;
-        cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px;
+        height: 38px; border-radius: 10px; border: 2px solid transparent;
+        background: transparent; color: #f0d7b8; font-size: 13.5px;
+        cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 5px;
         position: relative;
       }
       .sub-tab-btn.active {
-        background: linear-gradient(180deg, #b45309, #78350f);
-        border-color: #fde047; color: #fffbeb;
-        box-shadow: 0 2px 8px rgba(245, 158, 11, 0.35);
+        background: linear-gradient(180deg, #ffda47 0%, #e59312 100%);
+        border-color: #fff7c2; color: #451e03;
+        box-shadow: 0 2.5px 0 #8a4305;
       }
       .promo-dot {
-        display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+        display: inline-block; width: 8px; height: 8px; border-radius: 50%;
         background: #f43f5e; box-shadow: 0 0 6px #fb7185;
       }
 
-      /* 3파츠 악세사리 장착 무대 */
+      /* 3파츠 악세사리 장착 무대 (포근한 크림-목재 스튜디오) */
       .acc-stage-wrap {
-        background: radial-gradient(circle at 50% 52%, rgba(49, 36, 78, 0.92), rgba(14, 18, 34, 0.96));
-        border: 1.5px solid rgba(250, 204, 21, 0.45);
-        border-radius: 14px; padding: 10px 8px;
-        display: flex; flex-direction: column; align-items: center; gap: 8px;
+        background: linear-gradient(180deg, #7d4c2c 0%, #59331c 100%);
+        border: 2.5px solid #ecc07a;
+        border-radius: 16px; padding: 12px 10px;
+        display: flex; flex-direction: column; align-items: center; gap: 10px;
+        box-shadow: 0 4px 0 rgba(78, 41, 18, 0.4);
       }
-      .acc-diagram { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+      .acc-diagram { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 9px; }
       .acc-mid-row { width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; }
       .acc-center-frame {
-        width: 114px; height: 114px; border-radius: 16px;
-        background: radial-gradient(circle at 50% 45%, #2d3861, #0d1222);
-        border: 2.5px solid #facc15;
-        box-shadow: 0 0 18px rgba(250, 204, 21, 0.28), inset 0 0 14px rgba(0, 0, 0, 0.65);
+        width: 120px; height: 120px; border-radius: 18px;
+        background: radial-gradient(circle at 50% 45%, #fffaf0 0%, #ecd09c 100%);
+        border: 3px solid #ffd85c;
+        box-shadow: 0 0 18px rgba(255, 216, 92, 0.35), inset 0 2px 8px rgba(138, 82, 34, 0.3);
         display: flex; align-items: center; justify-content: center;
         overflow: hidden; position: relative; flex-shrink: 0;
       }
@@ -131,206 +160,303 @@
         object-fit: contain !important; display: block;
       }
       .acc-center-name {
-        position: absolute; bottom: 2px; left: 50%; transform: translateX(-50%);
-        background: rgba(0, 0, 0, 0.8); color: #fef08a; font-size: 9px;
-        padding: 1px 6px; border-radius: 99px; white-space: nowrap;
+        position: absolute; bottom: 3px; left: 50%; transform: translateX(-50%);
+        background: rgba(66, 34, 15, 0.9); color: #fff4b8; font-size: 10.5px;
+        padding: 1px 8px; border-radius: 99px; white-space: nowrap;
       }
 
       .acc-part-slot {
-        width: 78px; height: 78px; border-radius: 12px;
-        background: rgba(12, 16, 28, 0.9);
-        border: 2px dashed rgba(148, 163, 184, 0.5);
+        width: 84px; height: 84px; border-radius: 14px;
+        background: linear-gradient(180deg, #fff8e8 0%, #edd4a6 100%);
+        border: 2.5px dashed #c48c4c;
         display: flex; flex-direction: column; align-items: center; justify-content: center;
         gap: 2px; cursor: pointer; position: relative; padding: 4px; text-align: center;
         transition: transform 0.12s, box-shadow 0.15s, border-color 0.15s; flex-shrink: 0;
+        color: #4a2711;
       }
       .acc-part-slot:active { transform: scale(0.95); }
       .acc-part-slot.selected-part {
-        box-shadow: 0 0 14px rgba(56, 189, 248, 0.85), inset 0 0 10px rgba(56, 189, 248, 0.28);
-        border-color: #38bdf8 !important; border-style: solid !important;
+        box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.45), 0 0 12px rgba(56, 189, 248, 0.7);
+        border-color: #0284c7 !important; border-style: solid !important;
       }
       .acc-part-slot.equipped { border-style: solid; }
-      .acc-part-slot.rarity-common { border-color: #4ade80; background: rgba(20, 48, 34, 0.72); }
-      .acc-part-slot.rarity-rare { border-color: #38bdf8; background: rgba(15, 39, 66, 0.76); }
-      .acc-part-slot.rarity-epic { border-color: #c084fc; background: rgba(48, 22, 74, 0.78); }
+      .acc-part-slot.rarity-common { border-color: #22c55e; background: linear-gradient(180deg, #f0fdf4, #bbf7d0); }
+      .acc-part-slot.rarity-rare { border-color: #0ea5e9; background: linear-gradient(180deg, #f0f9ff, #bae6fd); }
+      .acc-part-slot.rarity-epic { border-color: #a855f7; background: linear-gradient(180deg, #faf5ff, #e9d5ff); }
       .acc-part-slot.rarity-legendary {
-        border-color: #facc15;
-        background: linear-gradient(145deg, rgba(113, 63, 18, 0.78), rgba(45, 25, 10, 0.9));
-        box-shadow: 0 0 12px rgba(250, 204, 21, 0.4);
+        border-color: #f59e0b;
+        background: linear-gradient(145deg, #fefce8 0%, #fde047 100%);
+        box-shadow: 0 0 12px rgba(250, 204, 21, 0.55);
       }
-      .acc-slot-icon { font-size: 24px; line-height: 1; }
+      .acc-slot-icon { font-size: 26px; line-height: 1; }
       .acc-slot-img-wrap {
-        width: 42px; height: 42px; display: flex; align-items: center; justify-content: center;
-        overflow: hidden;
+        width: 46px; height: 46px; display: flex; align-items: center; justify-content: center; overflow: hidden;
       }
       .acc-slot-img-wrap canvas { width: 100%; height: 100%; object-fit: contain; display: block; }
-      .acc-slot-label { font-size: 9px; color: #cbd5e1; line-height: 1.1; white-space: nowrap; }
+      .acc-slot-label { font-size: 10px; color: #4a2711; line-height: 1.1; white-space: nowrap; }
       .acc-slot-lv {
-        position: absolute; bottom: 2px; right: 3px; font-size: 8.5px;
-        background: rgba(0, 0, 0, 0.85); color: #fde047; padding: 0 3px; border-radius: 4px;
+        position: absolute; bottom: 2px; right: 3px; font-size: 9.5px;
+        background: rgba(66, 34, 15, 0.92); color: #ffe47a; padding: 0 4px; border-radius: 5px;
       }
       .acc-slot-promo-badge {
-        position: absolute; top: -5px; right: -5px;
-        background: linear-gradient(180deg, #fde047, #d97706);
-        color: #291500; font-size: 8.5px; padding: 1px 4px; border-radius: 99px;
-        border: 1px solid #fffbeb; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.7); z-index: 3;
+        position: absolute; top: -6px; right: -5px;
+        background: linear-gradient(180deg, #ffe066, #d97706);
+        color: #421f04; font-size: 9.5px; padding: 1px 5px; border-radius: 99px;
+        border: 1.5px solid #fffbeb; box-shadow: 0 2px 5px rgba(0, 0, 0, 0.45); z-index: 3;
       }
 
-      /* 보유 코스튬/악세사리 인벤토리 카드 */
-      .cos-inv-list { display: flex; flex-direction: column; gap: 6px; }
+      /* 보유 코스튬/악세사리 인벤토리 카드 (밝은 크림 양피지 카드!) */
+      .cos-inv-list { display: flex; flex-direction: column; gap: 7px; }
       .cos-inv-card {
-        background: rgba(15, 20, 36, 0.92);
-        border: 1.5px solid rgba(148, 163, 184, 0.35);
-        border-radius: 11px; padding: 7px 8px;
-        display: flex; align-items: center; gap: 8px;
+        background: linear-gradient(180deg, #fffaf0 0%, #f5e2bf 100%);
+        border: 2px solid #d49f59;
+        border-radius: 13px; padding: 8px 9px;
+        display: flex; align-items: center; gap: 9px;
+        color: #42200a;
+        box-shadow: 0 2.5px 0 rgba(92, 52, 24, 0.35);
       }
-      .cos-inv-card.rarity-common { border-color: #4ade80; }
-      .cos-inv-card.rarity-rare { border-color: #38bdf8; }
-      .cos-inv-card.rarity-epic { border-color: #c084fc; background: rgba(38, 22, 58, 0.85); }
+      .cos-inv-card.rarity-common { border-color: #22c55e; }
+      .cos-inv-card.rarity-rare { border-color: #0ea5e9; }
+      .cos-inv-card.rarity-epic { border-color: #a855f7; background: linear-gradient(180deg, #fcf5ff 0%, #efe0ff 100%); }
       .cos-inv-card.rarity-legendary {
-        border-color: #facc15;
-        background: linear-gradient(135deg, rgba(84, 52, 14, 0.78), rgba(26, 18, 12, 0.94));
+        border-color: #f59e0b;
+        background: linear-gradient(135deg, #fffdf0 0%, #fef08a 100%);
       }
-      .cos-inv-card.is-equipped { box-shadow: 0 0 10px rgba(250, 204, 21, 0.45) inset; }
+      .cos-inv-card.is-equipped { box-shadow: 0 0 0 2px #f59e0b, 0 3px 10px rgba(245, 158, 11, 0.35); }
       .cos-inv-icon {
-        width: 48px; height: 48px; border-radius: 10px;
-        background: radial-gradient(circle at 50% 45%, rgba(255, 255, 255, 0.1), rgba(10, 14, 24, 0.92));
-        border: 1.5px solid rgba(255, 255, 255, 0.22);
+        width: 52px; height: 52px; border-radius: 11px;
+        background: radial-gradient(circle at 50% 45%, #ffffff, #ecd3a7);
+        border: 2px solid #d8a662;
         display: flex; align-items: center; justify-content: center;
-        font-size: 24px; flex-shrink: 0; overflow: hidden; padding: 2px;
+        font-size: 26px; flex-shrink: 0; overflow: hidden; padding: 2px;
       }
       .cos-inv-icon canvas { width: 100%; height: 100%; object-fit: contain; display: block; }
       .cos-inv-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
       .cos-exp-track {
-        width: 100%; height: 6px; background: rgba(0, 0, 0, 0.65);
-        border-radius: 99px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.14);
+        width: 100%; height: 7px; background: rgba(74, 42, 20, 0.22);
+        border-radius: 99px; overflow: hidden; border: 1px solid rgba(138, 82, 34, 0.35);
       }
-      .cos-exp-fill { height: 100%; background: linear-gradient(90deg, #38bdf8, #4ade80); }
+      .cos-exp-fill { height: 100%; background: linear-gradient(90deg, #38bdf8, #22c55e); }
       .cos-exp-fill.max { background: linear-gradient(90deg, #f59e0b, #fde047); }
       .cos-inv-actions { display: flex; flex-direction: column; gap: 4px; flex-shrink: 0; align-items: flex-end; }
       .promo-btn {
-        border-radius: 7px; border: 1.5px solid #fef08a;
-        background: linear-gradient(180deg, #eab308, #b45309);
-        color: #1f1200; padding: 4px 7px; font-size: 10px; cursor: pointer;
-        box-shadow: 0 0 8px rgba(250, 204, 21, 0.55); white-space: nowrap;
+        border-radius: 8px; border: 1.5px solid #fff5b8;
+        background: linear-gradient(180deg, #ffd447, #d97706);
+        color: #421f04; padding: 5px 8px; font-size: 11px; cursor: pointer;
+        box-shadow: 0 2px 0 #8a4305; white-space: nowrap;
       }
       .promo-btn:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
 
       .set-summary-box {
-        background: rgba(12, 18, 34, 0.85);
-        border: 1px solid rgba(74, 222, 128, 0.35);
-        border-radius: 10px; padding: 7px 9px; font-size: 10.5px;
-        display: flex; flex-direction: column; gap: 4px;
+        background: #fff7e6;
+        border: 2px solid #dfa960;
+        border-radius: 12px; padding: 8px 10px; font-size: 11.5px;
+        color: #4a2711;
+        display: flex; flex-direction: column; gap: 5px;
       }
       .set-tier-pills { display: flex; gap: 4px; flex-wrap: wrap; }
       .set-tier-pill {
-        font-size: 9px; padding: 1.5px 6px; border-radius: 99px;
-        background: rgba(148, 163, 184, 0.16); color: #94a3b8;
-        border: 1px solid rgba(148, 163, 184, 0.25);
+        font-size: 10px; padding: 2px 7px; border-radius: 99px;
+        background: #ecd7b2; color: #7a5230;
+        border: 1px solid #d1ae77;
       }
-      .set-tier-pill.on { background: rgba(34, 197, 94, 0.22); color: #86efac; border-color: #4ade80; }
+      .set-tier-pill.on { background: #dcfce7; color: #166534; border-color: #4ade80; }
 
-      .ch-nav-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+      /* 챕터 & 스테이지 선택 버튼 (크고 탱글한 크림-카라멜 버튼) */
+      .ch-nav-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
       .ch-arrow-btn {
-        width: 32px; height: 32px; border-radius: 9px;
-        border: 1.5px solid #e6b84c; background: #27223a; color: #fef08a;
-        font-size: 14px; cursor: pointer;
+        width: 38px; height: 38px; border-radius: 12px;
+        border: 2px solid #fff0b8;
+        background: linear-gradient(180deg, #b87b48 0%, #855027 100%);
+        color: #fff8de; font-size: 16px; cursor: pointer;
+        box-shadow: 0 3px 0 #4d2911;
       }
-      .ch-arrow-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+      .ch-arrow-btn:active:not(:disabled) { transform: translateY(2px); }
+      .ch-arrow-btn:disabled { opacity: 0.38; cursor: not-allowed; }
+
       .stage-pill-btn {
-        position: relative; background: rgba(15, 23, 42, 0.85);
-        border: 1.5px solid rgba(148, 163, 184, 0.38); border-radius: 10px;
-        padding: 7px 4px; color: #e2e8f0; font-size: 11.5px; cursor: pointer;
+        position: relative;
+        background: linear-gradient(180deg, #fff8e8 0%, #edd4a6 100%);
+        border: 2px solid #c9914e; border-radius: 12px;
+        padding: 9px 4px; color: #4a2711; font-size: 13.5px; cursor: pointer;
         display: flex; flex-direction: column; align-items: center; gap: 2px;
+        box-shadow: 0 3px 0 #8a5628;
+        transition: transform 0.1s;
       }
-      .stage-pill-btn.boss { border-color: rgba(248, 113, 113, 0.65); background: rgba(69, 10, 10, 0.45); }
+      .stage-pill-btn:active { transform: translateY(2px); }
+      .stage-pill-btn.boss {
+        border-color: #fb7185;
+        background: linear-gradient(180deg, #fff1f2 0%, #fecdd3 100%);
+        color: #881337;
+        box-shadow: 0 3px 0 #be123c;
+      }
       .stage-pill-btn.selected {
-        border-color: #fde047;
-        background: linear-gradient(180deg, rgba(217, 119, 6, 0.48), rgba(146, 64, 14, 0.72));
-        box-shadow: 0 0 10px rgba(250, 204, 21, 0.45); color: #fffbeb;
+        border-color: #fffbeb;
+        background: linear-gradient(180deg, #ffe266 0%, #f59e0b 100%);
+        box-shadow: 0 3px 0 #9a4a08, 0 0 12px rgba(255, 212, 59, 0.72);
+        color: #421d04;
       }
-      .stage-pill-btn.cleared::after { content: '✅'; position: absolute; top: 2px; right: 3px; font-size: 9px; }
-      .deck-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+      .stage-pill-btn.cleared::after { content: '✅'; position: absolute; top: 3px; right: 4px; font-size: 10px; }
+
+      .stage-info-parchment {
+        font-size: 12px; color: #4a2711;
+        background: #fff8e8;
+        border: 2px solid #dfad68;
+        border-radius: 12px; padding: 9px 10px; line-height: 1.5;
+      }
+
+      /* 출전 7마리 미니 방석 슬롯 */
+      .deck-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
       .deck-mini-slot {
-        aspect-ratio: 1 / 1; background: #101422;
-        border: 1.5px solid rgba(230, 184, 76, 0.4); border-radius: 8px;
+        aspect-ratio: 1 / 1;
+        background: radial-gradient(circle at 50% 42%, #fffaf0 0%, #ecd2a2 100%);
+        border: 2px solid #c88f4a; border-radius: 10px;
         display: flex; align-items: center; justify-content: center;
         position: relative; cursor: pointer; overflow: hidden;
+        box-shadow: inset 0 2px 4px rgba(138, 82, 34, 0.25);
       }
-      .deck-mini-slot.active { border-color: #38bdf8; box-shadow: 0 0 8px rgba(56, 189, 248, 0.75); }
+      .deck-mini-slot.active {
+        border-color: #0ea5e9;
+        box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.5), 0 0 10px rgba(56, 189, 248, 0.7);
+      }
       .deck-mini-slot canvas { width: 96%; height: 96%; object-fit: contain; display: block; }
       .deck-mini-lv {
-        position: absolute; bottom: 1px; right: 2px; font-size: 8.5px;
-        background: rgba(0, 0, 0, 0.82); color: #fde047; padding: 0 2px; border-radius: 3px;
+        position: absolute; bottom: 1px; right: 2px; font-size: 9.5px;
+        background: rgba(66, 34, 15, 0.9); color: #ffe47a; padding: 0 3px; border-radius: 4px;
       }
       .deck-mini-acc {
-        position: absolute; top: 1px; left: 2px; font-size: 8px;
-        background: rgba(30, 41, 59, 0.9); color: #7dd3fc; padding: 0 2px; border-radius: 3px;
+        position: absolute; top: 1px; left: 2px; font-size: 8.5px;
+        background: #0284c7; color: #fff; padding: 0 3px; border-radius: 4px;
       }
+
+      /* 로비 메인 하단 빠른 이동 & 수집 현황 카드 (빈 공간 해소!) */
+      .quick-summary-grid {
+        display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px;
+      }
+      .quick-tile-btn {
+        background: linear-gradient(180deg, #fff9ec 0%, #efd7aa 100%);
+        border: 2px solid #d49d56; border-radius: 13px;
+        padding: 10px 6px; color: #4a2711;
+        display: flex; flex-direction: column; align-items: center; gap: 3px;
+        cursor: pointer; text-align: center;
+        box-shadow: 0 3px 0 #8a5628;
+        transition: transform 0.1s;
+      }
+      .quick-tile-btn:active { transform: translateY(2px); }
+      .quick-tile-ico { font-size: 22px; line-height: 1; }
+      .quick-tile-title { font-size: 12px; color: #4a2711; }
+      .quick-tile-sub { font-size: 10px; color: #8c5527; }
+
+      /* 로스터 도감 카드 */
       .roster-card {
-        background: rgba(15, 20, 34, 0.88); border: 1.5px solid rgba(148, 163, 184, 0.3);
-        border-radius: 10px; padding: 6px 4px;
+        background: linear-gradient(180deg, #fffaf0 0%, #f2ddb8 100%);
+        border: 2px solid #cfa062;
+        border-radius: 13px; padding: 7px 4px;
         display: flex; flex-direction: column; align-items: center; gap: 3px;
         cursor: pointer; position: relative; text-align: center;
+        color: #4a2711;
+        box-shadow: 0 2.5px 0 rgba(92, 52, 24, 0.35);
       }
-      .roster-card.in-deck { border-color: #facc15; background: rgba(120, 53, 15, 0.28); }
-      .roster-card.selected { border-color: #38bdf8; box-shadow: 0 0 8px rgba(56, 189, 248, 0.65); }
-      .roster-card.locked { opacity: 0.48; filter: grayscale(0.8); }
-      .roster-thumb { width: 52px; height: 52px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+      .roster-card.in-deck {
+        border-color: #f59e0b;
+        background: linear-gradient(180deg, #fffef2 0%, #fde68a 100%);
+      }
+      .roster-card.selected {
+        border-color: #0284c7;
+        box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.5), 0 3px 10px rgba(2, 132, 199, 0.35);
+      }
+      .roster-card.locked { opacity: 0.55; filter: grayscale(0.7); }
+      .roster-thumb { width: 58px; height: 58px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
       .roster-thumb canvas { width: 100%; height: 100%; object-fit: contain; display: block; }
+
       .tag-chip {
-        display: inline-block; font-size: 9px; padding: 1px 5px; border-radius: 99px;
-        background: rgba(255, 255, 255, 0.12); color: #e2e8f0;
+        display: inline-block; font-size: 10px; padding: 1.5px 7px; border-radius: 99px;
+        background: rgba(255, 246, 224, 0.2); color: #fff6df;
+        border: 1px solid rgba(255, 240, 200, 0.35);
       }
-      .tag-chip.gold { background: rgba(250, 204, 21, 0.22); color: #fde047; border: 1px solid rgba(250, 204, 21, 0.5); }
-      .team-stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+      .tag-chip.gold {
+        background: linear-gradient(180deg, #ffe46b, #f59e0b);
+        color: #451e03; border: 1px solid #fffbeb;
+      }
+
+      .team-stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
       .team-stat-cell {
-        background: rgba(15, 23, 42, 0.78); border: 1px solid rgba(148, 163, 184, 0.25);
-        border-radius: 8px; padding: 5px 4px; text-align: center; font-size: 10px;
+        background: #fff8e8; border: 1.5px solid #dba862;
+        border-radius: 10px; padding: 6px 4px; text-align: center; font-size: 11px; color: #4a2711;
       }
-      .team-evo-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+      .team-evo-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
       .team-evo-box {
-        background: rgba(15, 23, 42, 0.72); border: 1.5px solid rgba(230, 184, 76, 0.28);
-        border-radius: 8px; padding: 5px 4px; text-align: center; font-size: 10px;
-        cursor: pointer; transition: border-color 0.12s, background 0.12s;
+        background: #fff8e8; border: 2px solid #d49e58;
+        border-radius: 10px; padding: 6px 4px; text-align: center; font-size: 11px; color: #4a2711;
+        cursor: pointer; transition: transform 0.1s, border-color 0.12s, background 0.12s;
+        box-shadow: 0 2px 0 rgba(120, 68, 28, 0.35);
       }
       .team-evo-box.active-preview {
-        border-color: #fde047; background: rgba(217, 119, 6, 0.28);
-        box-shadow: 0 0 8px rgba(250, 204, 21, 0.35);
+        border-color: #f59e0b; background: linear-gradient(180deg, #fffbeb 0%, #fde68a 100%);
+        box-shadow: 0 2px 0 #b45309, 0 0 8px rgba(250, 204, 21, 0.5);
       }
       .team-skill-box {
-        background: rgba(15, 23, 42, 0.8); border-left: 3px solid #38bdf8;
-        border-radius: 7px; padding: 6px 8px; font-size: 11px; color: #e2e8f0; line-height: 1.4;
+        background: #fff8e8; border-left: 4px solid #0ea5e9;
+        border-radius: 10px; padding: 8px 10px; font-size: 12px; color: #4a2711; line-height: 1.45;
       }
+
+      /* 말랑한 3D 액션 버튼 */
       .mini-action-btn {
-        border-radius: 7px; border: 1px solid #fde68a;
-        background: linear-gradient(180deg, #b45309, #78350f);
-        color: #fffbeb; padding: 5px 8px; font-size: 10.5px; cursor: pointer; white-space: nowrap;
+        border-radius: 9px; border: 1.5px solid #fff2bd;
+        background: linear-gradient(180deg, #f59e0b, #c26a0a);
+        color: #fff; padding: 6px 10px; font-size: 11.5px; cursor: pointer; white-space: nowrap;
+        box-shadow: 0 2.5px 0 #7c3a04;
+        text-shadow: 0 1px 1.5px rgba(0, 0, 0, 0.5);
       }
-      .mini-action-btn.blue { border-color: #7dd3fc; background: linear-gradient(180deg, #0284c7, #0c4a6e); }
-      .mini-action-btn.green { border-color: #6ee7b7; background: linear-gradient(180deg, #059669, #065f46); }
-      .mini-action-btn.red { border-color: #fca5a5; background: linear-gradient(180deg, #b91c1c, #7f1d1d); }
-      .mini-action-btn.purple { border-color: #d8b4fe; background: linear-gradient(180deg, #7e22ce, #4c1d95); }
-      .mini-action-btn:disabled { opacity: 0.42; cursor: not-allowed; }
+      .mini-action-btn:active:not(:disabled) { transform: translateY(1.5px) scale(0.97); }
+      .mini-action-btn.blue {
+        border-color: #bae6fd; background: linear-gradient(180deg, #38bdf8, #0284c7);
+        box-shadow: 0 2.5px 0 #075985;
+      }
+      .mini-action-btn.green {
+        border-color: #bbf7d0; background: linear-gradient(180deg, #4ade80, #16a34a);
+        box-shadow: 0 2.5px 0 #166534;
+      }
+      .mini-action-btn.red {
+        border-color: #fecaca; background: linear-gradient(180deg, #ff7676, #dc2626);
+        box-shadow: 0 2.5px 0 #991b1b;
+      }
+      .mini-action-btn.purple {
+        border-color: #e9d5ff; background: linear-gradient(180deg, #c084fc, #7e22ce);
+        box-shadow: 0 2.5px 0 #581c87;
+      }
+      .mini-action-btn:disabled { opacity: 0.45; cursor: not-allowed; filter: grayscale(0.5); }
+
+      /* 아지 강화 행 */
+      .aji-up-row {
+        display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        background: #fff8e8; border: 1.5px solid #dba862;
+        padding: 9px 10px; border-radius: 12px; color: #4a2711;
+      }
+
+      /* 강아지 앨범 카드 */
       .album-card {
-        background: #101524; border: 1.5px solid rgba(230, 184, 76, 0.35);
-        border-radius: 10px; padding: 5px;
+        background: linear-gradient(180deg, #fffaf0 0%, #efd8af 100%);
+        border: 2px solid #d49e58;
+        border-radius: 12px; padding: 6px;
         display: flex; flex-direction: column; align-items: center; gap: 4px;
         cursor: pointer; text-align: center;
+        box-shadow: 0 2.5px 0 rgba(92, 52, 24, 0.35);
       }
-      .album-card.locked { opacity: 0.55; }
+      .album-card.locked { opacity: 0.65; }
       .album-thumb {
-        width: 100%; aspect-ratio: 1 / 1; border-radius: 7px; background: #1e2438;
-        display: flex; align-items: center; justify-content: center; overflow: hidden; font-size: 22px;
+        width: 100%; aspect-ratio: 1 / 1; border-radius: 8px; background: #e3c694;
+        display: flex; align-items: center; justify-content: center; overflow: hidden; font-size: 24px;
       }
       .album-thumb img { width: 100%; height: 100%; object-fit: cover; }
 
       #lobby-toast {
-        position: absolute; top: 54px; left: 50%; transform: translateX(-50%) translateY(-10px);
-        background: rgba(15, 23, 42, 0.94); border: 1.5px solid #fde047; color: #fef08a;
-        padding: 6px 14px; border-radius: 999px; font-size: 11.5px; z-index: 95;
+        position: absolute; top: 60px; left: 50%; transform: translateX(-50%) translateY(-10px);
+        background: linear-gradient(180deg, #6b3d1e, #4a2812);
+        border: 2px solid #ffe066; color: #fff6d6;
+        padding: 8px 16px; border-radius: 999px; font-size: 13px; z-index: 95;
         opacity: 0; pointer-events: none; white-space: nowrap;
-        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.7);
+        box-shadow: 0 6px 20px rgba(34, 14, 4, 0.65);
         transition: opacity 0.2s, transform 0.22s;
       }
       #lobby-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
@@ -423,13 +549,13 @@
 
     return `
       <div class="set-summary-box">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <span style="color:#fde047;">✨ 22파츠 세트 효과 (장착 ${sum.totalEquipped}/22)</span>
-          <span style="color:#86efac;">합계 공+${Math.round((sum.totalPartsAtkPct + sum.setDmgPct) * 100)}% · 속+${Math.round(sum.setSpdPct * 100)}%</span>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
+          <strong style="color:#9a4a08;">✨ 22파츠 세트 효과 (${sum.totalEquipped}/22)</strong>
+          <strong style="color:#15803d;">공+${Math.round((sum.totalPartsAtkPct + sum.setDmgPct) * 100)}% · 속+${Math.round(sum.setSpdPct * 100)}%</strong>
         </div>
-        <div style="font-size:10px; color:#cbd5e1;">
+        <div style="font-size:11px; color:#5c3518;">
           ${sum.activeSets.length
-            ? `<strong style="color:#4ade80;">발동 중:</strong> ${sum.activeSets.join(' / ')}`
+            ? `<strong style="color:#15803d;">발동 중:</strong> ${sum.activeSets.join(' / ')}`
             : (topProg ? `현재 착용: ${topProg} (동일 테마 4파츠부터 발동)` : '착용한 코스튬이 없습니다 (아지 1 + 출전 7×3 = 22파츠)')}
         </div>
         <div class="set-tier-pills">${tierPills}</div>
@@ -457,10 +583,18 @@
 
     updateCurrencies() {
       const d = AJI.Save.data;
+      const coinVal = Math.floor(d.ajiCoin || 0);
+      const gemVal = Math.floor(d.gem || 0);
       const coinEl = document.getElementById('lobby-aji-coin');
       const gemEl = document.getElementById('lobby-gem');
-      if (coinEl) coinEl.textContent = Math.floor(d.ajiCoin || 0).toLocaleString();
-      if (gemEl) gemEl.textContent = Math.floor(d.gem || 0).toLocaleString();
+      if (coinEl) {
+        coinEl.textContent = formatShortNum(coinVal);
+        coinEl.parentElement.title = `아지코인: ${coinVal.toLocaleString()}`;
+      }
+      if (gemEl) {
+        gemEl.textContent = formatShortNum(gemVal);
+        gemEl.parentElement.title = `보석: ${gemVal.toLocaleString()}`;
+      }
     },
 
     syncSoundButton() {
@@ -527,7 +661,7 @@
     },
 
     /* ------------------------------------------------------------------------
-       TAB 1: ⚔️ 전투 (챕터 1~10 / 스테이지 1~8 선택 → 원정 출격)
+       TAB 1: ⚔️ 전투 (아지 대장 카드 + 챕터/스테이지 + 출전 7마리 + 빠른 이동 현황)
        ------------------------------------------------------------------------ */
     renderStageTab(box) {
       const d = AJI.Save.data;
@@ -537,12 +671,16 @@
       const stCfg = AJI.getStageConfig(ch, st);
       const outB = AJI.getOutgameBonuses();
       const cosSum = AJI.Costume.getEquippedSetSummary();
+      const ownedAnimalCnt = Object.keys(d.ownedAnimals || {}).length;
+      const albumCnt = Object.keys(d.unlockedAlbums || {}).length;
+      const treasureCnt = Object.keys(d.ownedTreasures || {}).length;
 
+      // 1) 아지 대장 히어로 카드
       const hero = document.createElement('div');
       hero.className = 'lobby-hero-box';
       const ajiFrame = document.createElement('div');
       ajiFrame.className = 'lobby-aji-frame';
-      const ajiCv = createAjiPreviewCanvas(84);
+      const ajiCv = createAjiPreviewCanvas(96);
       if (ajiCv) ajiFrame.appendChild(ajiCv);
 
       const eqAji = d.equippedAjiCostume;
@@ -555,39 +693,47 @@
       }
 
       const heroInfo = document.createElement('div');
-      heroInfo.style.cssText = 'flex:1; display:flex; flex-direction:column; gap:3px;';
+      heroInfo.style.cssText = 'flex:1; min-width:0; display:flex; flex-direction:column; gap:4px;';
       heroInfo.innerHTML = `
-        <div style="font-size:14px; color:#fde047;">👑 아지 대장 원정대 <span class="tag-chip gold">테스트계정</span></div>
-        <div style="font-size:11px; color:#e2e8f0;">아지 코스튬: <strong style="color:#7dd3fc;">${cosLabel}</strong></div>
-        <div style="font-size:10.5px; color:#cbd5e1;">
-          영구 보너스: 공 +${Math.round(outB.allDmgPct * 100)}% · 속 +${Math.round(outB.allSpdPct * 100)}% · HP ${100 + outB.ajiMaxHpBonus}
+        <div style="font-size:16px; color:#fff2a6; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+          <span>👑 아지 대장 원정대</span>
+          <span class="tag-chip gold">테스트</span>
         </div>
-        <div style="font-size:10px; color:#86efac;">
-          👗 22파츠 장착: ${cosSum.totalEquipped}/22 ${cosSum.activeSets.length ? `· ${cosSum.activeSets[0]}` : ''}
+        <div style="font-size:12.5px; color:#fff7e6;">코스튬: <strong style="color:#93e5ff;">${cosLabel}</strong></div>
+        <div style="font-size:12px; color:#ffefd2;">
+          ⚔️ 공 +${Math.round(outB.allDmgPct * 100)}% · ⚡ 속 +${Math.round(outB.allSpdPct * 100)}% · ❤️ ${100 + outB.ajiMaxHpBonus}
+        </div>
+        <div style="font-size:11.5px; color:#bbf7d0;">
+          👗 22파츠 장착 ${cosSum.totalEquipped}/22 ${cosSum.activeSets.length ? `· ${cosSum.activeSets[0]}` : ''}
         </div>
       `;
       hero.appendChild(ajiFrame);
       hero.appendChild(heroInfo);
       box.appendChild(hero);
 
+      // 2) 챕터 & 스테이지 선택 카드
       const card = document.createElement('div');
       card.className = 'lobby-card';
       card.innerHTML = `
         <div class="ch-nav-row">
           <button class="ch-arrow-btn" id="btn-ch-prev" ${ch <= 1 ? 'disabled' : ''}>◀</button>
           <div style="text-align:center;">
-            <div style="font-size:14.5px; color:#fde047;">Ch.${ch} ${chInfo.title}</div>
-            <div style="font-size:10.5px; color:#fca5a5;">보스: ${chInfo.bossName}</div>
+            <div style="font-size:17px; color:#fff2a6;">Ch.${ch} ${chInfo.title}</div>
+            <div style="font-size:12px; color:#fecdd3; margin-top:1px;">👹 보스: ${chInfo.bossName}</div>
           </div>
           <button class="ch-arrow-btn" id="btn-ch-next" ${ch >= 10 ? 'disabled' : ''}>▶</button>
         </div>
         <div class="lobby-grid-4" id="stage-grid-box"></div>
-        <div style="font-size:11px; color:#dbeafe; background:rgba(15,23,42,0.72); border-radius:8px; padding:7px 8px; line-height:1.45;">
-          <strong>선택 스테이지: ${stCfg.stageCode}</strong>
-          ${stCfg.isBoss
-            ? `<span style="color:#fca5a5;"> (👹 중앙 보스 타임어택 + 📸 앨범 #${stCfg.albumPhotoNum})</span>`
-            : ' (일반 30웨이브)'}<br>
-          초기 잠금: ${stCfg.lockedIndices.length}칸 · 시작 골드: ${stCfg.startGold + outB.startGoldBonus}G · 보상: 🪙${stCfg.clearAjiCoin}
+        <div class="stage-info-parchment">
+          <div style="font-size:13px;">
+            <strong>📍 ${stCfg.stageCode} 스테이지</strong>
+            ${stCfg.isBoss
+              ? `<span style="color:#be123c;"> (👹 중앙 보스 · 📸 앨범 #${stCfg.albumPhotoNum})</span>`
+              : '<span style="color:#7c4a1d;"> (일반 30웨이브)</span>'}
+          </div>
+          <div style="margin-top:2px; color:#6b3e1b;">
+            🔒 잠금 ${stCfg.lockedIndices.length}칸 · 💰 시작 ${stCfg.startGold + outB.startGoldBonus}G · 보상 🪙${stCfg.clearAjiCoin}
+          </div>
         </div>
         <button class="lobby-btn-big" id="btn-start-expedition">🚀 ${stCfg.stageCode} 원정 출격하기!</button>
       `;
@@ -604,7 +750,7 @@
           + (d.clearedStages[code] ? ' cleared' : '');
         btn.innerHTML = `
           <span>${code}</span>
-          <span style="font-size:9px; color:${isBoss ? '#fca5a5' : '#94a3b8'};">${s === 8 ? '최종보스' : (s === 4 ? '중간보스' : '일반')}</span>
+          <span style="font-size:10px; opacity:0.86;">${s === 8 ? '최종보스' : (s === 4 ? '중간보스' : '일반')}</span>
         `;
         btn.onclick = () => {
           playSfx('click');
@@ -633,6 +779,7 @@
         this.launchStage(d.selectedChapter, d.selectedStage);
       };
 
+      // 3) 현재 출전 원정대 7마리 카드
       const deckCard = document.createElement('div');
       deckCard.className = 'lobby-card';
       deckCard.innerHTML = `
@@ -646,7 +793,7 @@
       d.deck.forEach(aid => {
         const slot = document.createElement('div');
         slot.className = 'deck-mini-slot';
-        slot.appendChild(AJI.Sprites.createSymbolCanvas(aid, 1, 56, true));
+        slot.appendChild(AJI.Sprites.createSymbolCanvas(aid, 1, 64, true));
         const lv = d.ownedAnimals[aid]?.level || 1;
         const eqCnt = ['head', 'face', 'back'].filter(p => AJI.Costume.getEquippedAnimalPart(aid, p)).length;
         if (eqCnt > 0) {
@@ -664,6 +811,37 @@
       });
       deckCard.querySelector('#btn-go-team').onclick = () => { playSfx('click'); this.open('team'); };
       box.appendChild(deckCard);
+
+      // 4) 원정대 수집 현황 & 빠른 이동 (하단 빈 공간 해소!)
+      const quickCard = document.createElement('div');
+      quickCard.className = 'lobby-card';
+      quickCard.innerHTML = `
+        <div class="lobby-card-title">
+          <span>🏡 아지왕국 바로가기</span>
+          <span class="tag-chip">동료 ${ownedAnimalCnt}/15 · 유물 ${treasureCnt}/${AJI.TREASURES.length}</span>
+        </div>
+        <div class="quick-summary-grid">
+          <button class="quick-tile-btn" id="btn-quick-aji">
+            <span class="quick-tile-ico">👑</span>
+            <span class="quick-tile-title">아지 강화</span>
+            <span class="quick-tile-sub">HP Lv.${d.ajiHpLv || 1}</span>
+          </button>
+          <button class="quick-tile-btn" id="btn-quick-shop">
+            <span class="quick-tile-ico">🎁</span>
+            <span class="quick-tile-title">동료·장비 뽑기</span>
+            <span class="quick-tile-sub">🎟️ 스탬프 ${d.stamp || 0}</span>
+          </button>
+          <button class="quick-tile-btn" id="btn-quick-album">
+            <span class="quick-tile-ico">📸</span>
+            <span class="quick-tile-title">강아지 앨범</span>
+            <span class="quick-tile-sub">${albumCnt} / 20장 수집</span>
+          </button>
+        </div>
+      `;
+      quickCard.querySelector('#btn-quick-aji').onclick = () => { playSfx('click'); this.open('aji'); };
+      quickCard.querySelector('#btn-quick-shop').onclick = () => { playSfx('click'); this.open('shop'); };
+      quickCard.querySelector('#btn-quick-album').onclick = () => { playSfx('click'); this.open('album'); };
+      box.appendChild(quickCard);
     },
 
     /* ------------------------------------------------------------------------
@@ -685,7 +863,7 @@
       d.deck.forEach((aid, idx) => {
         const slot = document.createElement('div');
         slot.className = 'deck-mini-slot' + (idx === this.selectedDeckSlot ? ' active' : '');
-        slot.appendChild(AJI.Sprites.createSymbolCanvas(aid, 1, 56, true));
+        slot.appendChild(AJI.Sprites.createSymbolCanvas(aid, 1, 64, true));
         const lv = d.ownedAnimals[aid]?.level || 1;
         const eqCnt = ['head', 'face', 'back'].filter(p => AJI.Costume.getEquippedAnimalPart(aid, p)).length;
         if (eqCnt > 0) {
@@ -747,16 +925,16 @@
       const evoHtml = `
         <div class="team-stat-grid">
           <div class="team-stat-cell">
-            <div style="color:#94a3b8; font-size:9px;">공격 속도</div>
-            <div style="color:#7dd3fc; font-size:11.5px;">⚡ ${def.spd.toFixed(1)}/초</div>
+            <div style="color:#8c5527; font-size:10px;">공격 속도</div>
+            <div style="color:#0369a1; font-size:13px;">⚡ ${def.spd.toFixed(1)}/초</div>
           </div>
           <div class="team-stat-cell">
-            <div style="color:#94a3b8; font-size:9px;">공격 사거리</div>
-            <div style="color:#86efac; font-size:11.5px;">🎯 ${rngStr}</div>
+            <div style="color:#8c5527; font-size:10px;">공격 사거리</div>
+            <div style="color:#15803d; font-size:13px;">🎯 ${rngStr}</div>
           </div>
           <div class="team-stat-cell">
-            <div style="color:#94a3b8; font-size:9px;">카드 보너스</div>
-            <div style="color:#fde047; font-size:11.5px;">+${cardBonus} 공</div>
+            <div style="color:#8c5527; font-size:10px;">카드 보너스</div>
+            <div style="color:#b45309; font-size:13px;">+${cardBonus} 공</div>
           </div>
         </div>
         <div class="team-evo-grid">
@@ -765,15 +943,15 @@
             const activeCls = pTier === idx + 1 ? ' active-preview' : '';
             return `
               <div class="team-evo-box${activeCls}" data-tier="${idx + 1}" title="탭하여 ${idx + 1}단계 외형 미리보기">
-                <div style="font-size:9px; color:#94a3b8;">${idx + 1}단 (${idx === 0 ? 'Lv.1~4' : (idx === 1 ? 'Lv.5~7' : 'Lv.8~10')})</div>
-                <div style="color:#fde68a; margin:1px 0;">${def.names[idx]}</div>
-                <div style="font-size:9.5px; color:#cbd5e1;">⚔️ ${dmgVal}</div>
+                <div style="font-size:10px; color:#8c5527;">${idx + 1}단 (${idx === 0 ? 'Lv.1~4' : (idx === 1 ? 'Lv.5~7' : 'Lv.8~10')})</div>
+                <div style="color:#4a2711; font-size:12px; margin:2px 0;">${def.names[idx]}</div>
+                <div style="font-size:10.5px; color:#b45309;">⚔️ ${dmgVal}</div>
               </div>
             `;
           }).join('')}
         </div>
         <div class="team-skill-box">
-          <strong style="color:#7dd3fc;">✨ 고유 스킬:</strong> ${def.desc}
+          <strong style="color:#0369a1;">✨ 고유 스킬:</strong> ${def.desc}
         </div>
       `;
 
@@ -786,34 +964,34 @@
           const eq = AJI.Costume.getEquippedAnimalPart(aid, p.id);
           return eq
             ? `${p.icon}${eq.rarityIcon}${eq.themeName}(Lv.${eq.level})`
-            : `${p.icon}비어있음`;
+            : `${p.icon}없음`;
         }).join(' · ');
 
         detailCard.innerHTML = `
-          <div style="display:flex; gap:10px; align-items:center;">
+          <div style="display:flex; gap:11px; align-items:center;">
             <div id="team-sel-thumb" class="team-sel-thumb">
               <span class="team-sel-tier-tag">${pTier}단</span>
             </div>
-            <div style="flex:1; min-width:0; display:flex; flex-direction:column; gap:5px;">
-              <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
-                <span style="font-size:15px; color:#fde047;">${def.names[pTier - 1]}</span>
-                <span style="font-size:11.5px; color:#7dd3fc;">카드 Lv.${own.level}</span>
-                <span class="elem-badge ${elemClass}" style="font-size:9px;">${def.elementKo}</span>
+            <div style="flex:1; min-width:0; display:flex; flex-direction:column; gap:6px;">
+              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                <span style="font-size:17px; color:#fff2a6;">${def.names[pTier - 1]}</span>
+                <span style="font-size:12.5px; color:#93e5ff;">카드 Lv.${own.level}</span>
+                <span class="elem-badge ${elemClass}" style="font-size:10px;">${def.elementKo}</span>
               </div>
-              <div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">
+              <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
                 <button class="mini-action-btn green" id="btn-card-up" ${canUp ? '' : 'disabled'}>
                   ⬆️ 레벨업 (${own.cards}/${needCards}장 · 🪙${coinCost})
                 </button>
                 ${inDeckIdx < 0
-                  ? `<button class="mini-action-btn blue" id="btn-put-deck">✅ ${this.selectedDeckSlot + 1}번 칸 편성</button>`
+                  ? `<button class="mini-action-btn blue" id="btn-put-deck">✅ ${this.selectedDeckSlot + 1}번 편성</button>`
                   : `<span class="tag-chip gold">출전중 (${inDeckIdx + 1}번)</span>`}
               </div>
             </div>
           </div>
           ${evoHtml}
-          <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; background:rgba(15,23,42,0.75); border-radius:8px; padding:6px 8px;">
-            <div style="font-size:10px; color:#cbd5e1; line-height:1.35;">
-              <strong style="color:#fde68a;">👗 착용 파츠:</strong> ${equippedSummary}
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; background:#fff8e8; border:1.5px solid #dba862; border-radius:11px; padding:7px 9px; color:#4a2711;">
+            <div style="font-size:11px; line-height:1.35;">
+              <strong style="color:#9a4a08;">👗 착용 파츠:</strong> ${equippedSummary}
             </div>
             <button class="mini-action-btn purple" id="btn-open-acc-quick">악세사리 ▸</button>
           </div>
@@ -821,7 +999,7 @@
         `;
 
         const thumbEl = detailCard.querySelector('#team-sel-thumb');
-        thumbEl.insertBefore(AJI.Sprites.createSymbolCanvas(aid, pTier, 88, true), thumbEl.firstChild);
+        thumbEl.insertBefore(AJI.Sprites.createSymbolCanvas(aid, pTier, 92, true), thumbEl.firstChild);
 
         detailCard.querySelector('#btn-card-up').onclick = () => {
           if (own.cards < needCards || d.ajiCoin < coinCost) return;
@@ -852,14 +1030,14 @@
         };
       } else {
         detailCard.innerHTML = `
-          <div style="display:flex; gap:10px; align-items:center;">
+          <div style="display:flex; gap:11px; align-items:center;">
             <div id="team-sel-thumb" class="team-sel-thumb locked">
               <span class="team-sel-tier-tag">${pTier}단</span>
             </div>
-            <div style="flex:1; min-width:0; display:flex; flex-direction:column; gap:5px;">
-              <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
-                <span style="font-size:14.5px; color:#cbd5e1;">🔒 ${def.names[pTier - 1]} (미보유)</span>
-                <span class="elem-badge ${elemClass}" style="font-size:9px;">${def.elementKo}</span>
+            <div style="flex:1; min-width:0; display:flex; flex-direction:column; gap:6px;">
+              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                <span style="font-size:16px; color:#f3dcc0;">🔒 ${def.names[pTier - 1]} (미보유)</span>
+                <span class="elem-badge ${elemClass}" style="font-size:10px;">${def.elementKo}</span>
               </div>
               <button class="mini-action-btn" id="btn-go-shop-animal" style="align-self:flex-start;">🎁 상점 동물 뽑기로 해금</button>
             </div>
@@ -867,7 +1045,7 @@
           ${evoHtml}
         `;
         const thumbEl = detailCard.querySelector('#team-sel-thumb');
-        thumbEl.insertBefore(AJI.Sprites.createSymbolCanvas(aid, pTier, 88, false), thumbEl.firstChild);
+        thumbEl.insertBefore(AJI.Sprites.createSymbolCanvas(aid, pTier, 92, false), thumbEl.firstChild);
         detailCard.querySelector('#btn-go-shop-animal').onclick = () => { playSfx('click'); this.open('shop'); };
       }
 
@@ -910,15 +1088,15 @@
 
         const th = document.createElement('div');
         th.className = 'roster-thumb';
-        th.appendChild(AJI.Sprites.createSymbolCanvas(id, 1, 56, true));
+        th.appendChild(AJI.Sprites.createSymbolCanvas(id, 1, 64, true));
         cardEl.appendChild(th);
 
         const eqCnt = aOwn ? ['head', 'face', 'back'].filter(p => AJI.Costume.getEquippedAnimalPart(id, p)).length : 0;
         const meta = document.createElement('div');
-        meta.style.fontSize = '11px';
+        meta.style.fontSize = '12.5px';
         meta.innerHTML = `
-          <div>${aDef.name} ${isDeck ? '<span style="color:#fde047;">★</span>' : ''}</div>
-          <div style="font-size:9.5px; color:${aOwn ? '#7dd3fc' : '#94a3b8'};">
+          <div>${aDef.name} ${isDeck ? '<span style="color:#d97706;">★</span>' : ''}</div>
+          <div style="font-size:10.5px; color:${aOwn ? '#0369a1' : '#7a5230'};">
             ${aOwn ? `Lv.${aOwn.level} · 👗${eqCnt}/3` : '🔒 미보유'}
           </div>
         `;
@@ -944,9 +1122,9 @@
         const lockCard = document.createElement('div');
         lockCard.className = 'lobby-card';
         lockCard.innerHTML = `
-          <div style="text-align:center; padding:18px 8px; display:flex; flex-direction:column; gap:8px; align-items:center;">
-            <div style="font-size:14px; color:#cbd5e1;">🔒 ${def.name}은(는) 아직 미보유 동물입니다.</div>
-            <div style="font-size:11px; color:#94a3b8;">상점에서 동물을 먼저 해금하거나 위 출전팀에서 보유 동물을 선택해 주세요!</div>
+          <div style="text-align:center; padding:20px 10px; display:flex; flex-direction:column; gap:10px; align-items:center;">
+            <div style="font-size:15px; color:#fff2a6;">🔒 ${def.name}은(는) 아직 미보유 동물입니다.</div>
+            <div style="font-size:12px; color:#ffefd2;">상점에서 동물을 먼저 해금하거나 위 출전팀에서 보유 동물을 선택해 주세요!</div>
             <button class="mini-action-btn" id="btn-acc-go-shop">🎁 상점 이동</button>
           </div>
         `;
@@ -975,7 +1153,7 @@
 
         if (eq) {
           const partCv = AJI.Sprites?.createPartPreviewCanvas
-            ? AJI.Sprites.createPartPreviewCanvas(aid, eq.theme, partId, 52)
+            ? AJI.Sprites.createPartPreviewCanvas(aid, eq.theme, partId, 56)
             : null;
           if (partCv) {
             const imgWrap = document.createElement('div');
@@ -991,7 +1169,6 @@
 
           const lbl = document.createElement('div');
           lbl.className = 'acc-slot-label';
-          lbl.style.color = '#fef08a';
           lbl.textContent = `${eq.themeName} ${pMeta.shortName}`;
           el.appendChild(lbl);
 
@@ -1001,9 +1178,9 @@
           el.appendChild(lvEl);
         } else {
           el.innerHTML += `
-            <div class="acc-slot-icon" style="opacity:0.45;">${pMeta.icon}</div>
+            <div class="acc-slot-icon" style="opacity:0.55;">${pMeta.icon}</div>
             <div class="acc-slot-label">${pMeta.name}</div>
-            <div style="font-size:8.5px; color:#64748b;">+ 비어있음</div>
+            <div style="font-size:9.5px; color:#8c5527;">+ 비어있음</div>
           `;
         }
 
@@ -1028,7 +1205,7 @@
 
       const centerFrame = document.createElement('div');
       centerFrame.className = 'acc-center-frame';
-      centerFrame.appendChild(AJI.Sprites.createSymbolCanvas(aid, this.previewTier || 1, 120, true));
+      centerFrame.appendChild(AJI.Sprites.createSymbolCanvas(aid, this.previewTier || 1, 128, true));
       const cName = document.createElement('span');
       cName.className = 'acc-center-name';
       cName.textContent = `${def.name} (Lv.${own.level})`;
@@ -1040,8 +1217,8 @@
       stage.appendChild(diagram);
 
       const hint = document.createElement('div');
-      hint.style.cssText = 'font-size:10px; color:#93c5fd; text-align:center;';
-      hint.textContent = '위(머리) · 왼쪽(얼굴) · 오른쪽(등) 칸을 눌러 부위별 악세사리를 장착/승급하세요!';
+      hint.style.cssText = 'font-size:11.5px; color:#fff2b2; text-align:center;';
+      hint.textContent = '위(머리) · 왼쪽(얼굴) · 오른쪽(등) 칸을 눌러 장착/승급하세요!';
       stage.appendChild(hint);
       box.appendChild(stage);
 
@@ -1053,7 +1230,7 @@
       invCard.className = 'lobby-card';
       invCard.innerHTML = `
         <div class="lobby-card-title">
-          <span>${curPartMeta.icon} ${def.name} · ${curPartMeta.name} (${ownedList.length}종 보유)</span>
+          <span>${curPartMeta.icon} ${def.name} · ${curPartMeta.name} (${ownedList.length}종)</span>
           ${curEq ? '<button class="mini-action-btn red" id="btn-unequip-part">착용 해제</button>' : '<span class="tag-chip">' + curPartMeta.desc + '</span>'}
         </div>
       `;
@@ -1069,7 +1246,7 @@
 
       if (ownedList.length === 0) {
         const empty = document.createElement('div');
-        empty.style.cssText = 'text-align:center; padding:14px 6px; font-size:11px; color:#94a3b8; display:flex; flex-direction:column; gap:7px; align-items:center;';
+        empty.style.cssText = 'text-align:center; padding:16px 8px; font-size:12.5px; color:#ffefd2; display:flex; flex-direction:column; gap:8px; align-items:center;';
         empty.innerHTML = `
           <div>아직 보유한 <strong>${def.name} ${curPartMeta.name}</strong>이(가) 없습니다.</div>
           <button class="mini-action-btn" id="btn-acc-empty-shop">🎁 상점 [동물 악세사리 뽑기] 가기</button>
@@ -1093,7 +1270,7 @@
           const iconWrap = document.createElement('div');
           iconWrap.className = 'cos-inv-icon';
           const partCv = AJI.Sprites?.createPartPreviewCanvas
-            ? AJI.Sprites.createPartPreviewCanvas(aid, item.theme, item.part, 54)
+            ? AJI.Sprites.createPartPreviewCanvas(aid, item.theme, item.part, 58)
             : null;
           if (partCv) iconWrap.appendChild(partCv);
           else iconWrap.textContent = item.themeIcon;
@@ -1101,13 +1278,13 @@
           const bodyDiv = document.createElement('div');
           bodyDiv.className = 'cos-inv-body';
           bodyDiv.innerHTML = `
-            <div style="font-size:11.5px; color:#fff; display:flex; align-items:center; gap:4px; flex-wrap:wrap;">
+            <div style="font-size:13px; color:#42200a; display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
               <span>${item.rarityIcon}${item.rarityLabel}</span>
-              <strong style="color:#fde047;">${item.themeName} ${curPartMeta.shortName}</strong>
+              <strong style="color:#9a4a08;">${item.themeName} ${curPartMeta.shortName}</strong>
               ${item.isEquipped ? '<span class="tag-chip gold">착용중</span>' : ''}
             </div>
-            <div style="font-size:10px; color:#86efac;">
-              공격력 +${(item.atkPct * 100).toFixed(1)}% · <span style="color:#cbd5e1;">${expLabel}</span>
+            <div style="font-size:11.5px; color:#15803d;">
+              공격력 +${(item.atkPct * 100).toFixed(1)}% · <span style="color:#6b4423;">${expLabel}</span>
             </div>
             <div class="cos-exp-track">
               <div class="cos-exp-fill${isMax ? ' max' : ''}" style="width:${pct}%"></div>
@@ -1195,9 +1372,9 @@
       hero.className = 'lobby-hero-box';
       const frame = document.createElement('div');
       frame.className = 'lobby-aji-frame';
-      frame.style.width = '96px';
-      frame.style.height = '96px';
-      const ajiCv = createAjiPreviewCanvas(104);
+      frame.style.width = '102px';
+      frame.style.height = '102px';
+      const ajiCv = createAjiPreviewCanvas(110);
       if (ajiCv) frame.appendChild(ajiCv);
 
       let eqStr = '👑 기본 왕실 망토';
@@ -1209,11 +1386,14 @@
       }
 
       const info = document.createElement('div');
-      info.style.cssText = 'flex:1; display:flex; flex-direction:column; gap:3.5px;';
+      info.style.cssText = 'flex:1; display:flex; flex-direction:column; gap:5px;';
       info.innerHTML = `
-        <div style="font-size:15px; color:#fde047;">👑 강아지 대장 아지</div>
-        <div style="font-size:11px; color:#7dd3fc;">착용: ${eqStr}</div>
-        <div style="font-size:10.5px; color:#e2e8f0;">체력 <strong style="color:#ff85a2;">${100 + outB.ajiMaxHpBonus}</strong> · 젤리 <strong style="color:#fde047;">+${outB.ajiDmgBonus}</strong> · 버프 <strong style="color:#86efac;">+${Math.round(outB.ajiBuffBonus * 100)}%</strong></div>
+        <div style="font-size:17px; color:#fff2a6;">👑 강아지 대장 아지</div>
+        <div style="font-size:12.5px; color:#93e5ff;">착용: ${eqStr}</div>
+        <div style="font-size:12px; color:#fff7e6;">
+          ❤️ 체력 <strong style="color:#ff9ec2;">${100 + outB.ajiMaxHpBonus}</strong> · 🐾 젤리 <strong style="color:#ffe066;">+${outB.ajiDmgBonus}</strong>
+        </div>
+        <div style="font-size:12px; color:#bbf7d0;">🔥 버프 효율 <strong>+${Math.round(outB.ajiBuffBonus * 100)}%</strong></div>
       `;
       hero.appendChild(frame);
       hero.appendChild(info);
@@ -1221,7 +1401,7 @@
 
       const upCard = document.createElement('div');
       upCard.className = 'lobby-card';
-      upCard.innerHTML = `<div class="lobby-card-title"><span>⚡ 아지 본체 영구 강화 (아지코인 사용)</span></div>`;
+      upCard.innerHTML = `<div class="lobby-card-title"><span>⚡ 아지 본체 영구 강화 (아지코인)</span></div>`;
 
       [
         { key: 'ajiHpLv',   label: '❤️ 최대 체력',      valStr: `+${(d.ajiHpLv - 1) * 15} → +${d.ajiHpLv * 15}` },
@@ -1231,13 +1411,13 @@
         const lv = d[sp.key] || 1;
         const cost = lv * 100;
         const row = document.createElement('div');
-        row.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:6px; background:rgba(15,23,42,0.72); padding:7px 8px; border-radius:9px;';
+        row.className = 'aji-up-row';
         row.innerHTML = `
           <div>
-            <div style="font-size:12px; color:#fff;">${sp.label} <span style="color:#fde047;">Lv.${lv}</span></div>
-            <div style="font-size:10px; color:#94a3b8;">${sp.valStr}</div>
+            <div style="font-size:13.5px; color:#4a2711;">${sp.label} <strong style="color:#b45309;">Lv.${lv}</strong></div>
+            <div style="font-size:11.5px; color:#7c4a1d;">${sp.valStr}</div>
           </div>
-          <button class="mini-action-btn green" ${d.ajiCoin >= cost ? '' : 'disabled'}>강화 🪙${cost}</button>
+          <button class="mini-action-btn green" ${d.ajiCoin >= cost ? '' : 'disabled'}>강화 🪙${cost.toLocaleString()}</button>
         `;
         row.querySelector('button').onclick = () => {
           if (d.ajiCoin < cost) return;
@@ -1256,8 +1436,8 @@
       cosCard.className = 'lobby-card';
       cosCard.innerHTML = `
         <div class="lobby-card-title">
-          <span>👗 아지 전신 코스튬 옷장 (${ownedAjiList.length}종 보유)</span>
-          ${eq ? '<button class="mini-action-btn red" id="btn-aji-default">기본 복장</button>' : '<span class="tag-chip gold">세트 1파츠 카운트</span>'}
+          <span>👗 아지 전신 코스튬 옷장 (${ownedAjiList.length}종)</span>
+          ${eq ? '<button class="mini-action-btn red" id="btn-aji-default">기본 복장</button>' : '<span class="tag-chip gold">세트 1파츠</span>'}
         </div>
         ${buildSetSummaryHTML()}
       `;
@@ -1272,7 +1452,7 @@
 
       if (ownedAjiList.length === 0) {
         const empty = document.createElement('div');
-        empty.style.cssText = 'text-align:center; padding:14px 6px; font-size:11px; color:#94a3b8; display:flex; flex-direction:column; gap:7px; align-items:center;';
+        empty.style.cssText = 'text-align:center; padding:16px 8px; font-size:12.5px; color:#ffefd2; display:flex; flex-direction:column; gap:8px; align-items:center;';
         empty.innerHTML = `
           <div>아직 보유한 아지 전용 코스튬이 없습니다.</div>
           <button class="mini-action-btn" id="btn-aji-go-shop">🎁 상점 [아지 코스튬 뽑기] 가기</button>
@@ -1295,20 +1475,20 @@
 
           const iconWrap = document.createElement('div');
           iconWrap.className = 'cos-inv-icon';
-          const prevCv = createAjiPreviewCanvas(54, item.theme);
+          const prevCv = createAjiPreviewCanvas(58, item.theme);
           if (prevCv) iconWrap.appendChild(prevCv);
           else iconWrap.textContent = item.themeIcon;
 
           const bodyDiv = document.createElement('div');
           bodyDiv.className = 'cos-inv-body';
           bodyDiv.innerHTML = `
-            <div style="font-size:11.5px; color:#fff; display:flex; align-items:center; gap:4px; flex-wrap:wrap;">
+            <div style="font-size:13px; color:#42200a; display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
               <span>${item.rarityIcon}${item.rarityLabel}</span>
-              <strong style="color:#fde047;">${item.themeName} 아지</strong>
+              <strong style="color:#9a4a08;">${item.themeName} 아지</strong>
               ${item.isEquipped ? '<span class="tag-chip gold">착용중</span>' : ''}
             </div>
-            <div style="font-size:10px; color:#86efac;">
-              전체 공격력 +${(item.atkPct * 100).toFixed(1)}% · <span style="color:#cbd5e1;">${expLabel}</span>
+            <div style="font-size:11.5px; color:#15803d;">
+              전체 공격력 +${(item.atkPct * 100).toFixed(1)}% · <span style="color:#6b4423;">${expLabel}</span>
             </div>
             <div class="cos-exp-track">
               <div class="cos-exp-fill${isMax ? ' max' : ''}" style="width:${pct}%"></div>
@@ -1389,11 +1569,11 @@
       card.className = 'lobby-card';
       card.innerHTML = `
         <div class="lobby-card-title">
-          <span>📸 아지 추억 앨범 (${unlockedCnt}/20장 수집)</span>
+          <span>📸 아지 추억 앨범 (${unlockedCnt}/20장)</span>
           <button class="mini-action-btn blue" id="btn-test-unlock-album">🧪 테스트 1장 해금</button>
         </div>
-        <div style="font-size:10.5px; color:#cbd5e1;">
-          각 챕터 x-4(중간보스), x-8(최종보스) 클리어 시 실제 강아지 사진이 해금됩니다!
+        <div class="stage-info-parchment" style="font-size:11.5px;">
+          각 챕터 <strong>x-4(중간보스)</strong>, <strong>x-8(최종보스)</strong>를 클리어하면 실제 강아지 사진이 해금됩니다!
         </div>
         <div class="lobby-grid-4" id="album-grid"></div>
       `;
@@ -1419,7 +1599,7 @@
               ? `<img src="${photo.file}" alt="${photo.title}" onerror="this.style.display='none'; this.parentElement.textContent='🐶'">`
               : '🔒'}
           </div>
-          <div style="font-size:9px; color:${unlocked ? '#fde68a' : '#94a3b8'}; line-height:1.2;">
+          <div style="font-size:10.5px; color:${unlocked ? '#4a2711' : '#8c5527'}; line-height:1.2;">
             #${photo.num} ${photo.chapter}-${photo.stage}
           </div>
         `;
@@ -1442,9 +1622,9 @@
       if (title) title.textContent = `📸 #${photo.num} ${photo.title}`;
       body.innerHTML = `
         <img src="${photo.file}" alt="${photo.title}"
-          style="max-width:100%; max-height:360px; border-radius:12px; border:2px solid #facc15; object-fit:contain;"
-          onerror="this.outerHTML='<div style=\\'padding:26px; text-align:center; color:#fde68a;\\'>🐶 아직 ${photo.file} 파일이 올라가지 않았습니다.<br><span style=\\'font-size:11px; color:#94a3b8;\\'>images/album/ 폴더에 사진을 넣으면 바로 보입니다!</span></div>'">
-        <div style="font-size:12px; color:#e2e8f0; margin-top:6px;">Ch.${photo.chapter}-${photo.stage} 보스 클리어 기념 사진</div>
+          style="max-width:100%; max-height:360px; border-radius:14px; border:3px solid #ffe066; object-fit:contain;"
+          onerror="this.outerHTML='<div style=\\'padding:26px; text-align:center; color:#fff2a6; font-size:14px;\\'>🐶 아직 ${photo.file} 파일이 올라가지 않았습니다.<br><span style=\\'font-size:12px; color:#f3dcc0;\\'>images/album/ 폴더에 사진을 넣으면 바로 보입니다!</span></div>'">
+        <div style="font-size:13px; color:#fff7e6; margin-top:6px;">Ch.${photo.chapter}-${photo.stage} 보스 클리어 기념 사진</div>
       `;
       modal.classList.add('open');
     },
