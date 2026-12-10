@@ -1,6 +1,6 @@
 /* ============================================================================
    《아지왕국 원정대》 battle.js
-   (HD 3x DPR 선명화 + 투명 여백 크롭 Fit + 동물 타워/아지 본체/보스 크기 확대)
+   (보스 HP바 상단 도킹 이동 + 인게임 슬림 정보칸 간소화 & 탭 상세 팝업 + 보스 이펙트)
    ============================================================================ */
 (() => {
   'use strict';
@@ -23,6 +23,145 @@
   ];
 
   let uidCounter = 1;
+
+  /* ==========================================================================
+     0. 보스 도킹 바 & 간소화 인스펙터 & 타워 상세 팝업 CSS 자동 주입
+     ========================================================================== */
+  function injectBattleUiCSS() {
+    if (document.getElementById('aji-battle-ui-patch-css')) return;
+    const style = document.createElement('style');
+    style.id = 'aji-battle-ui-patch-css';
+    style.textContent = `
+      /* 1) 보스 체력바: 맵 바깥(#top-hud 바로 아래) 전용 슬림 도킹 바 */
+      #boss-hud.docked-bar {
+        position: static !important;
+        top: auto !important;
+        left: auto !important;
+        transform: none !important;
+        width: 100% !important;
+        border-radius: 0 !important;
+        border: none !important;
+        border-bottom: 1.5px solid #f87171 !important;
+        background: linear-gradient(180deg, #2d111b 0%, #190a10 100%) !important;
+        padding: 3px 8px 4px !important;
+        gap: 2px !important;
+        flex-shrink: 0 !important;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5) !important;
+        pointer-events: none !important;
+        z-index: 19 !important;
+      }
+      #boss-hud.docked-bar.final-boss {
+        border-bottom-color: #facc15 !important;
+        background: linear-gradient(180deg, #2b133d 0%, #170a24 100%) !important;
+      }
+      #boss-hud.docked-bar .boss-hud-top {
+        font-size: 10px !important;
+        line-height: 1.15 !important;
+      }
+      #boss-hud.docked-bar .boss-hp-track {
+        height: 11px !important;
+      }
+
+      /* 2) 인게임 슬림 인스펙터 바 간소화 & 탭 가능 표시 */
+      .insp-left.clickable {
+        cursor: pointer;
+        border-radius: 6px;
+        padding: 1px 3px 1px 1px;
+        transition: background 0.12s;
+      }
+      .insp-left.clickable:active {
+        background: rgba(56, 189, 248, 0.16);
+      }
+      .insp-detail-chip {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 8.5px;
+        padding: 0.5px 4px;
+        border-radius: 99px;
+        background: rgba(56, 189, 248, 0.22);
+        color: #7dd3fc;
+        border: 1px solid rgba(56, 189, 248, 0.55);
+        flex-shrink: 0;
+      }
+      .insp-compact-stats {
+        font-size: 9.5px;
+        color: #e2e8f0;
+        white-space: nowrap;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      /* 3) 인게임 타워 상세 정보 팝업 스타일 */
+      .ud-hero {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        background: rgba(15, 23, 42, 0.8);
+        border: 1.5px solid rgba(250, 204, 21, 0.4);
+        border-radius: 12px;
+        padding: 9px;
+      }
+      .ud-thumb {
+        width: 72px;
+        height: 72px;
+        border-radius: 11px;
+        background: radial-gradient(circle at 50% 45%, #2b3252, #101422);
+        border: 2px solid #facc15;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        overflow: hidden;
+      }
+      .ud-thumb canvas { width: 96%; height: 96%; object-fit: contain; }
+      .ud-stat-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 6px;
+      }
+      .ud-stat-box {
+        background: rgba(15, 23, 42, 0.72);
+        border: 1px solid rgba(148, 163, 184, 0.28);
+        border-radius: 9px;
+        padding: 6px 8px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 11px;
+      }
+      .ud-evo-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 5px;
+      }
+      .ud-evo-item {
+        background: rgba(15, 23, 42, 0.65);
+        border: 1px solid rgba(148, 163, 184, 0.25);
+        border-radius: 8px;
+        padding: 6px 4px;
+        text-align: center;
+        font-size: 10px;
+        color: #cbd5e1;
+      }
+      .ud-evo-item.current {
+        border-color: #fde047;
+        background: rgba(217, 119, 6, 0.26);
+        color: #fef08a;
+      }
+      .ud-desc-box {
+        background: rgba(15, 23, 42, 0.78);
+        border: 1px solid rgba(56, 189, 248, 0.35);
+        border-radius: 10px;
+        padding: 8px 10px;
+        font-size: 11.5px;
+        color: #e2e8f0;
+        line-height: 1.45;
+      }
+    `;
+    document.head.appendChild(style);
+  }
 
   function createEmptyRlMods() {
     return {
@@ -76,7 +215,6 @@
     chapter: 1,
     stage: 1,
     stageCfg: null,
-    bossTestMode: false,
     deck: [...(AJI.DEFAULT_DECK_7 || ['bear', 'rabbit', 'fox', 'snake', 'cat', 'hedgehog', 'eagle'])],
 
     gold: 120,
@@ -104,6 +242,7 @@
     paused: false,
     modalPaused: false,
     rlOpen: false,
+    detailOpen: false,
     gameOver: false,
     victory: false,
 
@@ -167,14 +306,22 @@
   };
 
   /* ==========================================================================
-     2. 레이아웃 & 기하 계산 (최대 3x DPR 초선명 캔버스)
+     2. 레이아웃 & 기하 계산 (보스 도킹 바 이동 + 3x DPR 초선명 캔버스)
      ========================================================================== */
+  function relocateBossHudToTopDock() {
+    const topHud = document.getElementById('top-hud');
+    const bossHud = document.getElementById('boss-hud');
+    if (topHud && bossHud && bossHud.parentElement !== topHud.parentElement) {
+      topHud.insertAdjacentElement('afterend', bossHud);
+    }
+    if (bossHud) bossHud.classList.add('docked-bar');
+  }
+
   function computeLayout() {
     if (!mapContainer || !canvas) return;
     const rect = mapContainer.getBoundingClientRect();
     if (rect.width < 10 || rect.height < 10) return;
 
-    // 모바일 초고해상도 화면(Retina 3x) 지원!
     dpr = Math.min(window.devicePixelRatio || 1, 3);
     mapW = rect.width;
     mapH = rect.height;
@@ -316,13 +463,12 @@
     if (state.buffs.atk.active > 0) extraDmgPct += (0.40 + outBonus.ajiBuffBonus);
     if (state.buffs.spd.active > 0) extraSpdPct += (0.50 + outBonus.ajiBuffBonus);
 
-    if (gridIdx >= 0) {
-      const aura = getAdjacentAuraBonuses(gridIdx);
-      extraDmgPct += aura.atkPct;
-      extraSpdPct += aura.spdPct;
-    }
+    const aura = gridIdx >= 0 ? getAdjacentAuraBonuses(gridIdx) : { atkPct: 0, spdPct: 0 };
+    extraDmgPct += aura.atkPct;
+    extraSpdPct += aura.spdPct;
 
-    if (mods.aceBoost > 0 && gridIdx >= 0 && unit.uid === getHighestGridUnitUid()) {
+    const isAce = Boolean(mods.aceBoost > 0 && gridIdx >= 0 && unit.uid === getHighestGridUnitUid());
+    if (isAce) {
       extraDmgPct += mods.aceBoost;
       extraSpdPct += mods.aceBoost;
     }
@@ -332,11 +478,11 @@
     const atk = AJI.calcAttack(unit.animalId, unit.level, extraDmgPct);
     const spd = Math.max(0.2, def.spd * (1 + extraSpdPct));
     const critChance = (mods.critChance || 0) + (unit.animalId === 'wolf' ? 0.25 : 0);
-    return { atk, spd, critChance, focusStep: fStep };
+    return { atk, spd, critChance, focusStep: fStep, aura, isAce };
   }
 
   /* ==========================================================================
-     4. VFX, 배너, 웨이브 & 보스 스폰
+     4. VFX, 배너, 웨이브 & 중앙 보스 스폰
      ========================================================================== */
   function showBanner(text, cls = 'tier2', ms = 1900) {
     const banner = document.getElementById('evo-banner');
@@ -365,15 +511,20 @@
 
   function initCentralBoss() {
     const cfg = state.stageCfg;
+    const hud = document.getElementById('boss-hud');
+
     if (!cfg || !cfg.isBoss) {
       state.boss = null;
-      const hud = document.getElementById('boss-hud');
-      if (hud) hud.classList.remove('visible');
+      if (hud) {
+        hud.classList.remove('visible', 'final-boss');
+      }
       return;
     }
 
+    const isFinal = Boolean(cfg.isFinalBoss);
     state.boss = {
       name: cfg.bossName,
+      isFinalBoss: isFinal,
       hp: cfg.bossHp,
       maxHp: cfg.bossHp,
       physDef: cfg.bossDef,
@@ -382,41 +533,79 @@
       jumpTimer: cfg.bossJumpInterval || 15,
       telegraphTimer: 0,
       jumpAnim: 0,
+      introTimer: 0.55,
+      auraParticleTimer: 0,
       hitFlash: 0,
       stunSec: cfg.bossStunSec || 1.5,
       dead: false
     };
 
-    const hud = document.getElementById('boss-hud');
-    if (hud) hud.classList.add('visible');
+    if (hud) {
+      hud.classList.add('visible');
+      hud.classList.toggle('final-boss', isFinal);
+    }
     updateBossHUD();
+  }
+
+  function triggerBossIntroFX() {
+    if (!state.boss || state.boss.dead) return;
+    const isFinal = state.boss.isFinalBoss;
+    state.shakeTime = isFinal ? 0.45 : 0.32;
+    state.shakeMag = isFinal ? 7 : 5;
+    state.shockwaves.push({
+      x: bossPos.x, y: bossPos.y, r: 12, maxR: Math.max(mapW, mapH) * 0.85,
+      color: isFinal ? '192, 132, 252' : '239, 68, 68', life: 0.65, maxLife: 0.65
+    });
+    if (isFinal) {
+      state.shockwaves.push({
+        x: bossPos.x, y: bossPos.y, r: 6, maxR: Math.max(mapW, mapH) * 0.62,
+        color: '250, 204, 21', life: 0.55, maxLife: 0.55
+      });
+    }
+    spawnParticles(bossPos.x, bossPos.y, isFinal ? '#facc15' : '#ef4444', isFinal ? 26 : 18, 125);
+    showBanner(
+      isFinal ? `👑 최종보스 각성 강림! [${state.boss.name}]` : `🔥 중간보스 출현! [${state.boss.name}]`,
+      isFinal ? 'tier3' : 'warn',
+      2400
+    );
   }
 
   function updateBossHUD() {
     const hud = document.getElementById('boss-hud');
     if (!hud) return;
     if (!state.boss || state.boss.dead) {
-      hud.classList.remove('visible');
+      hud.classList.remove('visible', 'final-boss');
       return;
     }
     hud.classList.add('visible');
+    hud.classList.toggle('final-boss', state.boss.isFinalBoss);
+
     const nameEl = document.getElementById('boss-name');
     const skillEl = document.getElementById('boss-skill-tag');
     const fillEl = document.getElementById('boss-hp-fill');
     const textEl = document.getElementById('boss-hp-text');
 
-    if (nameEl) nameEl.textContent = `👹 ${state.boss.name}`;
+    if (nameEl) {
+      nameEl.textContent = state.boss.isFinalBoss
+        ? `👑 [최종] ${state.boss.name}`
+        : `🔥 [중간] ${state.boss.name}`;
+    }
     if (skillEl) {
       skillEl.textContent = state.boss.telegraphTimer > 0
         ? '⚠️ 점프 임박!'
         : `점프 스턴 ${Math.ceil(state.boss.jumpTimer)}s`;
     }
     const pct = Math.max(0, Math.min(100, (state.boss.hp / state.boss.maxHp) * 100));
-    if (fillEl) fillEl.style.width = `${pct}%`;
+    if (fillEl) {
+      fillEl.style.width = `${pct}%`;
+      fillEl.style.background = state.boss.isFinalBoss
+        ? 'linear-gradient(90deg, #7e22ce, #c026d3, #facc15)'
+        : 'linear-gradient(90deg, #b91c1c, #ef4444, #f97316)';
+    }
     if (textEl) textEl.textContent = `${Math.ceil(state.boss.hp).toLocaleString()} / ${state.boss.maxHp.toLocaleString()}`;
   }
 
-  function startWave(waveNum, fromSkip = false) {
+  function startWave(waveNum) {
     if (waveNum > state.maxWaves) return;
 
     if (waveNum > 1) {
@@ -523,8 +712,8 @@
     target.hitFlash = 0.12;
 
     if (isCrit) {
-      const tx = isBoss ? bossPos.x + (Math.random() - 0.5) * 30 : target.x;
-      const ty = isBoss ? bossPos.y - 28 : target.y - 14;
+      const tx = isBoss ? bossPos.x + (Math.random() - 0.5) * 34 : target.x;
+      const ty = isBoss ? bossPos.y - 34 : target.y - 14;
       addFloatingText(tx, ty, `💥${Math.round(dmg)}`, '#fde047', 11);
     }
 
@@ -538,7 +727,7 @@
       const gain = tier === 3 ? 4 : (tier === 2 ? 2 : 1);
       state.gold += gain;
       const tx = isBoss ? bossPos.x : target.x;
-      const ty = isBoss ? bossPos.y - 20 : target.y - 12;
+      const ty = isBoss ? bossPos.y - 26 : target.y - 12;
       addFloatingText(tx, ty, `+${gain}G`, '#fde047', 10);
       if (tier === 3 && Math.random() < 0.04) {
         AJI.Save.data.ajiCoin += 1;
@@ -556,10 +745,10 @@
       if (target.hp <= 0) {
         target.hp = 0;
         target.dead = true;
-        state.shakeTime = 0.5;
-        state.shakeMag = 8;
-        spawnParticles(bossPos.x, bossPos.y, '#fde047', 32, 150);
-        spawnParticles(bossPos.x, bossPos.y, '#ef4444', 24, 120);
+        state.shakeTime = 0.55;
+        state.shakeMag = 9;
+        spawnParticles(bossPos.x, bossPos.y, '#fde047', 36, 160);
+        spawnParticles(bossPos.x, bossPos.y, target.isFinalBoss ? '#c084fc' : '#ef4444', 28, 130);
         updateBossHUD();
         triggerEndGame(true);
       }
@@ -842,7 +1031,7 @@
       state.waveTimer -= dt;
       if (state.waveTimer <= 0) {
         if (state.wave < state.maxWaves) {
-          startWave(state.wave + 1, false);
+          startWave(state.wave + 1);
         } else {
           if (state.boss && !state.boss.dead) {
             triggerEndGame(false, '⏱️ 30웨이브 타임오버! 보스를 제한 시간 내에 처치하지 못했습니다.');
@@ -858,21 +1047,46 @@
     if (state.boss && !state.boss.dead) {
       const b = state.boss;
       if (b.hitFlash > 0) b.hitFlash -= dt;
+      if (b.introTimer > 0) b.introTimer = Math.max(0, b.introTimer - dt);
       if (b.jumpAnim > 0) b.jumpAnim = Math.max(0, b.jumpAnim - dt * 2.2);
+
+      b.auraParticleTimer -= dt;
+      if (b.auraParticleTimer <= 0) {
+        b.auraParticleTimer = b.isFinalBoss ? 0.13 : 0.22;
+        const spread = b.isFinalBoss ? 44 : 34;
+        const px = bossPos.x + (Math.random() - 0.5) * spread * 2;
+        const py = bossPos.y + 14 + (Math.random() - 0.5) * 16;
+        const pCol = b.isFinalBoss
+          ? (Math.random() < 0.5 ? '#facc15' : '#c084fc')
+          : (Math.random() < 0.5 ? '#fb923c' : '#ef4444');
+        state.particles.push({
+          x: px, y: py,
+          vx: (Math.random() - 0.5) * 14,
+          vy: -(28 + Math.random() * 34),
+          r: b.isFinalBoss ? (2.2 + Math.random() * 2.2) : (1.8 + Math.random() * 1.8),
+          color: pCol,
+          life: 0.55 + Math.random() * 0.35,
+          maxLife: 0.9
+        });
+      }
 
       if (b.telegraphTimer > 0) {
         b.telegraphTimer -= dt;
         if (b.telegraphTimer <= 0) {
           b.jumpAnim = 1.0;
           b.jumpTimer = b.jumpInterval;
-          state.shakeTime = 0.42;
-          state.shakeMag = 7;
+          state.shakeTime = 0.45;
+          state.shakeMag = b.isFinalBoss ? 8 : 6.5;
           state.shockwaves.push({
-            x: bossPos.x, y: bossPos.y, r: 14, maxR: Math.max(mapW, mapH) * 0.95,
-            color: '239, 68, 68', life: 0.55, maxLife: 0.55
+            x: bossPos.x, y: bossPos.y, r: 16, maxR: Math.max(mapW, mapH) * 0.98,
+            color: b.isFinalBoss ? '192, 132, 252' : '239, 68, 68', life: 0.58, maxLife: 0.58
           });
-          spawnParticles(bossPos.x, bossPos.y, '#ef4444', 20, 120);
-          addFloatingText(bossPos.x, bossPos.y - 34, `💥 보스 점프! 전체 타워 ${b.stunSec}s 스턴!`, '#fca5a5', 12);
+          state.shockwaves.push({
+            x: bossPos.x, y: bossPos.y, r: 8, maxR: Math.max(mapW, mapH) * 0.65,
+            color: b.isFinalBoss ? '250, 204, 21' : '251, 146, 60', life: 0.45, maxLife: 0.45
+          });
+          spawnParticles(bossPos.x, bossPos.y, b.isFinalBoss ? '#facc15' : '#ef4444', 24, 135);
+          addFloatingText(bossPos.x, bossPos.y - 44, `💥 보스 점프! 전체 타워 ${b.stunSec}s 스턴!`, '#fca5a5', 12);
           for (let i = 0; i < 30; i++) {
             if (state.grid[i]) state.grid[i].stunTimer = Math.max(state.grid[i].stunTimer, b.stunSec);
           }
@@ -1015,7 +1229,8 @@
       const rangePx = getTowerRangePx(u.animalId, u.level);
 
       const inRange = state.enemies.filter(e => e.hp > 0 && Math.hypot(e.x - rect.cx, e.y - rect.cy) <= rangePx);
-      const bossInRange = state.boss && !state.boss.dead && Math.hypot(bossPos.x - rect.cx, bossPos.y - rect.cy) <= rangePx + 38;
+      const bossHitRadius = state.boss && state.boss.isFinalBoss ? 50 : 44;
+      const bossInRange = state.boss && !state.boss.dead && Math.hypot(bossPos.x - rect.cx, bossPos.y - rect.cy) <= rangePx + bossHitRadius;
       if (inRange.length === 0 && !bossInRange) continue;
 
       if (u.animalId === 'hyena') inRange.sort((a, b) => (a.hp / a.maxHp) - (b.hp / b.maxHp));
@@ -1117,7 +1332,7 @@
               damageTarget(e, p.dmg, p.element, p.sourceUnit, p.critChance);
             }
           });
-          if (state.boss && !state.boss.dead && Math.hypot(bossPos.x - tx, bossPos.y - ty) <= p.splashRadius + 32) {
+          if (state.boss && !state.boss.dead && Math.hypot(bossPos.x - tx, bossPos.y - ty) <= p.splashRadius + 42) {
             damageTarget(state.boss, p.dmg, p.element, p.sourceUnit, p.critChance);
           }
         } else {
@@ -1147,7 +1362,7 @@
             if (h.root) e.stunTimer = Math.max(e.stunTimer, 0.5);
           }
         }
-        if (state.boss && !state.boss.dead && Math.hypot(bossPos.x - h.x, bossPos.y - h.y) <= h.radius + 32) {
+        if (state.boss && !state.boss.dead && Math.hypot(bossPos.x - h.x, bossPos.y - h.y) <= h.radius + 42) {
           damageTarget(state.boss, h.dmg, h.type === 'poison' ? 'Magic' : 'Physical', h.sourceUnit, h.critChance);
         }
       }
@@ -1159,7 +1374,7 @@
               damageTarget(e, h.explodeDmg, 'Physical', h.sourceUnit, h.critChance);
             }
           });
-          if (state.boss && !state.boss.dead && Math.hypot(bossPos.x - h.x, bossPos.y - h.y) <= h.radius * 1.4 + 32) {
+          if (state.boss && !state.boss.dead && Math.hypot(bossPos.x - h.x, bossPos.y - h.y) <= h.radius * 1.4 + 42) {
             damageTarget(state.boss, h.explodeDmg, 'Physical', h.sourceUnit, h.critChance);
           }
         }
@@ -1190,7 +1405,137 @@
   }
 
   /* ==========================================================================
-     7. HD 캔버스 렌더링 (선명도 극대화 + 동물 타워/아지/보스 크기 확대)
+     7. 보스 전용 바닥 마법진 & 각성 번개 이펙트 렌더 헬퍼
+     ========================================================================== */
+  function drawBossGroundAura(b, bossSize) {
+    const isFinal = b.isFinalBoss;
+    const pulse = 0.5 + 0.5 * Math.sin(state.time * (isFinal ? 5.2 : 3.6));
+    const rx = bossSize * (isFinal ? 0.72 : 0.62);
+    const ry = bossSize * (isFinal ? 0.34 : 0.28);
+
+    ctx.save();
+    ctx.translate(bossPos.x, bossPos.y + 18);
+
+    const glowR = rx * (1.15 + pulse * 0.14);
+    const grad = ctx.createRadialGradient(0, 0, rx * 0.15, 0, 0, glowR);
+    if (isFinal) {
+      grad.addColorStop(0, `rgba(250, 204, 21, ${0.42 + pulse * 0.2})`);
+      grad.addColorStop(0.5, `rgba(168, 85, 247, ${0.34 + pulse * 0.18})`);
+      grad.addColorStop(1, 'rgba(88, 28, 135, 0)');
+    } else {
+      grad.addColorStop(0, `rgba(251, 146, 60, ${0.38 + pulse * 0.18})`);
+      grad.addColorStop(0.55, `rgba(220, 38, 38, ${0.28 + pulse * 0.16})`);
+      grad.addColorStop(1, 'rgba(127, 29, 29, 0)');
+    }
+    ctx.save();
+    ctx.scale(1, ry / rx);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, 0, glowR, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.save();
+    ctx.rotate(state.time * (isFinal ? 1.15 : 0.7));
+    ctx.strokeStyle = isFinal ? 'rgba(250, 204, 21, 0.85)' : 'rgba(248, 113, 113, 0.78)';
+    ctx.lineWidth = isFinal ? 3.2 : 2.5;
+    ctx.setLineDash(isFinal ? [10, 6] : [8, 7]);
+    ctx.beginPath();
+    ctx.arc(0, 0, rx * 0.88, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const marks = isFinal ? 8 : 4;
+    ctx.fillStyle = isFinal ? '#fef08a' : '#fca5a5';
+    for (let m = 0; m < marks; m++) {
+      const a = (Math.PI * 2 * m) / marks;
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * rx * 0.88, Math.sin(a) * rx * 0.88, isFinal ? 4.2 : 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    if (isFinal) {
+      ctx.save();
+      ctx.rotate(-state.time * 1.65);
+      ctx.strokeStyle = 'rgba(216, 180, 254, 0.9)';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, rx * 0.62, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.55)';
+      ctx.lineWidth = 1.6;
+      for (let t = 0; t < 2; t++) {
+        ctx.beginPath();
+        for (let k = 0; k < 3; k++) {
+          const ang = (Math.PI * 2 * k) / 3 + t * Math.PI;
+          const px = Math.cos(ang) * rx * 0.60;
+          const py = Math.sin(ang) * rx * 0.60;
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    ctx.restore();
+    ctx.restore();
+  }
+
+  function drawBossForegroundFX(b, bossSize, centerY) {
+    const isFinal = b.isFinalBoss;
+
+    if (isFinal) {
+      const boltTick = Math.floor(state.time * 12);
+      ctx.save();
+      for (let i = 0; i < 3; i++) {
+        const seed = (boltTick * 17 + i * 31) % 360;
+        const ang1 = (seed * Math.PI) / 180;
+        const ang2 = ang1 + 0.9 + ((seed % 7) * 0.08);
+        const r1 = bossSize * 0.44;
+        const r2 = bossSize * 0.48;
+        const x1 = bossPos.x + Math.cos(ang1) * r1;
+        const y1 = centerY + Math.sin(ang1) * r1 * 0.78;
+        const x2 = bossPos.x + Math.cos(ang2) * r2;
+        const y2 = centerY + Math.sin(ang2) * r2 * 0.78;
+        const mx = (x1 + x2) * 0.5 + Math.cos(seed) * 10;
+        const my = (y1 + y2) * 0.5 + Math.sin(seed) * 10;
+
+        ctx.strokeStyle = i % 2 === 0 ? 'rgba(254, 240, 138, 0.92)' : 'rgba(216, 180, 254, 0.92)';
+        ctx.lineWidth = 2.0;
+        ctx.shadowColor = i % 2 === 0 ? '#facc15' : '#a855f7';
+        ctx.shadowBlur = 8;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(mx, my);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    ctx.save();
+    const badgeText = isFinal ? '👑 각성 BOSS' : '🔥 BOSS';
+    const badgeY = centerY - bossSize * 0.52;
+    ctx.font = '900 10px sans-serif';
+    const tw = ctx.measureText(badgeText).width + 12;
+    ctx.fillStyle = isFinal ? 'rgba(88, 28, 135, 0.9)' : 'rgba(127, 29, 29, 0.9)';
+    ctx.strokeStyle = isFinal ? '#fde047' : '#fca5a5';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(bossPos.x - tw / 2, badgeY - 12, tw, 15, 99);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = isFinal ? '#fef08a' : '#fecaca';
+    ctx.textAlign = 'center';
+    ctx.fillText(badgeText, bossPos.x, badgeY - 1);
+    ctx.restore();
+  }
+
+  /* ==========================================================================
+     8. HD 캔버스 렌더링
      ========================================================================== */
   function canUnitsMerge(u1, u2) {
     if (!u1 || !u2 || u1.animalId !== u2.animalId) return false;
@@ -1327,6 +1672,16 @@
       }
     }
 
+    // 4.5 보스 바닥 마법진
+    const bossSize = state.boss && !state.boss.dead
+      ? (state.boss.isFinalBoss
+          ? Math.max(98, getCellUnitSize() * 2.95)
+          : Math.max(88, getCellUnitSize() * 2.65))
+      : 0;
+    if (state.boss && !state.boss.dead) {
+      drawBossGroundAura(state.boss, bossSize);
+    }
+
     // 사거리 원 미리보기
     if (dragState.active && dragState.unit && dragState.hoverZone === 'grid' && dragState.hoverIndex >= 0 && !state.lockedCells[dragState.hoverIndex]) {
       const r = cellRects[dragState.hoverIndex];
@@ -1356,10 +1711,10 @@
       ctx.restore();
     }
 
-    // 6. 그리드 동물 타워 (크기 대폭 확대 + 진화별 살짝 성장 + 투명 여백 크롭 Fit!)
+    // 6. 그리드 동물 타워
     const cellW = cellRects.length ? cellRects[0].w : 52;
     const cellH = cellRects.length ? cellRects[0].h : 34;
-    const baseUnitBox = Math.min(cellW * 0.96, cellH * 1.46);
+    const baseUnitBox = Math.min(cellW * 0.88, cellH * 1.18);
     const hasAtkBuff = state.buffs.atk.active > 0;
     const hasSpdBuff = state.buffs.spd.active > 0;
 
@@ -1371,18 +1726,17 @@
       if (!r) continue;
 
       const tier = AJI.getTier(u.level);
-      const tierScale = tier === 3 ? 1.12 : (tier === 2 ? 1.06 : 1.0);
+      const tierScale = tier === 3 ? 1.08 : (tier === 2 ? 1.04 : 1.0);
       const drawBox = baseUnitBox * tierScale;
       const bob = u.stunTimer > 0 ? 0 : Math.sin(state.time * (hasSpdBuff ? 8.5 : 5) + u.bobOffset);
       const scaleX = 1 - bob * 0.04 + u.popAnim * 0.24;
       const scaleY = 1 + bob * 0.05 + u.recoil * 0.16 + u.popAnim * 0.24;
       const img = AJI.Assets.getAnimal(u.animalId, tier);
 
-      // 발밑 그림자 (캐릭터 입체감 강조)
       ctx.save();
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.30)';
       ctx.beginPath();
-      ctx.ellipse(r.cx, r.y + r.h * 0.88, drawBox * 0.34, drawBox * 0.11, 0, 0, Math.PI * 2);
+      ctx.ellipse(r.cx, r.y + r.h * 0.90, drawBox * 0.34, drawBox * 0.11, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
 
@@ -1391,17 +1745,17 @@
         const rp = 0.55 + 0.35 * Math.sin(state.time * 10 + i);
         if (hasAtkBuff) {
           ctx.strokeStyle = `rgba(248, 113, 113, ${rp})`; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.ellipse(r.cx, r.y + r.h * 0.86, drawBox * 0.38, drawBox * 0.15, 0, 0, Math.PI * 2); ctx.stroke();
+          ctx.beginPath(); ctx.ellipse(r.cx, r.y + r.h * 0.88, drawBox * 0.38, drawBox * 0.15, 0, 0, Math.PI * 2); ctx.stroke();
         }
         if (hasSpdBuff) {
           ctx.strokeStyle = `rgba(56, 189, 248, ${rp})`; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.ellipse(r.cx, r.y + r.h * 0.86, drawBox * 0.46, drawBox * 0.19, 0, 0, Math.PI * 2); ctx.stroke();
+          ctx.beginPath(); ctx.ellipse(r.cx, r.y + r.h * 0.88, drawBox * 0.46, drawBox * 0.19, 0, 0, Math.PI * 2); ctx.stroke();
         }
         ctx.restore();
       }
 
       ctx.save();
-      ctx.translate(r.cx, r.y + r.h * 0.92);
+      ctx.translate(r.cx, r.y + r.h * 0.94);
       ctx.scale(scaleX, scaleY);
       if (u.stunTimer > 0) ctx.globalAlpha = 0.65;
       if (img) {
@@ -1413,12 +1767,11 @@
 
       if (u.stunTimer > 0) {
         ctx.save();
-        ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
-        ctx.fillText('💫', r.cx, r.y + 4);
+        ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('💫', r.cx, r.y + 6);
         ctx.restore();
       }
 
-      // 레벨 배지
       ctx.save();
       const bx = r.x + r.w - 2, by = r.y + r.h - 2;
       ctx.font = 'bold 8.5px sans-serif';
@@ -1432,30 +1785,37 @@
       ctx.restore();
     }
 
-    // 7. 중앙 고정 보스 렌더링 (큼직하고 선명하게!)
+    // 7. 중앙 고정 보스 본체 & 전경 이펙트
     if (state.boss && !state.boss.dead) {
       const b = state.boss;
-      const bossSize = Math.max(70, getCellUnitSize() * 2.20);
+      const isFinal = b.isFinalBoss;
 
       if (b.telegraphTimer > 0) {
         const prog = 1 - b.telegraphTimer / 1.15;
         ctx.save();
-        ctx.beginPath(); ctx.arc(bossPos.x, bossPos.y, 28 + prog * 36, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(239, 68, 68, ${0.18 + prog * 0.25})`; ctx.fill();
-        ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 2.5; ctx.stroke();
+        ctx.beginPath(); ctx.arc(bossPos.x, bossPos.y, 34 + prog * 46, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(239, 68, 68, ${0.20 + prog * 0.28})`; ctx.fill();
+        ctx.strokeStyle = isFinal ? '#fde047' : '#ef4444'; ctx.lineWidth = 3; ctx.stroke();
         ctx.restore();
       }
 
       ctx.save();
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
-      ctx.beginPath(); ctx.ellipse(bossPos.x, bossPos.y + 18, bossSize * 0.42, 11, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
+      ctx.beginPath(); ctx.ellipse(bossPos.x, bossPos.y + 20, bossSize * 0.44, 13, 0, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
 
-      const jumpOffsetY = b.jumpAnim > 0 ? Math.sin(b.jumpAnim * Math.PI) * 38 : Math.sin(state.time * 3.2) * 3;
+      const introDropY = b.introTimer > 0 ? Math.pow(b.introTimer / 0.55, 2) * 75 : 0;
+      const jumpOffsetY = (b.jumpAnim > 0 ? Math.sin(b.jumpAnim * Math.PI) * 44 : Math.sin(state.time * 3.2) * 3.5) + introDropY;
+      const breath = 1 + Math.sin(state.time * (isFinal ? 4.8 : 3.4)) * 0.035;
       const bossImg = AJI.Assets.getBoss(state.chapter);
+      const baseFootY = bossPos.y + 20 - jumpOffsetY;
 
       ctx.save();
-      ctx.translate(bossPos.x, bossPos.y + 16 - jumpOffsetY);
+      ctx.translate(bossPos.x, baseFootY);
+      ctx.scale(2 - breath, breath);
+      ctx.shadowColor = isFinal ? 'rgba(192, 132, 252, 0.9)' : 'rgba(239, 68, 68, 0.85)';
+      ctx.shadowBlur = isFinal ? 18 : 12;
+
       if (bossImg) {
         if (b.hitFlash > 0) ctx.filter = 'brightness(1.75)';
         AJI.Sprites.drawImageFit(ctx, bossImg, -bossSize / 2, -bossSize * 0.94, bossSize, bossSize, true);
@@ -1464,9 +1824,11 @@
         AJI.Sprites.drawDefaultBoss(ctx, bossSize, state.time, b.hitFlash);
       }
       ctx.restore();
+
+      drawBossForegroundFX(b, bossSize, baseFootY - bossSize * 0.48);
     }
 
-    // 8. 우측 하단 아지 본체 (듬직하게 확대 + 초선명 Fit!)
+    // 8. 우측 하단 아지 본체
     const ajiSize = Math.max(56, getCellUnitSize() * 1.82);
     ctx.save();
     ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
@@ -1487,7 +1849,6 @@
     }
     ctx.restore();
 
-    // 아지 HP + 보호막 바
     ctx.save();
     const hpW = 42, hpH = 5;
     ctx.fillStyle = 'rgba(0,0,0,0.82)';
@@ -1500,7 +1861,7 @@
     }
     ctx.restore();
 
-    // 9. 적군 렌더링 (투명 여백 크롭 Fit)
+    // 9. 적군 렌더링
     for (const e of state.enemies) {
       ctx.save();
       const hop = Math.abs(Math.sin(state.time * 8 + e.wobble)) * 3;
@@ -1591,7 +1952,7 @@
   }
 
   /* ==========================================================================
-     8. 영구 DOM 2x4 대기실, 머지/진화 & 슬림 인스펙터 바
+     9. 영구 DOM 2x4 대기실, 머지/진화, 간소화 인스펙터 바 & 탭 상세 팝업
      ========================================================================== */
   function getSelectedUnit() {
     if (!state.selected) return null;
@@ -1726,14 +2087,65 @@
     return true;
   }
 
-  function updateInspector() {
-    const bar = document.getElementById('inspector-bar');
-    if (!bar) return;
+  function sellSelectedUnit() {
     const u = getSelectedUnit();
-    if (!u) {
-      bar.innerHTML = `<div class="insp-empty">타워·대기실 탭: 정보/머지 | 잠긴 칸(🔒) 탭: 골드 해금</div>`;
-      return;
-    }
+    if (!u || !state.selected) return;
+    const sellGold = Math.round(Math.max(5, u.level * 5) * (1 + (state.rlMods.sellBonusPct || 0)));
+    if (state.selected.zone === 'grid') state.grid[state.selected.index] = null;
+    else state.bench[state.selected.index] = null;
+    state.gold += sellGold;
+    state.selected = null;
+    closeUnitDetailModal();
+    renderBench();
+    updateInspector();
+    updateHUD();
+  }
+
+  /* ---- 인게임 타워 상세 정보 팝업 (정보칸 탭 시 오픈) ---- */
+  function ensureUnitDetailModalDOM() {
+    let modal = document.getElementById('unit-detail-modal');
+    if (modal) return modal;
+    const shell = document.getElementById('game-shell');
+    if (!shell) return null;
+
+    modal = document.createElement('div');
+    modal.id = 'unit-detail-modal';
+    modal.className = 'modal-backdrop';
+    modal.innerHTML = `
+      <div class="modal-card" style="max-height:78%;">
+        <div class="modal-head">
+          <h3 id="ud-modal-title">🐾 타워 상세 정보</h3>
+          <button class="modal-close-x" id="btn-ud-x">✕</button>
+        </div>
+        <div class="modal-body" id="ud-modal-body"></div>
+        <div class="modal-footer">
+          <div class="slot-modal-actions">
+            <button class="dev-btn danger" id="btn-ud-sell" style="flex:1; height:38px; font-size:11.5px;">판매</button>
+            <button class="dev-btn primary" id="btn-ud-close" style="flex:1.2; height:38px; font-size:11.5px;">닫기 및 재개</button>
+          </div>
+        </div>
+      </div>
+    `;
+    shell.appendChild(modal);
+
+    modal.querySelector('#btn-ud-x').addEventListener('click', closeUnitDetailModal);
+    modal.querySelector('#btn-ud-close').addEventListener('click', closeUnitDetailModal);
+    modal.querySelector('#btn-ud-sell').addEventListener('click', sellSelectedUnit);
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) closeUnitDetailModal();
+    });
+    return modal;
+  }
+
+  function openUnitDetailModal() {
+    const u = getSelectedUnit();
+    if (!u || state.gameOver || state.victory) return;
+    const modal = ensureUnitDetailModalDOM();
+    if (!modal) return;
+
+    state.detailOpen = true;
+    state.modalPaused = true;
+    state.paused = true;
 
     const def = AJI.ANIMALS[u.animalId] || AJI.ANIMALS.bear;
     const tier = AJI.getTier(u.level);
@@ -1742,41 +2154,132 @@
     const rng = (def.range[tier - 1] + (state.rlMods.allRangeAdd || 0)).toFixed(1);
     const sellGold = Math.round(Math.max(5, u.level * 5) * (1 + (state.rlMods.sellBonusPct || 0)));
     const elemClass = def.element === 'Magic' ? 'elem-magic' : (def.element === 'Utility' ? 'elem-util' : 'elem-phys');
-    const focusTag = stats.focusStep > 0 ? ` <span style="color:#4ade80;">★집중${stats.focusStep}</span>` : '';
+    const cardLv = AJI.Save.data.ownedAnimals[u.animalId]?.level || 1;
+
+    const titleEl = modal.querySelector('#ud-modal-title');
+    if (titleEl) titleEl.textContent = `🐾 ${def.names[tier - 1]} (Lv.${u.level})`;
+
+    const sellBtn = modal.querySelector('#btn-ud-sell');
+    if (sellBtn) sellBtn.textContent = `💰 판매 (+${sellGold}G)`;
+
+    const activeTags = [];
+    if (stats.focusStep > 0) activeTags.push(`🎯 집중 육성 ${stats.focusStep}단`);
+    if (stats.aura.atkPct > 0) activeTags.push(`🦁 사자 공+${Math.round(stats.aura.atkPct * 100)}%`);
+    if (stats.aura.spdPct > 0) activeTags.push(`🐆 치타 속+${Math.round(stats.aura.spdPct * 100)}%`);
+    if (stats.isAce) activeTags.push('👑 일당백(+50%)');
+    if (state.buffs.atk.active > 0) activeTags.push('⚔️ 아지 공버프');
+    if (state.buffs.spd.active > 0) activeTags.push('⚡ 아지 공속버프');
+
+    const body = modal.querySelector('#ud-modal-body');
+    body.innerHTML = `
+      <div class="ud-hero">
+        <div class="ud-thumb" id="ud-thumb-slot"></div>
+        <div style="flex:1; display:flex; flex-direction:column; gap:3px;">
+          <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+            <strong style="font-size:14px; color:#fde047;">${def.names[tier - 1]}</strong>
+            <span class="elem-badge ${elemClass}" style="font-size:9.5px;">${def.elementKo}</span>
+          </div>
+          <div style="font-size:11px; color:#7dd3fc;">
+            인게임 Lv.${u.level} (${tier}단계 진화) · 카드 Lv.${cardLv}
+          </div>
+          <div style="font-size:10px; color:#94a3b8;">
+            ${u.level < 5 ? 'Lv.5 달성 시 2단계 진화!' : (u.level < 8 ? 'Lv.8 달성 시 3단계 최종 진화!' : '최종 진화형 (최대 Lv.10까지 성장)')}
+          </div>
+        </div>
+      </div>
+
+      <div class="ud-stat-grid">
+        <div class="ud-stat-box"><span>⚔️ 최종 공격력</span><strong style="color:#fde047;">${stats.atk > 0 ? Math.round(stats.atk) : '오라/지원'}</strong></div>
+        <div class="ud-stat-box"><span>⚡ 공격 속도</span><strong style="color:#7dd3fc;">${stats.spd.toFixed(2)}/초</strong></div>
+        <div class="ud-stat-box"><span>🎯 공격 사거리</span><strong style="color:#86efac;">${rng} 칸</strong></div>
+        <div class="ud-stat-box"><span>💥 치명타 확률</span><strong style="color:#fca5a5;">${Math.round(stats.critChance * 100)}%</strong></div>
+      </div>
+
+      <div class="ud-desc-box">
+        <div style="font-size:10.5px; color:#7dd3fc; margin-bottom:3px;">✨ 고유 스킬 &amp; 특수 효과</div>
+        <div>${def.desc}</div>
+        ${activeTags.length ? `<div style="margin-top:6px; font-size:10px; color:#fde68a;">적용 중: ${activeTags.join(' · ')}</div>` : ''}
+      </div>
+
+      <div class="ud-evo-grid">
+        ${[0, 1, 2].map(idx => `
+          <div class="ud-evo-item ${tier === idx + 1 ? 'current' : ''}">
+            <div style="font-size:9px; opacity:0.85;">${idx + 1}단 (${idx === 0 ? 'Lv.1~4' : (idx === 1 ? 'Lv.5~7' : 'Lv.8~10')})</div>
+            <div style="font-weight:900; margin:2px 0;">${def.names[idx]}</div>
+            <div style="font-size:9.5px; color:#93c5fd;">기준뎀 ${def.dmg[idx] > 0 ? def.dmg[idx] : '지원'}</div>
+          </div>
+        `).join('')}
+      </div>
+    `;
+    const thumbSlot = body.querySelector('#ud-thumb-slot');
+    if (thumbSlot) thumbSlot.appendChild(AJI.Sprites.createSymbolCanvas(u.animalId, tier, 84));
+
+    modal.classList.add('open');
+  }
+
+  function closeUnitDetailModal() {
+    const modal = document.getElementById('unit-detail-modal');
+    if (modal) modal.classList.remove('open');
+    if (!state.detailOpen) return;
+    state.detailOpen = false;
+    state.modalPaused = false;
+    if (!state.gameOver && !state.victory && !state.rlOpen) setPaused(false);
+  }
+
+  /* ---- 인게임 슬림 정보칸: 핵심 정보(이름·레벨·공격력·공속)만 간결하게 표시! ---- */
+  function updateInspector() {
+    const bar = document.getElementById('inspector-bar');
+    if (!bar) return;
+    const u = getSelectedUnit();
+    if (!u) {
+      bar.innerHTML = `<div class="insp-empty">타워 탭: 간단 정보 · 정보칸 재탭: 상세 · 🔒 탭: 해금</div>`;
+      return;
+    }
+
+    const def = AJI.ANIMALS[u.animalId] || AJI.ANIMALS.bear;
+    const tier = AJI.getTier(u.level);
+    const gridIdx = state.selected.zone === 'grid' ? state.selected.index : -1;
+    const stats = getUnitCombatStats(u, gridIdx);
+    const sellGold = Math.round(Math.max(5, u.level * 5) * (1 + (state.rlMods.sellBonusPct || 0)));
+    const lvColor = tier === 3 ? '#fde047' : (tier === 2 ? '#7dd3fc' : '#ffffff');
+    const statLine = stats.atk > 0
+      ? `<span>⚔️ <strong style="color:#fde68a;">${Math.round(stats.atk)}</strong></span><span>⚡ ${stats.spd.toFixed(1)}</span>`
+      : `<span>✨ <strong style="color:#86efac;">오라/회복</strong></span><span>🎯 ${def.range[tier - 1]}칸</span>`;
 
     bar.innerHTML = `
-      <div class="insp-left">
+      <div class="insp-left clickable" id="insp-tap-detail" title="탭하여 상세 정보 팝업 열기">
         <div class="insp-thumb" id="insp-thumb-box"></div>
         <div class="insp-info">
           <div class="insp-title-row">
             <span>${def.names[tier - 1]}</span>
-            <span style="color:#fde047">Lv.${u.level}(${tier}단)</span>
-            <span class="elem-badge ${elemClass}">${def.elementKo}</span>${focusTag}
+            <span style="color:${lvColor}">Lv.${u.level}</span>
+            <span class="insp-detail-chip">상세 ⓘ</span>
           </div>
-          <div class="insp-stats">공 ${Math.round(stats.atk)} · 속 ${stats.spd.toFixed(1)} · 사 ${rng} | ${def.desc}</div>
+          <div class="insp-compact-stats">${statLine}</div>
         </div>
       </div>
       <button id="btn-sell">판매 +${sellGold}G</button>
     `;
+
     const thumbBox = document.getElementById('insp-thumb-box');
     if (thumbBox) thumbBox.appendChild(AJI.Sprites.createSymbolCanvas(u.animalId, tier, 48));
+
+    const detailArea = document.getElementById('insp-tap-detail');
+    if (detailArea) {
+      detailArea.addEventListener('click', () => openUnitDetailModal());
+    }
+
     const sellBtn = document.getElementById('btn-sell');
     if (sellBtn) {
-      sellBtn.onclick = () => {
-        if (!state.selected) return;
-        if (state.selected.zone === 'grid') state.grid[state.selected.index] = null;
-        else state.bench[state.selected.index] = null;
-        state.gold += sellGold;
-        state.selected = null;
-        renderBench();
-        updateInspector();
-        updateHUD();
-      };
+      sellBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        sellSelectedUnit();
+      });
     }
   }
 
   /* ==========================================================================
-     9. 통합 포인터 상태 머신
+     10. 통합 포인터 상태 머신
      ========================================================================== */
   function cacheHitRects() {
     if (canvas) dragState.cachedCanvasRect = canvas.getBoundingClientRect();
@@ -1988,7 +2491,7 @@
   }
 
   /* ==========================================================================
-     10. HUD, 일시정지, 5초 스킵, 승패 정산
+     11. HUD, 일시정지, 5초 스킵, 승패 정산
      ========================================================================== */
   function updateBuffButtonsUI() {
     ['atk', 'spd'].forEach(k => {
@@ -2022,14 +2525,12 @@
     const hEl = document.getElementById('hud-hp');
     const fill = document.getElementById('wave-progress-fill');
     const skipBtn = document.getElementById('btn-skip');
-    const bossBtn = document.getElementById('btn-boss-test');
 
     if (stEl && state.stageCfg) stEl.textContent = state.stageCfg.stageCode;
     if (wEl) wEl.textContent = `W ${state.wave}/${state.maxWaves}`;
     if (gEl) gEl.textContent = Math.floor(state.gold);
     if (hEl) hEl.textContent = state.ajiShield > 0 ? `${state.ajiHp}+${state.ajiShield}` : `${state.ajiHp}`;
     if (fill) fill.style.width = `${Math.max(0, Math.min(100, (state.waveTimer / WAVE_DURATION) * 100))}%`;
-    if (bossBtn) bossBtn.classList.toggle('active', Boolean(state.boss && !state.boss.dead));
 
     if (skipBtn) {
       if (state.wave >= state.maxWaves) {
@@ -2112,7 +2613,7 @@
   }
 
   /* ==========================================================================
-     11. [🖼️ 이미지] 내 이미지 테스트 모달 (업로드 즉시 자동 여백 크롭 적용)
+     12. [🖼️ 이미지] 내 이미지 테스트 모달
      ========================================================================== */
   function createUploadSlotEl(type, key, tier, label, imgObj) {
     const slot = document.createElement('div');
@@ -2222,7 +2723,7 @@
     const modal = document.getElementById('asset-modal');
     if (modal) modal.classList.remove('open');
     state.modalPaused = false;
-    if (!state.gameOver && !state.victory && !state.rlOpen) setPaused(false);
+    if (!state.gameOver && !state.victory && !state.rlOpen && !state.detailOpen) setPaused(false);
   }
 
   function devQuickSpawn(level) {
@@ -2236,13 +2737,12 @@
   }
 
   /* ==========================================================================
-     12. 스테이지 시작 / 리셋 / 60FPS 메인 루프
+     13. 스테이지 시작 / 리셋 / 60FPS 메인 루프
      ========================================================================== */
-  function startStage(chapter = 1, stage = 1, forceBoss = false) {
+  function startStage(chapter = 1, stage = 1) {
     state.chapter = chapter;
-    state.stage = forceBoss ? 4 : stage;
+    state.stage = stage;
     state.stageCfg = AJI.getStageConfig(state.chapter, state.stage);
-    state.bossTestMode = state.stageCfg.isBoss;
     state.deck = [...(AJI.Save.data.deck || AJI.DEFAULT_DECK_7)];
 
     const outBonus = AJI.getOutgameBonuses();
@@ -2266,6 +2766,7 @@
     state.paused = false;
     state.modalPaused = false;
     state.rlOpen = false;
+    state.detailOpen = false;
     state.gameOver = false;
     state.victory = false;
 
@@ -2290,17 +2791,23 @@
     if (overlay) overlay.classList.remove('visible');
     const rlModal = document.getElementById('roguelike-modal');
     if (rlModal) rlModal.classList.remove('open');
+    const udModal = document.getElementById('unit-detail-modal');
+    if (udModal) udModal.classList.remove('open');
 
     const sb = document.getElementById('screen-battle');
     const sl = document.getElementById('screen-lobby');
     if (sb) sb.classList.add('active');
     if (sl) sl.classList.remove('active');
 
-    computeLayout();
-    initBenchDOM();
+    // 보스 도킹 바 표시 여부를 먼저 확정한 뒤 맵 레이아웃을 계산 (가림 0%!)
     initCentralBoss();
+    computeLayout();
+    triggerBossIntroFX();
+    requestAnimationFrame(() => computeLayout());
+
+    initBenchDOM();
     if (AJI.Slot && typeof AJI.Slot.reset === 'function') AJI.Slot.reset();
-    startWave(1, false);
+    startWave(1);
     renderBench();
     updateInspector();
     setPaused(false);
@@ -2323,9 +2830,12 @@
   }
 
   /* ==========================================================================
-     13. 초기화 & 이벤트 연결
+     14. 초기화 & 이벤트 연결
      ========================================================================== */
   function bindEvents() {
+    const bossTestBtn = document.getElementById('btn-boss-test');
+    if (bossTestBtn) bossTestBtn.remove();
+
     canvas.addEventListener('pointerdown', (ev) => {
       if (dragState.activePointerId !== null) return;
       cacheHitRects();
@@ -2350,7 +2860,7 @@
     bind('btn-buff-atk', () => activateAjiBuff('atk'));
     bind('btn-buff-spd', () => activateAjiBuff('spd'));
     bind('btn-pause', () => {
-      if (state.gameOver || state.victory || state.rlOpen) return;
+      if (state.gameOver || state.victory || state.rlOpen || state.detailOpen) return;
       setPaused(!state.paused);
     });
     bind('btn-skip', () => {
@@ -2358,12 +2868,7 @@
       const bonusGold = Math.max(3, Math.round(state.waveTimer * 1.5));
       state.gold += bonusGold;
       addFloatingText(mapW * 0.5, mapH * 0.25, `웨이브 스킵! +${bonusGold}G`, '#4ade80', 14);
-      startWave(state.wave + 1, true);
-    });
-    bind('btn-boss-test', () => {
-      const nextBoss = !(state.stageCfg && state.stageCfg.isBoss);
-      startStage(state.chapter, nextBoss ? 4 : 1, nextBoss);
-      showBanner(nextBoss ? '👹 중앙 보스 타임어택 모드 시작!' : '⚔️ 일반 스테이지(1-1)로 전환!', 'tier3', 1800);
+      startWave(state.wave + 1);
     });
     bind('btn-to-lobby', () => {
       if (AJI.Lobby && typeof AJI.Lobby.open === 'function') {
@@ -2372,7 +2877,7 @@
       }
     });
     bind('overlay-action-btn', () => {
-      if (state.gameOver || state.victory) startStage(state.chapter, state.stage, false);
+      if (state.gameOver || state.victory) startStage(state.chapter, state.stage);
       else setPaused(false);
     });
     bind('overlay-lobby-btn', () => {
@@ -2432,6 +2937,9 @@
   }
 
   function init() {
+    injectBattleUiCSS();
+    relocateBossHudToTopDock();
+
     canvas = document.getElementById('battle-canvas');
     ctx = canvas ? canvas.getContext('2d') : null;
     mapContainer = document.getElementById('map-container');
@@ -2439,7 +2947,7 @@
     fileInput = document.getElementById('hidden-file-input');
 
     bindEvents();
-    startStage(AJI.Save.data.selectedChapter || 1, AJI.Save.data.selectedStage || 1, false);
+    startStage(AJI.Save.data.selectedChapter || 1, AJI.Save.data.selectedStage || 1);
 
     if (!loopStarted) {
       loopStarted = true;
@@ -2463,7 +2971,7 @@
     setModalPause: (isOpen) => {
       state.modalPaused = isOpen;
       if (isOpen) state.paused = true;
-      else if (!state.gameOver && !state.victory && !state.rlOpen) setPaused(false);
+      else if (!state.gameOver && !state.victory && !state.rlOpen && !state.detailOpen) setPaused(false);
     }
   };
 
