@@ -15,7 +15,7 @@
        ========================================================= -->
   <div id="screen-battle" class="game-screen active">
 
-    <!-- 1. TOP HUD -->
+    <!-- 1. TOP HUD (개발용 이미지 버튼 제거 → 핵심 5버튼 큼직하게 배치!) -->
     <header id="top-hud">
       <div class="hud-row">
         <div class="hud-pill stage" id="hud-stage">1-1</div>
@@ -32,7 +32,6 @@
         <button class="hud-btn" id="btn-speed" title="전투 속도 전환 (1배속 / 2배속)">⚡ 1x</button>
         <button class="hud-btn" id="btn-skip" disabled>⏩ 5s</button>
         <button class="hud-btn" id="btn-battle-sound" title="효과음 켜기/끄기">🔊</button>
-        <button class="hud-btn img" id="btn-custom-img">🖼️ 이미지</button>
       </div>
     </header>
 
@@ -55,7 +54,7 @@
       <!-- Non-blocking Evolution & Alert Banner -->
       <div id="evo-banner">✨ 2단계 진화! ✨</div>
 
-      <!-- Pause / Victory / Defeat Overlay -->
+      <!-- Pause / Victory / Defeat Overlay (개발용 내 이미지 버튼을 여기로 이동!) -->
       <div id="map-overlay">
         <h2 id="overlay-title">일시정지</h2>
         <p id="overlay-desc">전투와 타이머가 멈춰 있습니다.</p>
@@ -63,6 +62,7 @@
         <div class="overlay-btn-row">
           <button class="overlay-btn" id="overlay-action-btn">계속하기</button>
           <button class="overlay-btn sub" id="overlay-lobby-btn" style="display:none;">로비로</button>
+          <button class="overlay-btn dev-img" id="btn-custom-img">🖼️ 내 이미지 테스트 (개발용)</button>
         </div>
       </div>
     </main>
@@ -290,7 +290,7 @@
 <div id="drag-ghost"></div>
 <input type="file" id="hidden-file-input" accept="image/*" style="display:none">
 
-<!-- 6 JS Modules Loaded in Order (sound.js + shop.js 분리 포함) -->
+<!-- 6 JS Modules Loaded in Order -->
 <script src="data.js"></script>
 <script src="sound.js"></script>
 <script src="slot.js"></script>
