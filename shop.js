@@ -1,8 +1,9 @@
 /* ============================================================================
-   《아지왕국 원정대》 shop.js (UI/UX 전면 리뉴얼 버전)
-   - 상점 메인: 고시인성 비주얼 배너 + 보석 다이아몬드 섹션 헤더 (36385 스타일)
-   - 소환 결과: 스팀펑크 톱니 마법진 + 3-4-3 정사각형 초상화 카드 + 하단 진행 바 (36389 스타일)
-   - 동물 뽑기: '카드 묶음 대박 등급제' 적용 (일반×2 / 희귀×4 / 영웅×8 / 전설×15)
+   《아지왕국 원정대》 shop.js (1단계: 대형 2-3-3-2 소환 · 보석 버그 수정 · UI 아이콘 연동)
+   - 10회 소환: 화면 크기 자동 계산 2-3-3-2 대형 카드 (위아래 빈공간 제거 · 면적 2.3배 확대)
+   - 1회 소환: 초대형 단일 카드 쇼케이스 (180~236px)
+   - .gem CSS 충돌 영구 수정 + 재화 축약(99.9만)으로 로비/상점 상단 보석 완전 복구
+   - 신규 UI 아이콘(icon_ajicoin / icon_gem / icon_stamp) & 10종 유물 자동 연동
    ============================================================================ */
 (() => {
   'use strict';
@@ -16,7 +17,7 @@
   const RARITY_KO = { common: '일반', rare: '희귀', epic: '영웅', legendary: '전설' };
   const RARITY_RANK = { common: 1, rare: 2, epic: 3, legendary: 4 };
 
-  // ★ 동물 동료 뽑기: 카드 묶음 대박 등급 테이블 (색상 = 획득 카드 장수!)
+  // 동물 동료 뽑기: 카드 묶음 대박 등급 테이블 (색상 = 획득 카드 장수)
   const ANIMAL_BUNDLE_TIERS = [
     { rarity: 'legendary', prob: 4,  cards: 15, label: '전설 대박' },
     { rarity: 'epic',      prob: 11, cards: 8,  label: '영웅 묶음' },
@@ -32,6 +33,27 @@
       if (r < acc) return t;
     }
     return ANIMAL_BUNDLE_TIERS[ANIMAL_BUNDLE_TIERS.length - 1];
+  }
+
+  function formatShortNum(val) {
+    const n = Math.floor(Number(val) || 0);
+    if (n >= 100000000) {
+      const v = Math.floor(n / 10000000) / 10;
+      return `${v % 1 === 0 ? v.toFixed(0) : v.toFixed(1)}억`;
+    }
+    if (n >= 1000000) return `${Math.floor(n / 10000).toLocaleString()}만`;
+    if (n >= 10000) {
+      const v = Math.floor(n / 1000) / 10;
+      return `${v % 1 === 0 ? v.toFixed(0) : v.toFixed(1)}만`;
+    }
+    return n.toLocaleString();
+  }
+
+  function uiIcon(key, fallbackEmoji, sizePx = 14) {
+    if (AJI.Assets && typeof AJI.Assets.iconHtml === 'function') {
+      return AJI.Assets.iconHtml(key, fallbackEmoji, sizePx);
+    }
+    return fallbackEmoji;
   }
 
   function playSfx(name, opts) {
@@ -59,7 +81,7 @@
   }
 
   /* ==========================================================================
-     1. 고시인성 상점 배너 & 3-4-3 소환 결과 팝업 전용 CSS
+     1. 대형 상점 배너 & 풀스크린 2-3-3-2 소환 결과 팝업 전용 CSS
      ========================================================================== */
   function injectShopCSS() {
     const old = document.getElementById('aji-shop-module-css');
@@ -68,30 +90,43 @@
     const style = document.createElement('style');
     style.id = 'aji-shop-module-css';
     style.textContent = `
-      /* --- 상점 테스트 미니 바 --- */
-      .shop-test-strip {
-        display: flex; align-items: center; justify-content: space-between; gap: 4px;
-        background: rgba(15, 23, 42, 0.88);
-        border: 1px solid rgba(52, 211, 153, 0.45);
-        border-radius: 10px; padding: 5px 7px;
+      /* ★ style.css의 슬롯 장식 보석(.gem { width:6px; height:6px }) 충돌 영구 수정! */
+      #lobby-top-bar .hud-pill.gem,
+      #gacha-popup-modal .gs-pill.gem,
+      .hero-detail-cur .gs-pill.gem {
+        width: auto !important;
+        height: auto !important;
+        min-width: fit-content !important;
+        border-radius: 99px !important;
+        background: rgba(15, 32, 56, 0.88) !important;
+        box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.35) !important;
+        overflow: visible !important;
       }
 
-      /* --- 장식형 섹션 헤더 (36385 스타일) --- */
+      /* --- 상점 테스트 미니 바 --- */
+      .shop-test-strip {
+        display: flex; align-items: center; justify-content: space-between; gap: 6px;
+        background: rgba(54, 30, 15, 0.88);
+        border: 1.5px solid rgba(240, 198, 128, 0.55);
+        border-radius: 12px; padding: 6px 9px;
+      }
+
+      /* --- 장식형 섹션 헤더 --- */
       .shop-sec-header {
         position: relative;
         display: flex; align-items: center; justify-content: center;
-        margin: 6px 0 3px;
+        margin: 8px 0 4px;
       }
       .shop-sec-ribbon {
         position: relative;
         display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-        min-width: 176px; padding: 4px 22px;
-        border-radius: 6px;
+        min-width: 196px; padding: 5px 24px;
+        border-radius: 9px;
         border: 2px solid #fde047;
         background: linear-gradient(180deg, #9333ea 0%, #6b21a8 100%);
-        color: #fff; font-size: 13px;
+        color: #fff; font-size: 14.5px;
         text-shadow: 0 2px 3px rgba(0, 0, 0, 0.85);
-        box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55);
+        box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
       }
       .shop-sec-ribbon::before, .shop-sec-ribbon::after {
         content: ''; position: absolute; top: 50%;
@@ -125,16 +160,16 @@
         background: linear-gradient(135deg, #e0f2fe, #38bdf8);
       }
 
-      /* --- 고시인성 비주얼 배너 카드 (36385 스타일) --- */
+      /* --- 고시인성 대형 비주얼 배너 카드 --- */
       .shop-banner-card {
         position: relative;
-        border-radius: 14px;
+        border-radius: 16px;
         border: 3px solid #facc15;
         overflow: hidden;
-        min-height: 124px;
+        min-height: 142px;
         display: flex;
         align-items: stretch;
-        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.7), inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+        box-shadow: 0 6px 18px rgba(42, 18, 6, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.25);
         margin-bottom: 4px;
       }
       .shop-banner-card.style-animal {
@@ -156,15 +191,14 @@
 
       .shop-banner-bg-gear {
         position: absolute; right: -26px; top: -24px;
-        width: 112px; height: 112px; opacity: 0.12; pointer-events: none;
+        width: 118px; height: 118px; opacity: 0.12; pointer-events: none;
         animation: gachaRaysSpin 28s linear infinite;
       }
 
-      /* 왼쪽 캐릭터/아이템 비주얼 쇼케이스 */
       .shop-banner-art {
         position: relative;
-        width: 39%;
-        min-width: 112px;
+        width: 42%;
+        min-width: 124px;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -173,74 +207,74 @@
         overflow: hidden;
       }
       .shop-banner-art-glow {
-        position: absolute; width: 92px; height: 92px; border-radius: 50%;
-        background: radial-gradient(circle, rgba(255, 255, 255, 0.28) 0%, transparent 70%);
+        position: absolute; width: 106px; height: 106px; border-radius: 50%;
+        background: radial-gradient(circle, rgba(255, 255, 255, 0.3) 0%, transparent 70%);
         pointer-events: none;
       }
       .shop-banner-art canvas, .shop-banner-art img {
         position: relative; z-index: 2;
-        max-width: 96%; max-height: 108px;
+        max-width: 96%; max-height: 124px;
         object-fit: contain;
         filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.65));
       }
       .shop-art-trio {
-        position: relative; width: 100%; height: 106px;
+        position: relative; width: 100%; height: 120px;
         display: flex; align-items: flex-end; justify-content: center;
       }
       .shop-art-trio .trio-side {
-        position: absolute; bottom: 8px; width: 62px; height: 62px;
-        opacity: 0.92; filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.7));
+        position: absolute; bottom: 8px; width: 70px; height: 70px;
+        opacity: 0.94; object-fit: contain;
+        filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.7));
       }
-      .shop-art-trio .trio-left { left: -4px; transform: rotate(-6deg); }
-      .shop-art-trio .trio-right { right: -4px; transform: rotate(6deg); }
+      .shop-art-trio .trio-left { left: -2px; transform: rotate(-6deg); }
+      .shop-art-trio .trio-right { right: -2px; transform: rotate(6deg); }
       .shop-art-trio .trio-center {
-        position: relative; z-index: 3; width: 84px; height: 84px;
+        position: relative; z-index: 3; width: 96px; height: 96px;
+        object-fit: contain;
         filter: drop-shadow(0 5px 10px rgba(0, 0, 0, 0.8));
       }
 
-      /* 오른쪽 텍스트 & 2버튼 컨트롤 */
       .shop-banner-right {
         flex: 1;
         min-width: 0;
-        padding: 9px 10px 9px 4px;
+        padding: 10px 10px 10px 4px;
         display: flex;
         flex-direction: column;
         justify-content: space-between;
-        gap: 5px;
+        gap: 6px;
         z-index: 2;
-        background: linear-gradient(90deg, transparent 0%, rgba(10, 12, 24, 0.55) 18%, rgba(10, 12, 24, 0.78) 100%);
+        background: linear-gradient(90deg, transparent 0%, rgba(10, 12, 24, 0.52) 18%, rgba(10, 12, 24, 0.78) 100%);
       }
       .shop-banner-head {
         display: flex; flex-direction: column; align-items: flex-end; text-align: right; gap: 2px;
       }
       .shop-banner-title {
-        font-size: 17px; color: #ffffff; line-height: 1.1;
+        font-size: 18.5px; color: #ffffff; line-height: 1.15;
         text-shadow: 0 2px 5px rgba(0, 0, 0, 0.95);
       }
       .shop-banner-desc {
-        font-size: 10px; color: #fde68a; line-height: 1.25;
+        font-size: 11px; color: #fde68a; line-height: 1.3;
         text-shadow: 0 1px 3px #000;
       }
       .shop-pity-pill {
         display: inline-flex; align-items: center; gap: 4px;
-        background: rgba(0, 0, 0, 0.72);
-        border: 1px solid rgba(250, 204, 21, 0.55);
+        background: rgba(0, 0, 0, 0.76);
+        border: 1px solid rgba(250, 204, 21, 0.6);
         border-radius: 99px;
-        padding: 1.5px 8px;
-        font-size: 9.5px; color: #fef08a;
+        padding: 2px 9px;
+        font-size: 10.5px; color: #fef08a;
         margin-top: 2px;
       }
 
-      /* 36385 스타일 선명한 2버튼 (하늘색 1회 / 보라·황금 10회) */
       .shop-btn-pair {
         display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
       }
       .shop-cta-btn {
-        border-radius: 9px;
-        padding: 5px 4px;
+        border-radius: 11px;
+        padding: 7px 4px;
         cursor: pointer;
         display: flex; flex-direction: column; align-items: center; justify-content: center;
-        gap: 1px;
+        gap: 2px;
         color: #fff;
         text-shadow: 0 1.5px 2px rgba(0, 0, 0, 0.85);
         transition: transform 0.1s, filter 0.12s;
@@ -260,51 +294,56 @@
         border: 2px solid #fef08a;
         background: linear-gradient(180deg, #f59e0b 0%, #b45309 100%);
       }
-      .shop-cta-top { font-size: 12px; line-height: 1.1; }
-      .shop-cta-cost { font-size: 9.5px; color: #fef9c3; line-height: 1.1; }
+      .shop-cta-top { font-size: 13.5px; line-height: 1.1; }
+      .shop-cta-cost {
+        font-size: 11px; color: #fef9c3; line-height: 1.1;
+        display: inline-flex; align-items: center; gap: 3px;
+      }
 
       /* =====================================================================
-         ★ 풀스크린 3-4-3 소환 결과 화면 (36389 스타일)
+         ★ 풀스크린 2-3-3-2 대형 소환 결과 화면 (위아래 빈공간 0% · 면적 2.3배 확대!)
          ===================================================================== */
       #gacha-popup-modal {
         position: absolute; inset: 0; z-index: 85;
         display: none; flex-direction: column;
-        background: radial-gradient(circle at 50% 44%, #10253f 0%, #081222 58%, #04070f 100%);
+        background: radial-gradient(circle at 50% 45%, #132c4d 0%, #091529 58%, #040812 100%);
         overflow: hidden;
       }
       #gacha-popup-modal.open { display: flex; animation: gachaScreenIn 0.2s ease-out; }
       @keyframes gachaScreenIn { from { opacity: 0; } to { opacity: 1; } }
 
-      /* 상단 재화 표시 바 (36389 우상단) */
       .gs-top-bar {
         position: relative; z-index: 6;
-        padding: 10px 12px 4px;
+        padding: 9px 9px 4px;
         display: flex; align-items: center; justify-content: space-between; gap: 6px;
         flex-shrink: 0;
       }
-      .gs-title-wrap { display: flex; flex-direction: column; gap: 1px; }
-      .gs-title { font-size: 13.5px; color: #fef08a; text-shadow: 0 2px 5px #000; }
-      .gs-sub { font-size: 10px; color: #93c5fd; }
-      .gs-currencies { display: flex; align-items: center; gap: 5px; }
+      .gs-title-wrap { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+      .gs-title { font-size: 14.5px; color: #fef08a; text-shadow: 0 2px 5px #000; white-space: nowrap; }
+      .gs-sub { font-size: 10.5px; color: #bae6fd; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .gs-currencies { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
       .gs-pill {
-        background: rgba(0, 0, 0, 0.72);
-        border: 1px solid rgba(250, 204, 21, 0.45);
+        display: inline-flex; align-items: center; gap: 3.5px;
+        background: rgba(0, 0, 0, 0.76);
+        border: 1.5px solid rgba(250, 204, 21, 0.6);
         border-radius: 99px;
-        padding: 2px 8px;
-        font-size: 10.5px; color: #fde68a;
+        padding: 2.5px 8px;
+        font-size: 11.5px; color: #fde68a;
         white-space: nowrap;
       }
-      .gs-pill.gem { border-color: rgba(56, 189, 248, 0.55); color: #7dd3fc; }
+      .gs-pill.gem {
+        border-color: rgba(56, 189, 248, 0.7);
+        color: #7dd3fc;
+      }
 
-      /* 배경 회전 스팀펑크 톱니 마법진 (36389 중앙 마법진 감성) */
       .gs-magic-circle {
         position: absolute; top: 47%; left: 50%;
-        width: 310px; height: 310px;
+        width: min(94%, 390px); height: auto;
         transform: translate(-50%, -50%);
         pointer-events: none; z-index: 1;
-        opacity: 0.42;
+        opacity: 0.36;
         animation: gachaCircleSpin 24s linear infinite;
-        filter: drop-shadow(0 0 14px var(--gacha-glow, #38bdf8));
+        filter: drop-shadow(0 0 16px var(--gacha-glow, #38bdf8));
       }
       @keyframes gachaCircleSpin {
         from { transform: translate(-50%, -50%) rotate(0deg); }
@@ -315,25 +354,25 @@
         to { transform: rotate(360deg); }
       }
 
-      /* 중앙 무대 (상자 개봉 연출 → 3-4-3 카드 그리드) */
       .gs-stage {
         position: relative; z-index: 4;
         flex: 1; min-height: 0;
         display: flex; flex-direction: column;
         align-items: center; justify-content: center;
         padding: 6px 8px;
+        overflow: hidden;
       }
 
       .gacha-intro-stage {
         display: flex; flex-direction: column; align-items: center; justify-content: center;
-        gap: 14px; cursor: pointer;
+        gap: 16px; cursor: pointer;
       }
       .gacha-chest-orb {
-        position: relative; width: 126px; height: 126px; border-radius: 50%;
-        background: radial-gradient(circle at 40% 35%, rgba(255, 255, 255, 0.4), var(--gacha-glow, #facc15) 55%, rgba(15, 23, 42, 0.92) 100%);
-        border: 3px solid #fffbeb;
-        box-shadow: 0 0 34px var(--gacha-glow, #facc15), inset 0 0 18px rgba(255, 255, 255, 0.65);
-        display: flex; align-items: center; justify-content: center; font-size: 56px;
+        position: relative; width: 152px; height: 152px; border-radius: 50%;
+        background: radial-gradient(circle at 40% 35%, rgba(255, 255, 255, 0.42), var(--gacha-glow, #facc15) 55%, rgba(15, 23, 42, 0.92) 100%);
+        border: 3.5px solid #fffbeb;
+        box-shadow: 0 0 38px var(--gacha-glow, #facc15), inset 0 0 20px rgba(255, 255, 255, 0.65);
+        display: flex; align-items: center; justify-content: center; font-size: 66px;
         animation: gachaChestShake 0.56s ease-in-out forwards;
       }
       @keyframes gachaChestShake {
@@ -344,7 +383,7 @@
         100% { transform: scale(1.26) rotate(0deg); filter: brightness(2.0); }
       }
       .gacha-intro-label {
-        font-size: 14px; color: #fef08a; text-shadow: 0 2px 8px #000;
+        font-size: 16px; color: #fef08a; text-shadow: 0 2px 8px #000;
       }
       .gacha-flash-overlay {
         position: absolute; inset: 0;
@@ -358,66 +397,67 @@
         100% { opacity: 0; transform: scale(1.4); }
       }
 
-      /* ★ 3-4-3 중앙 정렬 정사각형 카드 레이아웃 (36389 스타일) */
+      /* ★ 동적 초대형 2-3-3-2 레이아웃 (--gs-card 변수로 화면 꽉 채움!) */
       .gs-rows-wrap {
         width: 100%;
-        display: flex; flex-direction: column; align-items: center; gap: 10px;
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        gap: var(--gs-row-gap, 10px);
       }
       .gs-card-row {
-        display: flex; align-items: flex-start; justify-content: center; gap: 7px;
+        display: flex; align-items: flex-start; justify-content: center;
+        gap: var(--gs-col-gap, 9px);
         width: 100%;
       }
 
       .gs-unit-wrap {
-        display: flex; flex-direction: column; align-items: center; gap: 3px;
-        width: 78px;
+        display: flex; flex-direction: column; align-items: center; gap: 4px;
+        width: var(--gs-card, 114px);
         opacity: 0; transform: scale(0.25) translateY(16px);
       }
-      .gs-unit-wrap.single-mode { width: 152px; gap: 6px; }
       .gs-unit-wrap.pop-in {
-        animation: gachaCardPopIn 0.38s cubic-bezier(0.22, 1.48, 0.36, 1) forwards;
+        animation: gachaCardPopIn 0.36s cubic-bezier(0.22, 1.48, 0.36, 1) forwards;
       }
       .gs-unit-wrap.pop-instant { opacity: 1; transform: scale(1) translateY(0); }
       @keyframes gachaCardPopIn {
         0% { opacity: 0; transform: scale(0.22) translateY(18px) rotate(-4deg); filter: brightness(2.2); }
-        60% { opacity: 1; transform: scale(1.09) translateY(-3px) rotate(1deg); filter: brightness(1.25); }
+        60% { opacity: 1; transform: scale(1.08) translateY(-3px) rotate(1deg); filter: brightness(1.25); }
         100% { opacity: 1; transform: scale(1) translateY(0) rotate(0deg); filter: brightness(1); }
       }
 
-      /* 정사각형 초상화 카드 본체 */
       .gs-portrait-box {
         position: relative;
-        width: 78px; height: 78px;
-        border-radius: 10px;
-        border: 2.5px solid #94a3b8;
+        width: var(--gs-card, 114px);
+        height: var(--gs-card, 114px);
+        border-radius: 15px;
+        border: 3px solid #94a3b8;
         background: radial-gradient(circle at 50% 42%, #2c354f 0%, #151a2a 100%);
         overflow: hidden;
         display: flex; align-items: center; justify-content: center;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.72);
+        box-shadow: 0 6px 14px rgba(0, 0, 0, 0.72);
       }
       .gs-unit-wrap.single-mode .gs-portrait-box {
-        width: 148px; height: 148px; border-radius: 16px; border-width: 3.5px;
+        border-radius: 22px; border-width: 4px;
       }
 
       .gs-portrait-box.common {
         border-color: #cbd5e1;
         background: radial-gradient(circle at 50% 42%, #334155 0%, #1e293b 100%);
-        box-shadow: 0 0 8px rgba(148, 163, 184, 0.35), 0 4px 10px rgba(0, 0, 0, 0.7);
+        box-shadow: 0 0 10px rgba(148, 163, 184, 0.38), 0 5px 12px rgba(0, 0, 0, 0.7);
       }
       .gs-portrait-box.rare {
         border-color: #38bdf8;
         background: radial-gradient(circle at 50% 42%, #0c4a6e 0%, #0f172a 100%);
-        box-shadow: 0 0 13px rgba(56, 189, 248, 0.65), 0 4px 10px rgba(0, 0, 0, 0.7);
+        box-shadow: 0 0 14px rgba(56, 189, 248, 0.68), 0 5px 12px rgba(0, 0, 0, 0.7);
       }
       .gs-portrait-box.epic {
         border-color: #c084fc;
         background: radial-gradient(circle at 50% 42%, #581c87 0%, #1e1033 100%);
-        box-shadow: 0 0 16px rgba(192, 132, 252, 0.78), 0 4px 12px rgba(0, 0, 0, 0.75);
+        box-shadow: 0 0 18px rgba(192, 132, 252, 0.82), 0 6px 14px rgba(0, 0, 0, 0.75);
       }
       .gs-portrait-box.legendary {
         border-color: #fde047;
         background: radial-gradient(circle at 50% 42%, #854d0e 0%, #2a1706 100%);
-        box-shadow: 0 0 20px rgba(250, 204, 21, 0.92), inset 0 0 12px rgba(254, 240, 138, 0.4);
+        box-shadow: 0 0 22px rgba(250, 204, 21, 0.95), inset 0 0 14px rgba(254, 240, 138, 0.42);
       }
       .gs-portrait-box.epic::after, .gs-portrait-box.legendary::after {
         content: ''; position: absolute; top: -40%; left: -65%; width: 45%; height: 180%;
@@ -428,56 +468,55 @@
 
       .gs-portrait-box canvas, .gs-portrait-box img {
         width: 88%; height: 88%; object-fit: contain; display: block;
-        margin-bottom: 6px;
+        margin-bottom: 10px;
       }
-      .gs-portrait-emoji { font-size: 38px; margin-bottom: 8px; }
-      .gs-unit-wrap.single-mode .gs-portrait-emoji { font-size: 72px; }
+      .gs-portrait-emoji { font-size: 52px; margin-bottom: 10px; }
+      .gs-unit-wrap.single-mode .gs-portrait-emoji { font-size: 88px; }
 
-      /* 카드 상단 좌/우 깔끔한 배지 (수량 ×15, NEW, 속성 등) */
       .gs-corner-tr {
-        position: absolute; top: 2px; right: 2px; z-index: 4;
-        padding: 1px 4.5px; border-radius: 5px;
-        font-size: 9.5px; line-height: 1.15;
-        background: rgba(15, 23, 42, 0.88);
-        color: #fef08a; border: 1px solid rgba(250, 204, 21, 0.7);
+        position: absolute; top: 3px; right: 3px; z-index: 4;
+        padding: 1.5px 6px; border-radius: 6px;
+        font-size: 11px; line-height: 1.15;
+        background: rgba(15, 23, 42, 0.9);
+        color: #fef08a; border: 1.2px solid rgba(250, 204, 21, 0.75);
         text-shadow: 0 1px 2px #000;
       }
+      .gs-unit-wrap.single-mode .gs-corner-tr { font-size: 14.5px; padding: 2px 10px; top: 7px; right: 7px; }
       .gs-corner-tr.qty-epic { background: #7e22ce; border-color: #f5d0fe; color: #fff; }
       .gs-corner-tr.qty-legendary { background: linear-gradient(180deg, #f59e0b, #b45309); border-color: #fef9c3; color: #fff; }
 
       .gs-corner-tl {
-        position: absolute; top: 2px; left: 2px; z-index: 4;
-        padding: 1px 4px; border-radius: 5px;
-        font-size: 8.5px; line-height: 1.15;
+        position: absolute; top: 3px; left: 3px; z-index: 4;
+        padding: 1.5px 5.5px; border-radius: 6px;
+        font-size: 10px; line-height: 1.15;
         background: linear-gradient(180deg, #f43f5e, #be123c);
         color: #fff; border: 1px solid #fecdd3;
       }
+      .gs-unit-wrap.single-mode .gs-corner-tl { font-size: 13.5px; padding: 2px 9px; top: 7px; left: 7px; }
       .gs-corner-tl.lvup { background: linear-gradient(180deg, #10b981, #047857); border-color: #a7f3d0; }
       .gs-corner-tl.pity { background: linear-gradient(180deg, #fde047, #ca8a04); border-color: #fef9c3; color: #291500; }
 
-      /* 카드 내부 하단 이름표 (36389 스타일) */
       .gs-name-plate {
         position: absolute; left: 0; right: 0; bottom: 0; z-index: 3;
-        background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.86) 45%, rgba(0, 0, 0, 0.94) 100%);
-        padding: 6px 3px 2px;
+        background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.86) 40%, rgba(0, 0, 0, 0.96) 100%);
+        padding: 8px 4px 3px;
         text-align: center;
-        font-size: 9.5px; color: #ffffff;
+        font-size: 12px; color: #ffffff;
         white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-        text-shadow: 0 1px 2px #000;
+        text-shadow: 0 1.5px 2px #000;
       }
-      .gs-unit-wrap.single-mode .gs-name-plate { font-size: 14px; padding: 10px 6px 4px; }
+      .gs-unit-wrap.single-mode .gs-name-plate { font-size: 17px; padding: 12px 8px 6px; }
 
-      /* 카드 바로 아래 보유량/경험치 진행 바 (36389 스타일!) */
       .gs-prog-bar {
         position: relative;
-        width: 100%; height: 15px;
-        background: rgba(15, 23, 42, 0.92);
-        border: 1px solid rgba(148, 163, 184, 0.45);
+        width: 100%; height: 20px;
+        background: rgba(15, 23, 42, 0.94);
+        border: 1.5px solid rgba(148, 163, 184, 0.5);
         border-radius: 99px;
         overflow: hidden;
         display: flex; align-items: center; justify-content: center;
       }
-      .gs-unit-wrap.single-mode .gs-prog-bar { height: 22px; }
+      .gs-unit-wrap.single-mode .gs-prog-bar { height: 26px; }
       .gs-prog-fill {
         position: absolute; left: 0; top: 0; bottom: 0;
         background: linear-gradient(90deg, #0ea5e9, #38bdf8);
@@ -490,15 +529,14 @@
       }
       .gs-prog-text {
         position: relative; z-index: 2;
-        font-size: 8.5px; color: #ffffff;
+        font-size: 10.5px; color: #ffffff;
         text-shadow: 0 1px 2px #000;
         white-space: nowrap;
       }
-      .gs-unit-wrap.single-mode .gs-prog-text { font-size: 11.5px; }
+      .gs-unit-wrap.single-mode .gs-prog-text { font-size: 13.5px; }
 
-      /* 스파크 파티클 */
       .gacha-spark {
-        position: absolute; width: 6px; height: 6px; border-radius: 50%; pointer-events: none; z-index: 8;
+        position: absolute; width: 7px; height: 7px; border-radius: 50%; pointer-events: none; z-index: 8;
         animation: gachaSparkFly 0.48s ease-out forwards;
       }
       @keyframes gachaSparkFly {
@@ -506,17 +544,16 @@
         100% { opacity: 0; transform: translate(var(--tx), var(--ty)) scale(0.1); }
       }
 
-      /* 하단 "터치하여 닫기" + 황금 소환 버튼 2개 (36389 스타일) */
       .gs-bottom-area {
         position: relative; z-index: 6;
         padding: 4px 12px 14px;
-        display: flex; flex-direction: column; align-items: center; gap: 10px;
+        display: flex; flex-direction: column; align-items: center; gap: 8px;
         flex-shrink: 0;
       }
       .gs-tap-close {
-        font-size: 13px; color: #e2e8f0;
-        padding: 4px 18px; border-radius: 99px;
-        background: rgba(15, 23, 42, 0.55);
+        font-size: 13.5px; color: #f1f5f9;
+        padding: 4px 20px; border-radius: 99px;
+        background: rgba(15, 23, 42, 0.62);
         cursor: pointer;
         text-shadow: 0 1px 4px #000;
         animation: gsTapPulse 1.4s ease-in-out infinite;
@@ -524,18 +561,18 @@
       @keyframes gsTapPulse { 0%, 100% { opacity: 0.72; } 50% { opacity: 1; } }
 
       .gs-foot-btns {
-        width: 100%; display: flex; gap: 7px;
+        width: 100%; display: flex; gap: 8px;
       }
       .gs-gold-btn {
-        flex: 1; min-height: 46px;
-        border-radius: 10px;
+        flex: 1; min-height: 50px;
+        border-radius: 12px;
         border: 2px solid #fef08a;
         background: linear-gradient(180deg, #fde047 0%, #eab308 55%, #ca8a04 100%);
         color: #1f1200;
         cursor: pointer;
         display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
         padding: 4px 6px;
-        box-shadow: 0 3px 0 #713f12, 0 5px 12px rgba(0, 0, 0, 0.5);
+        box-shadow: 0 3.5px 0 #713f12, 0 5px 12px rgba(0, 0, 0, 0.5);
         transition: transform 0.1s;
       }
       .gs-gold-btn:active:not(:disabled) { transform: translateY(2px); }
@@ -544,18 +581,19 @@
         border-color: #bae6fd;
         background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
         color: #ffffff;
-        box-shadow: 0 3px 0 #075985, 0 5px 12px rgba(0, 0, 0, 0.5);
+        box-shadow: 0 3.5px 0 #075985, 0 5px 12px rgba(0, 0, 0, 0.5);
       }
       .gs-gold-btn.green {
         border-color: #a7f3d0;
         background: linear-gradient(180deg, #10b981 0%, #047857 100%);
         color: #ffffff;
-        box-shadow: 0 3px 0 #064e3b, 0 5px 12px rgba(0, 0, 0, 0.5);
+        box-shadow: 0 3.5px 0 #064e3b, 0 5px 12px rgba(0, 0, 0, 0.5);
       }
-      .gs-btn-label { font-size: 12px; line-height: 1.1; }
+      .gs-btn-label { font-size: 13.5px; line-height: 1.1; }
       .gs-btn-cost-pill {
         background: rgba(15, 23, 42, 0.85); color: #fef08a;
-        font-size: 10px; padding: 1px 10px; border-radius: 99px;
+        font-size: 11px; padding: 1px 11px; border-radius: 99px;
+        display: inline-flex; align-items: center; gap: 3px;
       }
     `;
     document.head.appendChild(style);
@@ -564,9 +602,9 @@
   /* ==========================================================================
      2. 공용 헬퍼
      ========================================================================== */
-  function createAjiPreviewCanvas(px = 100, specificThemeId = null) {
+  function createAjiPreviewCanvas(px = 120, specificThemeId = null) {
     const dpr = Math.max(window.devicePixelRatio || 1, 2.5);
-    const realPx = Math.min(300, Math.max(160, Math.round(px * dpr)));
+    const realPx = Math.min(320, Math.max(180, Math.round(px * dpr)));
     const c = document.createElement('canvas');
     c.width = realPx;
     c.height = realPx;
@@ -608,9 +646,9 @@
 
   function formatGrantSubText(grantRes, rarity) {
     const entry = grantRes.entry;
-    if (grantRes.isNew) return `Lv.1 (NEW!)`;
+    if (grantRes.isNew) return 'Lv.1 (NEW!)';
     if (grantRes.levelsGained > 0) return `Lv.${entry.level} UP!`;
-    if (entry.level >= 10) return `Lv.10 MAX`;
+    if (entry.level >= 10) return 'Lv.10 MAX';
     const need = AJI.Costume.getExpNeed(entry.level);
     return `Lv.${entry.level} (${entry.exp}/${need})`;
   }
@@ -637,7 +675,7 @@
   `;
 
   /* ==========================================================================
-     3. 풀스크린 3-4-3 소환 결과 팝업 (AJI.GachaPopup — 36389 스타일)
+     3. 풀스크린 대형 2-3-3-2 소환 결과 팝업 (AJI.GachaPopup)
      ========================================================================== */
   const GachaPopup = {
     runId: 0,
@@ -660,8 +698,8 @@
             <span class="gs-sub" id="gp-sub"></span>
           </div>
           <div class="gs-currencies">
-            <span class="gs-pill">🪙 <span id="gp-coin">0</span></span>
-            <span class="gs-pill gem">💎 <span id="gp-gem">0</span></span>
+            <span class="gs-pill" id="gp-coin-pill"><span id="gp-coin-ico">🪙</span> <span id="gp-coin">0</span></span>
+            <span class="gs-pill gem" id="gp-gem-pill"><span id="gp-gem-ico">💎</span> <span id="gp-gem">0</span></span>
           </div>
         </div>
         <div class="gs-stage" id="gp-body"></div>
@@ -674,10 +712,39 @@
 
     syncPopupCurrencies() {
       const d = AJI.Save.data;
+      const cIco = document.getElementById('gp-coin-ico');
+      const gIco = document.getElementById('gp-gem-ico');
       const c = document.getElementById('gp-coin');
       const g = document.getElementById('gp-gem');
-      if (c) c.textContent = Math.floor(d.ajiCoin || 0).toLocaleString();
-      if (g) g.textContent = Math.floor(d.gem || 0).toLocaleString();
+      if (cIco) cIco.innerHTML = uiIcon('icon_ajicoin', '🪙', 14);
+      if (gIco) gIco.innerHTML = uiIcon('icon_gem', '💎', 14);
+      if (c) c.textContent = formatShortNum(d.ajiCoin || 0);
+      if (g) g.textContent = formatShortNum(d.gem || 0);
+    },
+
+    // 실제 화면 크기(#gp-body)에 맞춰 카드 크기를 최대치로 자동 계산!
+    computeOptimalCardSize(count) {
+      const bodyEl = document.getElementById('gp-body');
+      const shellEl = document.getElementById('game-shell');
+      const bw = Math.max(280, (bodyEl?.clientWidth || shellEl?.clientWidth || 380) - 16);
+      const bh = Math.max(360, (bodyEl?.clientHeight || (shellEl?.clientHeight ? shellEl.clientHeight - 168 : 560)) - 10);
+
+      if (count === 1) {
+        const px = Math.floor(Math.min(bw * 0.66, bh * 0.56, 240));
+        return { cardPx: Math.max(152, px), rowGap: 12, colGap: 10 };
+      }
+
+      // 10회: 2-3-3-2 (4줄, 최대 가로 3칸) / 2~3개: 1줄 / 4~9개: 3칸씩
+      const rows = count === 10 ? 4 : Math.ceil(count / 3);
+      const maxCols = count <= 2 ? count : 3;
+      const colGap = bw >= 360 ? 10 : 7;
+      const rowGap = bh >= 520 ? 11 : 8;
+      const progExtraH = 25;
+
+      const byW = Math.floor((bw - (maxCols - 1) * colGap) / maxCols);
+      const byH = Math.floor((bh - (rows - 1) * rowGap) / rows - progExtraH);
+      const cardPx = Math.max(76, Math.min(136, Math.min(byW, byH)));
+      return { cardPx, rowGap, colGap };
     },
 
     clearTimers() {
@@ -701,7 +768,7 @@
         const sp = document.createElement('span');
         sp.className = 'gacha-spark';
         const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
-        const dist = 28 + Math.random() * 26;
+        const dist = 34 + Math.random() * 32;
         sp.style.left = '50%'; sp.style.top = '50%';
         sp.style.background = colors[i % colors.length];
         sp.style.setProperty('--tx', `${Math.round(Math.cos(ang) * dist)}px`);
@@ -711,25 +778,24 @@
       }
     },
 
-    makePortraitCardEl(item, isSingle, instant = false) {
+    makePortraitCardEl(item, isSingle, cardPx, instant = false) {
       const wrap = document.createElement('div');
       wrap.className = 'gs-unit-wrap' + (isSingle ? ' single-mode' : '') + (instant ? ' pop-instant' : '');
 
       const box = document.createElement('div');
       box.className = `gs-portrait-box ${item.rarity || 'common'}`;
-      const px = isSingle ? 136 : 74;
+      const renderPx = Math.max(114, Math.round(cardPx));
 
-      // 1) 중앙 아트 렌더링
       if (item.kind === 'animal' && AJI.Sprites?.createSymbolCanvas) {
-        box.appendChild(AJI.Sprites.createSymbolCanvas(item.animalId, 1, px, false));
+        box.appendChild(AJI.Sprites.createSymbolCanvas(item.animalId, 1, renderPx, false));
       } else if (item.kind === 'animalPart') {
         const partCanvas = (item.themeId && item.partId && AJI.Sprites?.createPartPreviewCanvas)
-          ? AJI.Sprites.createPartPreviewCanvas(item.animalId, item.themeId, item.partId, px)
+          ? AJI.Sprites.createPartPreviewCanvas(item.animalId, item.themeId, item.partId, renderPx)
           : null;
         if (partCanvas) {
           box.appendChild(partCanvas);
         } else if (AJI.Sprites?.createSymbolCanvas) {
-          box.appendChild(AJI.Sprites.createSymbolCanvas(item.animalId, 1, px, false));
+          box.appendChild(AJI.Sprites.createSymbolCanvas(item.animalId, 1, renderPx, false));
         } else {
           const em = document.createElement('span');
           em.className = 'gs-portrait-emoji';
@@ -737,7 +803,7 @@
           box.appendChild(em);
         }
       } else if (item.kind === 'ajiCostume') {
-        const cosCv = createAjiPreviewCanvas(px, item.themeId);
+        const cosCv = createAjiPreviewCanvas(renderPx, item.themeId);
         if (cosCv) box.appendChild(cosCv);
         else {
           const em = document.createElement('span');
@@ -764,7 +830,6 @@
         box.appendChild(em);
       }
 
-      // 2) 좌측 상단 배지 (천장 / NEW / Lv.UP)
       if (item.pityHit) {
         const tl = document.createElement('span');
         tl.className = 'gs-corner-tl pity';
@@ -782,7 +847,6 @@
         box.appendChild(tl);
       }
 
-      // 3) 우측 상단 배지 (동물 카드 장수 ×2~×15, 또는 파츠 대상 동물명)
       if (item.cornerText) {
         const tr = document.createElement('span');
         tr.className = 'gs-corner-tr'
@@ -791,14 +855,12 @@
         box.appendChild(tr);
       }
 
-      // 4) 하단 이름표
       const plate = document.createElement('div');
       plate.className = 'gs-name-plate';
       plate.textContent = item.shortTitle || item.title;
       box.appendChild(plate);
       wrap.appendChild(box);
 
-      // 5) 카드 바로 아래 보유/경험치 진행 바 (36389 스타일!)
       const prog = document.createElement('div');
       prog.className = 'gs-prog-bar';
       const pct = typeof item.progPct === 'number' ? Math.max(0, Math.min(100, item.progPct)) : 100;
@@ -816,16 +878,25 @@
       const container = document.createElement('div');
       container.className = 'gs-rows-wrap';
       const isSingle = results.length === 1;
+      const sz = this.computeOptimalCardSize(results.length);
+      container.style.setProperty('--gs-card', `${sz.cardPx}px`);
+      container.style.setProperty('--gs-row-gap', `${sz.rowGap}px`);
+      container.style.setProperty('--gs-col-gap', `${sz.colGap}px`);
 
-      // 10개일 때: 36389와 동일한 3 - 4 - 3 배치!
+      // ★ 10개일 때: 위아래 빈 공간을 꽉 채우는 대형 2 - 3 - 3 - 2 배치!
       let rowGroups = [];
       if (results.length === 10) {
-        rowGroups = [results.slice(0, 3), results.slice(3, 7), results.slice(7, 10)];
-      } else if (results.length <= 4) {
+        rowGroups = [
+          results.slice(0, 2),
+          results.slice(2, 5),
+          results.slice(5, 8),
+          results.slice(8, 10)
+        ];
+      } else if (results.length <= 3) {
         rowGroups = [results];
       } else {
-        for (let i = 0; i < results.length; i += 4) {
-          rowGroups.push(results.slice(i, i + 4));
+        for (let i = 0; i < results.length; i += 3) {
+          rowGroups.push(results.slice(i, i + 3));
         }
       }
 
@@ -834,7 +905,7 @@
         const row = document.createElement('div');
         row.className = 'gs-card-row';
         group.forEach(item => {
-          const built = this.makePortraitCardEl(item, isSingle, instant);
+          const built = this.makePortraitCardEl(item, isSingle, sz.cardPx, instant);
           row.appendChild(built.wrap);
           entries.push({ el: built.wrap, box: built.box, item });
         });
@@ -885,7 +956,7 @@
         <div class="gacha-intro-stage" id="gp-intro-tap">
           <div class="gacha-chest-orb">${spec.chestIcon || '🎁'}</div>
           <div class="gacha-intro-label">${chestLabel}</div>
-          <div style="font-size:10.5px; color:#94a3b8;">(화면 터치 시 즉시 결과 표시)</div>
+          <div style="font-size:11.5px; color:#94a3b8;">(화면 터치 시 즉시 결과 표시)</div>
         </div>
       `;
       const introTap = document.getElementById('gp-intro-tap');
@@ -897,7 +968,7 @@
       this.schedule(() => {
         if (this.runId !== myRun) return;
         this.startCardReveal(myRun, maxRarity);
-      }, spec.fastIntro ? 380 : 540);
+      }, spec.fastIntro ? 360 : 520);
     },
 
     startCardReveal(myRun, maxRarity) {
@@ -918,14 +989,13 @@
       bodyEl.innerHTML = '';
       bodyEl.appendChild(built.container);
 
-      // 빈 영역 클릭 시 연출 중이면 스킵, 완료 후면 닫기
       bodyEl.onclick = (e) => {
         if (e.target.closest('.gs-unit-wrap')) return;
         if (this.animating) this.skipAll();
         else this.close();
       };
 
-      const stepMs = spec.results.length === 1 ? 70 : 105;
+      const stepMs = spec.results.length === 1 ? 70 : 95;
       this.cardEls.forEach((entry, idx) => {
         this.schedule(() => {
           if (this.runId !== myRun) return;
@@ -991,7 +1061,6 @@
         return;
       }
 
-      // 36389 스타일 "터치하여 닫기"
       const closeTxt = document.createElement('div');
       closeTxt.className = 'gs-tap-close';
       closeTxt.textContent = '터치하여 닫기';
@@ -1000,15 +1069,15 @@
 
       const btns = document.createElement('div');
       btns.className = 'gs-foot-btns';
+      const gemIco = uiIcon('icon_gem', '💎', 13);
 
-      // 1회 / 10회 다시 뽑기 버튼 지원
       if (typeof spec.onAgain1 === 'function' && typeof spec.onAgain10 === 'function') {
         const b1 = document.createElement('button');
         b1.className = 'gs-gold-btn';
         b1.disabled = !spec.canAgain1();
         b1.innerHTML = `
           <span class="gs-btn-label">1회 모집</span>
-          <span class="gs-btn-cost-pill">💎 ${spec.cost1}</span>
+          <span class="gs-btn-cost-pill">${gemIco} ${spec.cost1}</span>
         `;
         b1.onclick = () => spec.onAgain1();
         btns.appendChild(b1);
@@ -1018,7 +1087,7 @@
         b10.disabled = !spec.canAgain10();
         b10.innerHTML = `
           <span class="gs-btn-label">10회 모집</span>
-          <span class="gs-btn-cost-pill">💎 ${spec.cost10.toLocaleString()}</span>
+          <span class="gs-btn-cost-pill">${gemIco} ${spec.cost10.toLocaleString()}</span>
         `;
         b10.onclick = () => spec.onAgain10();
         btns.appendChild(b10);
@@ -1055,7 +1124,7 @@
   };
 
   /* ==========================================================================
-     4. 상점 컨트롤러 (AJI.Shop — 고시인성 배너 & 4종 뽑기)
+     4. 상점 컨트롤러 (AJI.Shop — 4종 뽑기 & 대형 비주얼 배너)
      ========================================================================== */
   const Shop = {
     resetArmedUntil: 0,
@@ -1072,9 +1141,6 @@
       }
     },
 
-    /* ------------------------------------------------------------------------
-       ① 동물 동료 모집 (★ 카드 묶음 대박 등급제: 일반×2 / 희귀×4 / 영웅×8 / 전설×15)
-       ------------------------------------------------------------------------ */
     pullAnimalGacha(count) {
       const cost = count === 10 ? 900 : 100;
       const d = AJI.Save.data;
@@ -1090,7 +1156,6 @@
         const isNew = !d.ownedAnimals[aid];
 
         if (isNew) {
-          // 미보유 첫 해금: Lv.1 합류 + 대박 묶음 카드 수량 그대로 보유!
           d.ownedAnimals[aid] = {
             level: 1,
             cards: bundle.cards,
@@ -1124,7 +1189,7 @@
 
       GachaPopup.show({
         title: `🐾 동물 동료 ${count}회 모집!`,
-        sub: `일반×2 · 희귀×4 · 영웅×8 · 전설×15장`,
+        sub: '일반×2 · 희귀×4 · 영웅×8 · 전설×15장',
         chestIcon: '🐾',
         results,
         cost1: 100,
@@ -1136,9 +1201,6 @@
       });
     },
 
-    /* ------------------------------------------------------------------------
-       ② 아지 코스튬 뽑기
-       ------------------------------------------------------------------------ */
     pullAjiCostumeGacha(count) {
       const cost = count === 10 ? 1350 : 150;
       const d = AJI.Save.data;
@@ -1193,9 +1255,6 @@
       });
     },
 
-    /* ------------------------------------------------------------------------
-       ③ 동물 악세사리 뽑기 (보유 동물 한정)
-       ------------------------------------------------------------------------ */
     pullAnimalPartGacha(count) {
       const cost = count === 10 ? 1350 : 150;
       const d = AJI.Save.data;
@@ -1258,9 +1317,6 @@
       });
     },
 
-    /* ------------------------------------------------------------------------
-       ④ 애착보물 탐색
-       ------------------------------------------------------------------------ */
     pullTreasureGacha(count) {
       const cost = count === 10 ? 1350 : 150;
       const d = AJI.Save.data;
@@ -1320,9 +1376,6 @@
       });
     },
 
-    /* ------------------------------------------------------------------------
-       비주얼 배너 카드 빌더 (36385 스타일)
-       ------------------------------------------------------------------------ */
     createSectionHeader(title, themeCls) {
       const wrap = document.createElement('div');
       wrap.className = 'shop-sec-header';
@@ -1331,6 +1384,7 @@
     },
 
     createBannerCard(cfg) {
+      const gemIco = uiIcon('icon_gem', '💎', 13);
       const card = document.createElement('div');
       card.className = `shop-banner-card ${cfg.styleCls}`;
       card.innerHTML = `
@@ -1347,11 +1401,11 @@
           <div class="shop-btn-pair">
             <button class="shop-cta-btn btn-one" id="${cfg.id1}" ${cfg.can1 ? '' : 'disabled'}>
               <span class="shop-cta-top">1회 모집</span>
-              <span class="shop-cta-cost">💎 ${cfg.cost1.toLocaleString()}</span>
+              <span class="shop-cta-cost">${gemIco} ${cfg.cost1.toLocaleString()}</span>
             </button>
             <button class="shop-cta-btn ${cfg.tenCls || 'btn-ten'}" id="${cfg.id10}" ${cfg.can10 ? '' : 'disabled'}>
               <span class="shop-cta-top">10회 모집</span>
-              <span class="shop-cta-cost">💎 ${cfg.cost10.toLocaleString()}</span>
+              <span class="shop-cta-cost">${gemIco} ${cfg.cost10.toLocaleString()}</span>
             </button>
           </div>
         </div>
@@ -1366,16 +1420,17 @@
       const d = AJI.Save.data;
       const isResetArmed = Date.now() < this.resetArmedUntil;
       const ownedAnimalCnt = Object.keys(d.ownedAnimals || {}).length;
+      const stampIco = uiIcon('icon_stamp', '🎟️', 14);
 
       // 0) 컴팩트 테스트 툴바
       const testBar = document.createElement('div');
       testBar.className = 'shop-test-strip';
       testBar.innerHTML = `
-        <span style="font-size:10px; color:#a7f3d0;">🧪 테스트 · 🎟️ <strong style="color:#fde047;">${d.stamp || 0}</strong></span>
-        <div style="display:flex; gap:4px;">
-          <button class="mini-action-btn green" id="btn-test-refill" style="padding:3px 6px; font-size:9.5px;">💰+10만</button>
-          <button class="mini-action-btn purple" id="btn-test-lv10" style="padding:3px 6px; font-size:9.5px;">🐻모험가3파츠</button>
-          <button class="mini-action-btn red" id="btn-test-reset" style="padding:3px 6px; font-size:9.5px;">${isResetArmed ? '⚠️확인' : '🔄초기화'}</button>
+        <span style="font-size:11.5px; color:#bbf7d0;">🧪 테스트 · ${stampIco} <strong style="color:#fde047;">${d.stamp || 0}</strong></span>
+        <div style="display:flex; gap:5px;">
+          <button class="mini-action-btn green" id="btn-test-refill" style="padding:4px 7px; font-size:10.5px;">💰+10만</button>
+          <button class="mini-action-btn purple" id="btn-test-lv10" style="padding:4px 7px; font-size:10.5px;">🐻모험가3파츠</button>
+          <button class="mini-action-btn red" id="btn-test-reset" style="padding:4px 7px; font-size:10.5px;">${isResetArmed ? '⚠️확인' : '🔄초기화'}</button>
         </div>
       `;
       testBar.querySelector('#btn-test-refill').onclick = () => {
@@ -1436,11 +1491,11 @@
       const trio = document.createElement('div');
       trio.className = 'shop-art-trio';
       if (AJI.Sprites?.createSymbolCanvas) {
-        const leftCv = AJI.Sprites.createSymbolCanvas('fox', 1, 70, false);
+        const leftCv = AJI.Sprites.createSymbolCanvas('fox', 1, 80, false);
         leftCv.className = 'trio-side trio-left';
-        const rightCv = AJI.Sprites.createSymbolCanvas('rabbit', 1, 70, false);
+        const rightCv = AJI.Sprites.createSymbolCanvas('rabbit', 1, 80, false);
         rightCv.className = 'trio-side trio-right';
-        const midCv = AJI.Sprites.createSymbolCanvas('bear', 1, 96, true);
+        const midCv = AJI.Sprites.createSymbolCanvas('bear', 1, 108, true);
         midCv.className = 'trio-center';
         trio.appendChild(leftCv);
         trio.appendChild(rightCv);
@@ -1464,7 +1519,7 @@
         on10: () => this.pullAjiCostumeGacha(10)
       });
       const artAji = bAji.querySelector('#banner-art-aji');
-      const ajiCv = createAjiPreviewCanvas(110);
+      const ajiCv = createAjiPreviewCanvas(122);
       if (ajiCv) artAji.appendChild(ajiCv);
       box.appendChild(bAji);
 
@@ -1483,9 +1538,9 @@
         on10: () => this.pullAnimalPartGacha(10)
       });
       const artPart = bPart.querySelector('#banner-art-part');
-      const pHead = AJI.Sprites?.createPartPreviewCanvas ? AJI.Sprites.createPartPreviewCanvas('bear', 'adventurer', 'head', 70) : null;
-      const pFace = AJI.Sprites?.createPartPreviewCanvas ? AJI.Sprites.createPartPreviewCanvas('bear', 'adventurer', 'face', 70) : null;
-      const pBack = AJI.Sprites?.createPartPreviewCanvas ? AJI.Sprites.createPartPreviewCanvas('bear', 'adventurer', 'back', 76) : null;
+      const pHead = AJI.Sprites?.createPartPreviewCanvas ? AJI.Sprites.createPartPreviewCanvas('bear', 'adventurer', 'head', 80) : null;
+      const pFace = AJI.Sprites?.createPartPreviewCanvas ? AJI.Sprites.createPartPreviewCanvas('bear', 'adventurer', 'face', 80) : null;
+      const pBack = AJI.Sprites?.createPartPreviewCanvas ? AJI.Sprites.createPartPreviewCanvas('bear', 'angel', 'back', 88) : null;
       if (pHead || pFace || pBack) {
         const ptrio = document.createElement('div');
         ptrio.className = 'shop-art-trio';
@@ -1495,19 +1550,19 @@
         artPart.appendChild(ptrio);
       } else {
         const em = document.createElement('div');
-        em.style.cssText = 'position:relative; z-index:2; font-size:38px; filter:drop-shadow(0 4px 8px #000);';
+        em.style.cssText = 'position:relative; z-index:2; font-size:40px; filter:drop-shadow(0 4px 8px #000);';
         em.textContent = '🎩🕶️🪽';
         artPart.appendChild(em);
       }
       box.appendChild(bPart);
 
-      // 4) 애착보물 탐색 배너
+      // 4) 애착보물 탐색 배너 (신규 10종 유물 전시!)
       box.appendChild(this.createSectionHeader('🧸 애착보물 탐색', 'theme-treasure'));
       const bTr = this.createBannerCard({
         styleCls: 'style-treasure',
         artId: 'banner-art-treasure',
         title: '애착보물 탐색',
-        desc: '보유만 해도 전체 영구 패시브 상승!',
+        desc: '10종 유물 · 보유만 해도 영구 패시브!',
         pill: `✨ 전설 천장 ${d.treasurePity || 0}/50`,
         id1: 'btn-gacha-tr-1', id10: 'btn-gacha-tr-10',
         cost1: 150, cost10: 1350, tenCls: 'btn-ten',
@@ -1516,11 +1571,28 @@
         on10: () => this.pullTreasureGacha(10)
       });
       const artTr = bTr.querySelector('#banner-art-treasure');
-      const trCoreImg = AJI.Assets?.getTreasureImg ? (AJI.Assets.getTreasureImg('tr_core') || AJI.Assets.getTreasureImg('tr_rope')) : null;
-      if (trCoreImg) {
-        const im = document.createElement('img');
-        im.src = trCoreImg.src;
-        artTr.appendChild(im);
+      const trLeft = AJI.Assets?.getTreasureImg?.('tr_doll');
+      const trMid = AJI.Assets?.getTreasureImg?.('tr_core') || AJI.Assets?.getTreasureImg?.('tr_leaf');
+      const trRight = AJI.Assets?.getTreasureImg?.('tr_rope_purple') || AJI.Assets?.getTreasureImg?.('tr_leaf');
+      if (trLeft || trMid || trRight) {
+        const trTrio = document.createElement('div');
+        trTrio.className = 'shop-art-trio';
+        if (trLeft) {
+          const im = document.createElement('img');
+          im.src = trLeft.src; im.className = 'trio-side trio-left';
+          trTrio.appendChild(im);
+        }
+        if (trRight) {
+          const im = document.createElement('img');
+          im.src = trRight.src; im.className = 'trio-side trio-right';
+          trTrio.appendChild(im);
+        }
+        if (trMid) {
+          const im = document.createElement('img');
+          im.src = trMid.src; im.className = 'trio-center';
+          trTrio.appendChild(im);
+        }
+        artTr.appendChild(trTrio);
       } else {
         const em = document.createElement('div');
         em.style.cssText = 'position:relative; z-index:2; font-size:44px; filter:drop-shadow(0 4px 10px #38bdf8);';
@@ -1533,10 +1605,10 @@
       const ownedTrs = AJI.TREASURES.filter(t => d.ownedTreasures[t.id]);
       const c5 = document.createElement('div');
       c5.className = 'lobby-card';
-      c5.style.marginTop = '4px';
+      c5.style.marginTop = '6px';
       c5.innerHTML = `
         <div class="lobby-card-title">
-          <span>🎟️ 아지 스탬프 확정 교환소</span>
+          <span>${stampIco} 아지 스탬프 확정 교환소</span>
           <span class="tag-chip gold">보유 ${d.stamp || 0}개</span>
         </div>
         <div class="lobby-grid-3">
@@ -1544,7 +1616,7 @@
           <button class="mini-action-btn purple" id="btn-ex-legend-part" ${(d.stamp || 0) >= 50 ? '' : 'disabled'}>🟡 전설 파츠 (50)</button>
           <button class="mini-action-btn green" id="btn-ex-legend-tr" ${(d.stamp || 0) >= 50 ? '' : 'disabled'}>🟡 전설 보물 (50)</button>
         </div>
-        <div style="font-size:10px; color:#cbd5e1; line-height:1.4;">
+        <div style="font-size:11px; color:#ffefd2; line-height:1.45;">
           <strong>보유 애착보물 (${ownedTrs.length}/${AJI.TREASURES.length}):</strong>
           ${ownedTrs.length
             ? ownedTrs.map(t => `${t.icon}${t.name}(Lv.${d.ownedTreasures[t.id].level})`).join(' · ')
