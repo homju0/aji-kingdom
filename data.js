@@ -1,10 +1,10 @@
 /* ============================================================================
-   《아지왕국 원정대》 data.js (완전 보완 최종본)
+   《아지왕국 원정대》 data.js (코스튬 핏·등장식 확대·캐릭터 축소 해제 패치본)
    - 15종 동물 + 전투 상성 안 B (단일 방어력 + 마법 방어 50% 기본 관통)
-   - 공용 9장 마스터 시트(images/costumes/{테마ID}_sheet.png) 자동 3등분 + 15종 좌표
-   - 신규 11종 에셋 자동 로더(마법 마차·잠긴 발판·젤리 발바닥·재화/버프 아이콘)
-   - 유물(images/treasures/*.png) + 아지 전신 코스튬 9종 + 로컬 세이브
-   - AJI.Sprites 전체 포함 (HD Fit, 3파츠 실시간 레이어 합성, 심볼·파츠 미리보기, 폴백 벡터)
+   - 공용 9장 마스터 시트(images/costumes/{테마ID}_sheet.png) 자동 3등분
+   - [동물 15종 실측 기준점] × [테마 9종 형태 자동 보정] 2단계 코스튬 핏 엔진
+   - 등 장식(날개/망토/배낭) 정중앙 배치 및 대폭 확대 + 코스튬 착용 시 캐릭터 축소 해소
+   - 신규 11종 에셋 자동 로더 + 유물 + 아지 전신 코스튬 9종 + 로컬 세이브
    ============================================================================ */
 (() => {
   'use strict';
@@ -205,88 +205,146 @@
   };
 
   /* ==========================================================================
-     1-B. ★ 동물별 3파츠 착용 좌표·크기·각도 테이블 (공용 9장 시트 공유)
+     1-B. ★ 2단계 코스튬 핏 엔진: [동물별 15개 기준점] × [테마별 9개 형태 보정]
+     - 기본 7종(곰/토끼/여우/뱀/고양이/고슴도치/독수리) 실제 스크린샷 기반 정밀 교정
+     - 등 장식(back): 정중앙(x ≈ 0) + 확대(scale 1.02~1.12)로 날개·망토 양옆 선명 노출
      ========================================================================== */
   AJI.PART_TRANSFORMS = {
     default: {
-      head: { x: 0.040, y: -0.460, scale: 0.40, rot: 0, flipH: false },
-      face: { x: 0.020, y: -0.200, scale: 0.42, rot: 0, flipH: false },
-      back: { x: 0.140, y:  0.080, scale: 0.58, rot: 0, flipH: false }
+      head: { x:  0.010, y: -0.435, scale: 0.42, rot:  0, flipH: false },
+      face: { x:  0.010, y: -0.185, scale: 0.46, rot:  0, flipH: false },
+      back: { x:  0.000, y:  0.070, scale: 1.06, rot:  0, flipH: false }
     },
+    // ── 기본 7종 (실기 스크린샷 정밀 교정 완료) ──
     bear: {
-      head: { x: 0.105, y: -0.490, scale: 0.38, rot:  2, flipH: false },
-      face: { x: 0.025, y: -0.210, scale: 0.45, rot:  2, flipH: false },
-      back: { x: 0.215, y:  0.080, scale: 0.60, rot: -4, flipH: false }
-    },
-    cat: {
-      head: { x: 0.030, y: -0.470, scale: 0.37, rot:  0, flipH: false },
-      face: { x: 0.015, y: -0.205, scale: 0.44, rot:  0, flipH: false },
-      back: { x: 0.160, y:  0.090, scale: 0.56, rot: -2, flipH: false }
-    },
-    fox: {
-      head: { x: 0.030, y: -0.470, scale: 0.37, rot:  0, flipH: false },
-      face: { x: 0.015, y: -0.205, scale: 0.43, rot:  0, flipH: false },
-      back: { x: 0.160, y:  0.090, scale: 0.56, rot: -2, flipH: false }
-    },
-    wolf: {
-      head: { x: 0.035, y: -0.475, scale: 0.38, rot:  0, flipH: false },
-      face: { x: 0.020, y: -0.205, scale: 0.44, rot:  0, flipH: false },
-      back: { x: 0.180, y:  0.085, scale: 0.58, rot: -3, flipH: false }
-    },
-    hyena: {
-      head: { x: 0.035, y: -0.475, scale: 0.38, rot:  0, flipH: false },
-      face: { x: 0.020, y: -0.205, scale: 0.44, rot:  0, flipH: false },
-      back: { x: 0.180, y:  0.085, scale: 0.58, rot: -3, flipH: false }
-    },
-    otter: {
-      head: { x: 0.045, y: -0.475, scale: 0.38, rot:  0, flipH: false },
-      face: { x: 0.020, y: -0.205, scale: 0.44, rot:  0, flipH: false },
-      back: { x: 0.180, y:  0.085, scale: 0.58, rot: -3, flipH: false }
-    },
-    monkey: {
-      head: { x: 0.045, y: -0.480, scale: 0.39, rot:  0, flipH: false },
-      face: { x: 0.020, y: -0.205, scale: 0.44, rot:  0, flipH: false },
-      back: { x: 0.180, y:  0.085, scale: 0.58, rot: -3, flipH: false }
-    },
-    lion: {
-      head: { x: 0.045, y: -0.485, scale: 0.40, rot:  0, flipH: false },
-      face: { x: 0.020, y: -0.205, scale: 0.45, rot:  0, flipH: false },
-      back: { x: 0.200, y:  0.085, scale: 0.60, rot: -3, flipH: false }
-    },
-    cheetah: {
-      head: { x: 0.035, y: -0.475, scale: 0.38, rot:  0, flipH: false },
-      face: { x: 0.020, y: -0.205, scale: 0.44, rot:  0, flipH: false },
-      back: { x: 0.180, y:  0.085, scale: 0.58, rot: -3, flipH: false }
+      // 왼손 망치 때문에 얼굴·몸 중심이 약간 오른쪽(+0.065)
+      head: { x:  0.095, y: -0.455, scale: 0.43, rot:  2, flipH: false },
+      face: { x:  0.060, y: -0.200, scale: 0.47, rot:  1, flipH: false },
+      back: { x:  0.055, y:  0.050, scale: 1.08, rot:  0, flipH: false }
     },
     rabbit: {
-      head: { x: 0.020, y: -0.430, scale: 0.34, rot: -3, flipH: false },
-      face: { x: 0.015, y: -0.175, scale: 0.42, rot:  0, flipH: false },
-      back: { x: 0.160, y:  0.100, scale: 0.55, rot: -2, flipH: false }
+      // 긴 토끼 귀가 상단 공간을 차지해 머리·눈 위치가 상대적으로 아래쪽
+      head: { x:  0.025, y: -0.375, scale: 0.37, rot: -2, flipH: false },
+      face: { x:  0.025, y: -0.130, scale: 0.44, rot:  0, flipH: false },
+      back: { x:  0.020, y:  0.120, scale: 1.02, rot:  0, flipH: false }
     },
-    deer: {
-      head: { x: 0.020, y: -0.435, scale: 0.33, rot:  0, flipH: false },
-      face: { x: 0.015, y: -0.185, scale: 0.43, rot:  0, flipH: false },
-      back: { x: 0.170, y:  0.095, scale: 0.56, rot: -2, flipH: false }
-    },
-    hedgehog: {
-      head: { x: 0.030, y: -0.495, scale: 0.40, rot:  0, flipH: false },
-      face: { x: 0.015, y: -0.195, scale: 0.43, rot:  0, flipH: false },
-      back: { x: 0.210, y:  0.085, scale: 0.62, rot: -3, flipH: false }
+    fox: {
+      // 오른쪽 큰 꼬리 때문에 얼굴·몸 중심이 약간 왼쪽(-0.04)
+      head: { x: -0.035, y: -0.415, scale: 0.41, rot:  0, flipH: false },
+      face: { x: -0.045, y: -0.155, scale: 0.47, rot:  0, flipH: false },
+      back: { x: -0.045, y:  0.080, scale: 1.06, rot:  0, flipH: false }
     },
     snake: {
-      head: { x: 0.020, y: -0.465, scale: 0.38, rot:  0, flipH: false },
-      face: { x: 0.015, y: -0.195, scale: 0.44, rot:  0, flipH: false },
-      back: { x: 0.150, y:  0.095, scale: 0.60, rot:  0, flipH: false }
+      // 귀가 없는 둥근 머리 + 넓은 코브라 후드
+      head: { x:  0.025, y: -0.415, scale: 0.44, rot:  0, flipH: false },
+      face: { x:  0.025, y: -0.175, scale: 0.49, rot:  0, flipH: false },
+      back: { x:  0.020, y:  0.075, scale: 1.12, rot:  0, flipH: false }
+    },
+    cat: {
+      head: { x:  0.025, y: -0.435, scale: 0.41, rot:  0, flipH: false },
+      face: { x:  0.025, y: -0.185, scale: 0.47, rot:  0, flipH: false },
+      back: { x:  0.020, y:  0.080, scale: 1.06, rot:  0, flipH: false }
+    },
+    hedgehog: {
+      // 가시가 오른쪽으로 풍성해 얼굴 중심이 약간 왼쪽(-0.02), 등 장식은 가시 밖으로 넉넉히
+      head: { x: -0.015, y: -0.435, scale: 0.43, rot:  0, flipH: false },
+      face: { x: -0.020, y: -0.175, scale: 0.47, rot:  0, flipH: false },
+      back: { x:  0.010, y:  0.055, scale: 1.12, rot:  0, flipH: false }
     },
     eagle: {
-      head: { x: 0.030, y: -0.475, scale: 0.38, rot:  0, flipH: false },
-      face: { x: 0.020, y: -0.200, scale: 0.42, rot:  0, flipH: false },
-      back: { x: 0.190, y:  0.085, scale: 0.60, rot: -2, flipH: false }
+      head: { x:  0.035, y: -0.440, scale: 0.43, rot:  0, flipH: false },
+      face: { x:  0.030, y: -0.180, scale: 0.45, rot:  0, flipH: false },
+      back: { x:  0.025, y:  0.055, scale: 1.10, rot:  0, flipH: false }
     },
+    // ── 해금 8종 (추후 스크린샷 주시면 즉시 미세 교정 가능) ──
     turtle: {
-      head: { x: 0.035, y: -0.470, scale: 0.37, rot:  0, flipH: false },
-      face: { x: 0.020, y: -0.200, scale: 0.43, rot:  0, flipH: false },
-      back: { x: 0.215, y:  0.085, scale: 0.62, rot: -3, flipH: false }
+      head: { x:  0.010, y: -0.425, scale: 0.41, rot:  0, flipH: false },
+      face: { x:  0.010, y: -0.180, scale: 0.46, rot:  0, flipH: false },
+      back: { x:  0.000, y:  0.060, scale: 1.12, rot:  0, flipH: false }
+    },
+    wolf: {
+      head: { x:  0.010, y: -0.430, scale: 0.42, rot:  0, flipH: false },
+      face: { x:  0.010, y: -0.180, scale: 0.46, rot:  0, flipH: false },
+      back: { x:  0.000, y:  0.070, scale: 1.06, rot:  0, flipH: false }
+    },
+    hyena: {
+      head: { x:  0.010, y: -0.430, scale: 0.42, rot:  0, flipH: false },
+      face: { x:  0.010, y: -0.180, scale: 0.46, rot:  0, flipH: false },
+      back: { x:  0.000, y:  0.070, scale: 1.06, rot:  0, flipH: false }
+    },
+    otter: {
+      head: { x:  0.010, y: -0.435, scale: 0.42, rot:  0, flipH: false },
+      face: { x:  0.010, y: -0.185, scale: 0.46, rot:  0, flipH: false },
+      back: { x:  0.000, y:  0.070, scale: 1.06, rot:  0, flipH: false }
+    },
+    monkey: {
+      head: { x:  0.010, y: -0.440, scale: 0.43, rot:  0, flipH: false },
+      face: { x:  0.010, y: -0.185, scale: 0.46, rot:  0, flipH: false },
+      back: { x:  0.000, y:  0.070, scale: 1.06, rot:  0, flipH: false }
+    },
+    lion: {
+      head: { x:  0.010, y: -0.445, scale: 0.44, rot:  0, flipH: false },
+      face: { x:  0.010, y: -0.185, scale: 0.47, rot:  0, flipH: false },
+      back: { x:  0.000, y:  0.060, scale: 1.12, rot:  0, flipH: false }
+    },
+    cheetah: {
+      head: { x:  0.010, y: -0.430, scale: 0.42, rot:  0, flipH: false },
+      face: { x:  0.010, y: -0.180, scale: 0.46, rot:  0, flipH: false },
+      back: { x:  0.000, y:  0.070, scale: 1.06, rot:  0, flipH: false }
+    },
+    deer: {
+      head: { x:  0.000, y: -0.375, scale: 0.37, rot:  0, flipH: false },
+      face: { x:  0.000, y: -0.145, scale: 0.45, rot:  0, flipH: false },
+      back: { x:  0.000, y:  0.085, scale: 1.06, rot:  0, flipH: false }
+    }
+  };
+
+  // ★ 테마 9종별 파츠 형태 자동 보정 (모자 vs 머리띠, 안경 vs 삐에로코, 날개 vs 망토)
+  AJI.PART_THEME_MODIFIERS = {
+    adventurer: {
+      head: { dx: 0.000, dy:  0.010, scaleMult: 1.06 },
+      face: { dx: 0.000, dy:  0.000, scaleMult: 1.04 },
+      back: { dx: 0.010, dy:  0.010, scaleMult: 1.04 }
+    },
+    pierrot: {
+      head: { dx: 0.000, dy:  0.010, scaleMult: 1.08 },
+      face: { dx: 0.000, dy:  0.040, scaleMult: 1.06 }, // 빨간 코가 눈 사이가 아닌 코 위치로
+      back: { dx: 0.000, dy:  0.015, scaleMult: 1.08 }
+    },
+    suit: {
+      head: { dx: 0.000, dy:  0.005, scaleMult: 1.04 },
+      face: { dx: 0.000, dy:  0.000, scaleMult: 1.04 }, // 양쪽 신사 안경 기준
+      back: { dx: 0.000, dy:  0.030, scaleMult: 1.06 }
+    },
+    uniform: {
+      head: { dx: 0.000, dy:  0.015, scaleMult: 1.04 },
+      face: { dx: 0.000, dy:  0.000, scaleMult: 1.04 },
+      back: { dx: 0.010, dy:  0.015, scaleMult: 1.04 }
+    },
+    noble: {
+      head: { dx: 0.000, dy:  0.000, scaleMult: 1.08 },
+      face: { dx: 0.000, dy:  0.000, scaleMult: 1.10 }, // 무도회 가면 넓게
+      back: { dx: 0.000, dy:  0.030, scaleMult: 1.08 }
+    },
+    christmas: {
+      head: { dx: 0.000, dy:  0.010, scaleMult: 1.06 },
+      face: { dx: 0.000, dy:  0.012, scaleMult: 1.05 }, // 루돌프 코+안경
+      back: { dx: 0.000, dy:  0.020, scaleMult: 1.06 }
+    },
+    hanbok: {
+      head: { dx: 0.000, dy:  0.055, scaleMult: 1.14 }, // 머리띠(아얌/족두리) 이마선에 밀착
+      face: { dx: 0.000, dy:  0.000, scaleMult: 1.04 },
+      back: { dx: 0.000, dy:  0.020, scaleMult: 1.08 }
+    },
+    angel: {
+      head: { dx: 0.000, dy: -0.020, scaleMult: 1.10 }, // 헤일로 살짝 위로
+      face: { dx: 0.000, dy:  0.000, scaleMult: 1.08 }, // 날개 안경 넓게
+      back: { dx: 0.000, dy: -0.045, scaleMult: 1.14 }  // 순백 천사 날개 양옆으로 쫙 펼침!
+    },
+    devil: {
+      head: { dx: 0.000, dy:  0.042, scaleMult: 1.14 }, // 악마 뿔 머리띠 밀착
+      face: { dx: 0.000, dy:  0.000, scaleMult: 1.08 }, // 박쥐 안경 넓게
+      back: { dx: 0.000, dy: -0.035, scaleMult: 1.14 }  // 박쥐 악마 날개 양옆으로 쫙 펼침!
     }
   };
 
@@ -296,8 +354,20 @@
   AJI.getPartTransform = function (animalId, part, theme = '') {
     const base = AJI.PART_TRANSFORMS.default[part] || { x: 0, y: 0, scale: 0.45, rot: 0, flipH: false };
     const byAnimal = AJI.PART_TRANSFORMS[animalId]?.[part];
-    const byTheme = theme ? AJI.PART_TRANSFORMS_BY_THEME[`${animalId}_${theme}`]?.[part] : null;
-    return Object.assign({}, base, byAnimal || {}, byTheme || {});
+    const merged = Object.assign({}, base, byAnimal || {});
+
+    // 2단계: 테마 형태별 자동 보정 적용
+    const themeMod = theme ? AJI.PART_THEME_MODIFIERS[theme]?.[part] : null;
+    if (themeMod) {
+      merged.x += themeMod.dx || 0;
+      merged.y += themeMod.dy || 0;
+      merged.scale *= (themeMod.scaleMult || 1.0);
+      merged.rot += themeMod.drot || 0;
+    }
+
+    // 3단계: 필요 시 특정 (동물+테마) 개별 예외 덮어쓰기
+    const byExact = theme ? AJI.PART_TRANSFORMS_BY_THEME[`${animalId}_${theme}`]?.[part] : null;
+    return byExact ? Object.assign(merged, byExact) : merged;
   };
 
   /* ==========================================================================
@@ -1783,7 +1853,7 @@
       ctx.restore();
     },
 
-    // HD 초선명 심볼 캔버스 (includeParts=true일 때 착용 중인 3파츠까지 실시간 합성!)
+    // HD 초선명 심볼 캔버스 (착용 부위에 맞춰 최소 여백만 확보 → 캐릭터 축소 해소!)
     createSymbolCanvas(symId, tier = 1, px = 52, includeParts = false) {
       const dpr = Math.max(window.devicePixelRatio || 1, 2.5);
       const realPx = Math.min(256, Math.max(144, Math.round(px * dpr)));
@@ -1797,10 +1867,12 @@
       if (symId === 'coin' || symId === 'joker') {
         this.drawSpecialSymbol(g, symId, realPx);
       } else {
-        const hasParts = Boolean(includeParts && AJI.Costume && AJI.Costume.hasAnyEquippedPart(symId));
-        const padX = hasParts ? Math.round(realPx * 0.14) : Math.round(realPx * 0.02);
-        const padTop = hasParts ? Math.round(realPx * 0.19) : Math.round(realPx * 0.02);
-        const padBot = hasParts ? Math.round(realPx * 0.06) : Math.round(realPx * 0.02);
+        const parts = includeParts ? AJI.Save.data.ownedAnimals?.[symId]?.parts : null;
+        const hasHead = Boolean(parts && parts.head && parts.head.theme);
+        const hasBack = Boolean(parts && parts.back && parts.back.theme);
+        const padX = hasBack ? Math.round(realPx * 0.085) : Math.round(realPx * 0.03);
+        const padTop = hasHead ? Math.round(realPx * 0.105) : Math.round(realPx * 0.03);
+        const padBot = Math.round(realPx * 0.025);
         this.drawAnimalWithParts(
           g, symId, tier,
           padX, padTop,
