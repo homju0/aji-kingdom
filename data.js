@@ -596,15 +596,22 @@
     { count: 16, label: '16세트', stat: 'allDmgPct', val: 0.50, desc: '전체 최종 피해 +50%' }
   ];
 
+  // ★ 애착보물(유물) 10종 확정 테이블 (일반 3 / 희귀 3 / 영웅 2 / 전설 2)
   AJI.TREASURES = [
-    { id: 'tr_rope',   name: '무지개 터그 로프',   rarity: 'common',    icon: '🪢', stat: 'allDmgPct', base: 0.04, step: 0.02, desc: '모든 동물 공격력 증가' },
-    { id: 'tr_bone',   name: '황금 뼈다귀 간식',   rarity: 'common',    icon: '🦴', stat: 'startGold', base: 10,   step: 5,    desc: '스테이지 시작 골드 증가' },
-    { id: 'tr_ball',   name: '삑삑이 고무공',      rarity: 'rare',      icon: '🎾', stat: 'allSpdPct', base: 0.05, step: 0.02, desc: '모든 동물 공격속도 증가' },
-    { id: 'tr_leash',  name: '태엽 산책 리드줄',   rarity: 'rare',      icon: '🦮', stat: 'ajiMaxHp',  base: 15,   step: 8,    desc: '아지 본체 최대 체력 증가' },
-    { id: 'tr_doll',   name: '아지의 애착 인형',   rarity: 'epic',      icon: '🧸', stat: 'ajiDmgPct', base: 0.15, step: 0.05, desc: '아지 마법 젤리 피해 증가' },
-    { id: 'tr_pillow', name: '왕실 벨벳 방석',     rarity: 'epic',      icon: '🛏️', stat: 'allDmgPct', base: 0.08, step: 0.03, desc: '모든 동물 공격력 대폭 증가' },
-    { id: 'tr_brush',  name: '황금빛 털 브러시',   rarity: 'legendary', icon: '🪮', stat: 'allSpdPct', base: 0.12, step: 0.04, desc: '모든 동물 공격속도 대폭 증가' },
-    { id: 'tr_core',   name: '미니 무한의 태엽',   rarity: 'legendary', icon: '⚙️', stat: 'allDmgPct', base: 0.15, step: 0.05, desc: '전설의 태엽: 모든 동물 공격력 극대화' }
+    // 🟢 일반 (3종)
+    { id: 'tr_leaf',        name: '바스락 단풍 낙엽',   rarity: 'common',    icon: '🍁', stat: 'allDmgPct', base: 0.04, step: 0.02,  desc: '산책길 최애 낙엽: 모든 동물 공격력 증가' },
+    { id: 'tr_bone',        name: '황금 뼈다귀 간식',   rarity: 'common',    icon: '🦴', stat: 'startGold', base: 10,   step: 5,     desc: '스테이지 시작 골드 증가' },
+    { id: 'tr_ball',        name: '삑삑이 고무공',      rarity: 'common',    icon: '🎾', stat: 'allSpdPct', base: 0.04, step: 0.015, desc: '모든 동물 공격속도 증가' },
+    // 🔵 희귀 (3종)
+    { id: 'tr_rope_blue',   name: '파랑·하양 밧줄 터그', rarity: 'rare',     icon: '🪢', stat: 'allDmgPct', base: 0.06, step: 0.025, desc: '아지가 좋아하는 파란 밧줄: 모든 동물 공격력 증가' },
+    { id: 'tr_rope_purple', name: '보라·하양 밧줄 터그', rarity: 'rare',     icon: '🪢', stat: 'allSpdPct', base: 0.06, step: 0.025, desc: '아지가 좋아하는 보라 밧줄: 모든 동물 공격속도 증가' },
+    { id: 'tr_leash',       name: '태엽 산책 하네스',   rarity: 'rare',      icon: '🦮', stat: 'ajiMaxHp',  base: 15,   step: 8,     desc: '아지 본체 최대 체력 증가' },
+    // 🟣 영웅 (2종)
+    { id: 'tr_doll',        name: '불가사리 애착 인형', rarity: 'epic',      icon: '⭐', stat: 'ajiDmgPct', base: 0.15, step: 0.05,  desc: '단골 이모가 선물한 애착 인형: 아지 마법 젤리 피해 증가' },
+    { id: 'tr_pillow',      name: '왕실 벨벳 방석',     rarity: 'epic',      icon: '🛏️', stat: 'allDmgPct', base: 0.09, step: 0.03,  desc: '모든 동물 공격력 대폭 증가' },
+    // 🟡 전설 (2종)
+    { id: 'tr_brush',       name: '황금빛 털 브러시',   rarity: 'legendary', icon: '🪮', stat: 'allSpdPct', base: 0.12, step: 0.04,  desc: '모든 동물 공격속도 대폭 증가' },
+    { id: 'tr_core',        name: '미니 무한의 태엽',   rarity: 'legendary', icon: '⚙️', stat: 'allDmgPct', base: 0.15, step: 0.05,  desc: '전설의 태엽: 모든 동물 공격력 극대화' }
   ];
 
   AJI.ALBUM_PHOTOS = [];
@@ -717,6 +724,14 @@
         });
       }
     });
+
+    // 구버전 tr_rope(무지개 터그 로프) 세이브 보유 시 신규 파랑·하양 밧줄 터그로 자동 이전
+    if (d.ownedTreasures && d.ownedTreasures.tr_rope) {
+      if (!d.ownedTreasures.tr_rope_blue) {
+        d.ownedTreasures.tr_rope_blue = d.ownedTreasures.tr_rope;
+      }
+      delete d.ownedTreasures.tr_rope;
+    }
 
     return d;
   }
