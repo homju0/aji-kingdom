@@ -9,6 +9,27 @@
 (() => {
   'use strict';
 
+  // [런타임 진단] 오류 발생 시 모바일 화면 상단에 정확한 파일명·줄번호 표시 (정상 시 숨김)
+  if (!window.__ajiErrBound) {
+    window.__ajiErrBound = true;
+    window.addEventListener('error', (ev) => {
+      if (!ev || !ev.message) return;
+      try {
+        let box = document.getElementById('aji-err-box');
+        if (!box && document.body) {
+          box = document.createElement('div');
+          box.id = 'aji-err-box';
+          box.style.cssText = 'position:fixed;top:6px;left:6px;right:6px;z-index:99999;background:rgba(153,27,27,0.96);color:#fff;padding:10px 12px;border-radius:10px;border:2px solid #fde047;font:12px/1.4 monospace;word-break:break-all;';
+          document.body.appendChild(box);
+        }
+        if (box) {
+          const fname = (ev.filename || '').split('/').pop();
+          box.textContent = `[오류 감지] ${fname}:${ev.lineno} - ${ev.message}`;
+        }
+      } catch (e) {}
+    });
+  }
+
   const AJI = (window.AJI = window.AJI || {});
 
   /* ==========================================================================
