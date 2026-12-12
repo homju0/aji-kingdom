@@ -1,9 +1,8 @@
 /* ============================================================================
-   《아지왕국 원정대》 data.js (미세 티끌 제거 크롭 · 등 장식 비율 복구 · 코스튬 정보 보강)
+   《아지왕국 원정대》 data.js (클린 복구본 · 미세 티끌 제거 크롭 · 코스튬 핏 엔진)
    - 15종 동물 + 전투 상성 안 B (단일 방어력 + 마법 방어 50% 기본 관통)
    - 공용 9장 마스터 시트(images/costumes/{테마ID}_sheet.png) 자동 3등분 + 고립 티끌 제거
    - [동물 15종 실측 기준점] × [테마 9종 형태 자동 보정] 2단계 코스튬 핏 엔진
-   - 등 장식(날개/망토/배낭) 정중앙 배치 및 대폭 확대 + 코스튬 착용 시 캐릭터 축소 해소
    - 신규 11종 에셋 자동 로더 + 유물 10종 + 아지 전신 코스튬 9종 + 로컬 세이브
    ============================================================================ */
 (() => {
@@ -36,7 +35,6 @@
       }
       .insp-thumb { width: 34px !important; height: 34px !important; }
       #drag-ghost { width: 66px !important; height: 66px !important; }
-      /* 신규 재화/마일리지/버프 PNG 아이콘 자동 표시 스타일 */
       .aji-ui-ico {
         display: inline-block;
         width: 15px;
@@ -205,9 +203,7 @@
   };
 
   /* ==========================================================================
-     1-B. ★ 2단계 코스튬 핏 엔진: [동물별 15개 기준점] × [테마별 9개 형태 보정]
-     - 기본 7종(곰/토끼/여우/뱀/고양이/고슴도치/독수리) 실제 스크린샷 기반 정밀 교정
-     - 등 장식(back): 정중앙(x ≈ 0) + 확대(scale 1.02~1.12)로 날개·망토 양옆 선명 노출
+     1-B. 2단계 코스튬 핏 엔진: [동물별 15개 기준점] × [테마별 9개 형태 보정]
      ========================================================================== */
   AJI.PART_TRANSFORMS = {
     default: {
@@ -215,27 +211,22 @@
       face: { x:  0.010, y: -0.185, scale: 0.46, rot:  0, flipH: false },
       back: { x:  0.000, y:  0.070, scale: 1.06, rot:  0, flipH: false }
     },
-    // ── 기본 7종 (실기 스크린샷 정밀 교정 완료) ──
     bear: {
-      // 왼손 망치 때문에 얼굴·몸 중심이 약간 오른쪽(+0.065)
       head: { x:  0.095, y: -0.455, scale: 0.43, rot:  2, flipH: false },
       face: { x:  0.060, y: -0.200, scale: 0.47, rot:  1, flipH: false },
       back: { x:  0.055, y:  0.050, scale: 1.08, rot:  0, flipH: false }
     },
     rabbit: {
-      // 긴 토끼 귀가 상단 공간을 차지해 머리·눈 위치가 상대적으로 아래쪽
       head: { x:  0.025, y: -0.375, scale: 0.37, rot: -2, flipH: false },
       face: { x:  0.025, y: -0.130, scale: 0.44, rot:  0, flipH: false },
       back: { x:  0.020, y:  0.120, scale: 1.02, rot:  0, flipH: false }
     },
     fox: {
-      // 오른쪽 큰 꼬리 때문에 얼굴·몸 중심이 약간 왼쪽(-0.04)
       head: { x: -0.035, y: -0.415, scale: 0.41, rot:  0, flipH: false },
       face: { x: -0.045, y: -0.155, scale: 0.47, rot:  0, flipH: false },
       back: { x: -0.045, y:  0.080, scale: 1.06, rot:  0, flipH: false }
     },
     snake: {
-      // 귀가 없는 둥근 머리 + 넓은 코브라 후드
       head: { x:  0.025, y: -0.415, scale: 0.44, rot:  0, flipH: false },
       face: { x:  0.025, y: -0.175, scale: 0.49, rot:  0, flipH: false },
       back: { x:  0.020, y:  0.075, scale: 1.12, rot:  0, flipH: false }
@@ -246,7 +237,6 @@
       back: { x:  0.020, y:  0.080, scale: 1.06, rot:  0, flipH: false }
     },
     hedgehog: {
-      // 가시가 오른쪽으로 풍성해 얼굴 중심이 약간 왼쪽(-0.02), 등 장식은 가시 밖으로 넉넉히
       head: { x: -0.015, y: -0.435, scale: 0.43, rot:  0, flipH: false },
       face: { x: -0.020, y: -0.175, scale: 0.47, rot:  0, flipH: false },
       back: { x:  0.010, y:  0.055, scale: 1.12, rot:  0, flipH: false }
@@ -256,7 +246,6 @@
       face: { x:  0.030, y: -0.180, scale: 0.45, rot:  0, flipH: false },
       back: { x:  0.025, y:  0.055, scale: 1.10, rot:  0, flipH: false }
     },
-    // ── 해금 8종 (추후 스크린샷 주시면 즉시 미세 교정 가능) ──
     turtle: {
       head: { x:  0.010, y: -0.425, scale: 0.41, rot:  0, flipH: false },
       face: { x:  0.010, y: -0.180, scale: 0.46, rot:  0, flipH: false },
@@ -299,7 +288,6 @@
     }
   };
 
-  // ★ 테마 9종별 파츠 형태 자동 보정 (모자 vs 머리띠, 안경 vs 삐에로코, 날개 vs 망토)
   AJI.PART_THEME_MODIFIERS = {
     adventurer: {
       head: { dx: 0.000, dy:  0.010, scaleMult: 1.06 },
@@ -308,12 +296,12 @@
     },
     pierrot: {
       head: { dx: 0.000, dy:  0.010, scaleMult: 1.08 },
-      face: { dx: 0.000, dy:  0.040, scaleMult: 1.06 }, // 빨간 코가 눈 사이가 아닌 코 위치로
+      face: { dx: 0.000, dy:  0.040, scaleMult: 1.06 },
       back: { dx: 0.000, dy:  0.015, scaleMult: 1.08 }
     },
     suit: {
       head: { dx: 0.000, dy:  0.005, scaleMult: 1.04 },
-      face: { dx: 0.000, dy:  0.000, scaleMult: 1.04 }, // 양쪽 신사 안경 기준
+      face: { dx: 0.000, dy:  0.000, scaleMult: 1.04 },
       back: { dx: 0.000, dy:  0.030, scaleMult: 1.06 }
     },
     uniform: {
@@ -323,28 +311,28 @@
     },
     noble: {
       head: { dx: 0.000, dy:  0.000, scaleMult: 1.08 },
-      face: { dx: 0.000, dy:  0.000, scaleMult: 1.10 }, // 무도회 가면 넓게
+      face: { dx: 0.000, dy:  0.000, scaleMult: 1.10 },
       back: { dx: 0.000, dy:  0.030, scaleMult: 1.08 }
     },
     christmas: {
       head: { dx: 0.000, dy:  0.010, scaleMult: 1.06 },
-      face: { dx: 0.000, dy:  0.012, scaleMult: 1.05 }, // 루돌프 코+안경
+      face: { dx: 0.000, dy:  0.012, scaleMult: 1.05 },
       back: { dx: 0.000, dy:  0.020, scaleMult: 1.06 }
     },
     hanbok: {
-      head: { dx: 0.000, dy:  0.055, scaleMult: 1.14 }, // 머리띠(아얌/족두리) 이마선에 밀착
+      head: { dx: 0.000, dy:  0.055, scaleMult: 1.14 },
       face: { dx: 0.000, dy:  0.000, scaleMult: 1.04 },
       back: { dx: 0.000, dy:  0.020, scaleMult: 1.08 }
     },
     angel: {
-      head: { dx: 0.000, dy: -0.020, scaleMult: 1.10 }, // 헤일로 살짝 위로
-      face: { dx: 0.000, dy:  0.000, scaleMult: 1.08 }, // 날개 안경 넓게
-      back: { dx: 0.000, dy: -0.045, scaleMult: 1.14 }  // 순백 천사 날개 양옆으로 쫙 펼침!
+      head: { dx: 0.000, dy: -0.020, scaleMult: 1.10 },
+      face: { dx: 0.000, dy:  0.000, scaleMult: 1.08 },
+      back: { dx: 0.000, dy: -0.045, scaleMult: 1.14 }
     },
     devil: {
-      head: { dx: 0.000, dy:  0.042, scaleMult: 1.14 }, // 악마 뿔 머리띠 밀착
-      face: { dx: 0.000, dy:  0.000, scaleMult: 1.08 }, // 박쥐 안경 넓게
-      back: { dx: 0.000, dy: -0.035, scaleMult: 1.14 }  // 박쥐 악마 날개 양옆으로 쫙 펼침!
+      head: { dx: 0.000, dy:  0.042, scaleMult: 1.14 },
+      face: { dx: 0.000, dy:  0.000, scaleMult: 1.08 },
+      back: { dx: 0.000, dy: -0.035, scaleMult: 1.14 }
     }
   };
 
@@ -356,7 +344,6 @@
     const byAnimal = AJI.PART_TRANSFORMS[animalId]?.[part];
     const merged = Object.assign({}, base, byAnimal || {});
 
-    // 2단계: 테마 형태별 자동 보정 적용
     const themeMod = theme ? AJI.PART_THEME_MODIFIERS[theme]?.[part] : null;
     if (themeMod) {
       merged.x += themeMod.dx || 0;
@@ -365,7 +352,6 @@
       merged.rot += themeMod.drot || 0;
     }
 
-    // 3단계: 필요 시 특정 (동물+테마) 개별 예외 덮어쓰기
     const byExact = theme ? AJI.PART_TRANSFORMS_BY_THEME[`${animalId}_${theme}`]?.[part] : null;
     return byExact ? Object.assign(merged, byExact) : merged;
   };
@@ -558,7 +544,7 @@
   };
 
   /* ==========================================================================
-     5. 9종 테마 × 3파츠 × 4등급 코스튬 & 4/8/12/16 세트 & 애착보물
+     5. 9종 테마 × 3파츠 × 4등급 코스튬 & 4/8/12/16 세트 & 애착보물 10종
      ========================================================================== */
   AJI.COSTUME_THEMES = [
     { id: 'adventurer', name: '모험가',     icon: '🧭', color: '#d97706', rarity: 'common',    atkPct: 0.05 },
@@ -596,20 +582,15 @@
     { count: 16, label: '16세트', stat: 'allDmgPct', val: 0.50, desc: '전체 최종 피해 +50%' }
   ];
 
-  // ★ 애착보물(유물) 10종 확정 테이블 (일반 3 / 희귀 3 / 영웅 2 / 전설 2)
   AJI.TREASURES = [
-    // 🟢 일반 (3종)
     { id: 'tr_leaf',        name: '바스락 단풍 낙엽',   rarity: 'common',    icon: '🍁', stat: 'allDmgPct', base: 0.04, step: 0.02,  desc: '산책길 최애 낙엽: 모든 동물 공격력 증가' },
     { id: 'tr_bone',        name: '황금 뼈다귀 간식',   rarity: 'common',    icon: '🦴', stat: 'startGold', base: 10,   step: 5,     desc: '스테이지 시작 골드 증가' },
     { id: 'tr_ball',        name: '삑삑이 고무공',      rarity: 'common',    icon: '🎾', stat: 'allSpdPct', base: 0.04, step: 0.015, desc: '모든 동물 공격속도 증가' },
-    // 🔵 희귀 (3종)
     { id: 'tr_rope_blue',   name: '파랑·하양 밧줄 터그', rarity: 'rare',     icon: '🪢', stat: 'allDmgPct', base: 0.06, step: 0.025, desc: '아지가 좋아하는 파란 밧줄: 모든 동물 공격력 증가' },
     { id: 'tr_rope_purple', name: '보라·하양 밧줄 터그', rarity: 'rare',     icon: '🪢', stat: 'allSpdPct', base: 0.06, step: 0.025, desc: '아지가 좋아하는 보라 밧줄: 모든 동물 공격속도 증가' },
     { id: 'tr_leash',       name: '태엽 산책 하네스',   rarity: 'rare',      icon: '🦮', stat: 'ajiMaxHp',  base: 15,   step: 8,     desc: '아지 본체 최대 체력 증가' },
-    // 🟣 영웅 (2종)
     { id: 'tr_doll',        name: '불가사리 애착 인형', rarity: 'epic',      icon: '⭐', stat: 'ajiDmgPct', base: 0.15, step: 0.05,  desc: '단골 이모가 선물한 애착 인형: 아지 마법 젤리 피해 증가' },
     { id: 'tr_pillow',      name: '왕실 벨벳 방석',     rarity: 'epic',      icon: '🛏️', stat: 'allDmgPct', base: 0.09, step: 0.03,  desc: '모든 동물 공격력 대폭 증가' },
-    // 🟡 전설 (2종)
     { id: 'tr_brush',       name: '황금빛 털 브러시',   rarity: 'legendary', icon: '🪮', stat: 'allSpdPct', base: 0.12, step: 0.04,  desc: '모든 동물 공격속도 대폭 증가' },
     { id: 'tr_core',        name: '미니 무한의 태엽',   rarity: 'legendary', icon: '⚙️', stat: 'allDmgPct', base: 0.15, step: 0.05,  desc: '전설의 태엽: 모든 동물 공격력 극대화' }
   ];
@@ -725,7 +706,6 @@
       }
     });
 
-    // 구버전 tr_rope(무지개 터그 로프) 세이브 보유 시 신규 파랑·하양 밧줄 터그로 자동 이전
     if (d.ownedTreasures && d.ownedTreasures.tr_rope) {
       if (!d.ownedTreasures.tr_rope_blue) {
         d.ownedTreasures.tr_rope_blue = d.ownedTreasures.tr_rope;
@@ -986,7 +966,6 @@
       return ['head', 'face', 'back'].some(p => this.canPartPromote(animalId, p));
     },
 
-    // 현재 아지가 착용 중인 코스튬의 테마·등급·레벨·공격력 보너스 반환 (로비 오라/표시용)
     getEquippedAjiInfo() {
       const d = AJI.Save.data;
       const eq = d.equippedAjiCostume;
@@ -1007,6 +986,40 @@
         level,
         atkPct: this.getAtkBonus(eq.rarity, level)
       };
+    },
+
+    promoteAjiCostume(theme, rarity) {
+      const d = AJI.Save.data;
+      const meta = this.getRarityMeta(rarity);
+      if (!meta.nextRarity) return { ok: false, reason: '이미 최고 등급(전설)입니다.' };
+      if ((d.ajiCoin || 0) < meta.promoteCost) {
+        return { ok: false, reason: `아지코인이 부족합니다 (🪙${meta.promoteCost.toLocaleString()} 필요).` };
+      }
+
+      const oldKey = this.makeAjiKey(theme, rarity);
+      const item = d.ownedAjiCostumes[oldKey];
+      if (!item || item.level < 10) return { ok: false, reason: 'Lv.10 달성 후 상위 승급이 가능합니다.' };
+
+      d.ajiCoin -= meta.promoteCost;
+      const leftover = item.extra || 0;
+      if (leftover > 0) {
+        d.ownedAjiCostumes[oldKey] = { level: 1, exp: 0, extra: 0 };
+        if (leftover > 1) this.applyCopies(d.ownedAjiCostumes[oldKey], leftover - 1);
+      } else {
+        delete d.ownedAjiCostumes[oldKey];
+      }
+
+      const nextRarity = meta.nextRarity;
+      const grantRes = this.grantAjiCostume(theme, nextRarity, 1);
+
+      const eq = d.equippedAjiCostume;
+      if (eq && eq.theme === theme && eq.rarity === rarity) {
+        d.equippedAjiCostume = { theme, rarity: nextRarity };
+      }
+
+      AJI.Save.save();
+      if (AJI.Assets?.notify) AJI.Assets.notify();
+      return { ok: true, nextRarity, grantRes };
     },
 
     promoteAnimalCostume(animalId, part, theme, rarity) {
@@ -1173,9 +1186,8 @@
   };
 
   /* ==========================================================================
-     9. 자동 이미지 로더 + 미세 티끌 제거 크롭 + ★ 공용 9장 시트 자동 3분할 엔진
+     9. 자동 이미지 로더 + 미세 티끌 제거 크롭 + 공용 9장 시트 자동 3분할 엔진
      ========================================================================== */
-  // 8방향 연결 성분 분석으로 구석의 고립된 먼지·꽃잎 티끌을 제외(및 선택 삭제)하고 본체 바운딩 박스 반환
   function findCleanAlphaBounds(data, w, h, alphaThresh = 22, eraseNoise = false) {
     const totalPx = w * h;
     const labels = new Int32Array(totalPx);
@@ -1235,8 +1247,7 @@
       if (comps[i].area > maxArea) maxArea = comps[i].area;
     }
 
-    // 1차: 본체 덩어리(가장 큰 덩어리의 4.5% 이상 — 삐에로 별·천사 헤일로 등 부속 파츠 보존)
-    const majorThreshold = Math.max(6, maxArea * 0.045);
+    const majorThreshold = Math.min(maxArea, Math.max(4, maxArea * 0.045));
     let mMinX = w, mMinY = h, mMaxX = -1, mMaxY = -1;
     const keepSet = new Uint8Array(labelId + 1);
 
@@ -1251,7 +1262,6 @@
       }
     }
 
-    // 2차: 본체 바로 인접(6% 여백 이내)한 작은 장식 점만 보존, 멀리 떨어진 구석 티끌은 노이즈로 제거
     const majorSpan = Math.max(16, mMaxX - mMinX + 1, mMaxY - mMinY + 1);
     const nearMargin = Math.max(4, Math.round(majorSpan * 0.06));
     let minX = mMinX, minY = mMinY, maxX = mMaxX, maxY = mMaxY;
@@ -1273,7 +1283,6 @@
       }
     }
 
-    // 버려진 노이즈 티끌 픽셀을 실제로 투명화하여 카드 화면에 먼지가 남지 않게 정리
     if (eraseNoise) {
       for (let i = 0; i < totalPx; i++) {
         const lid = labels[i];
@@ -1302,6 +1311,8 @@
       const sy = Math.max(0, bounds.minY - pad);
       const sw = Math.min(w - sx, bounds.maxX - bounds.minX + 1 + pad * 2);
       const sh = Math.min(h - sy, bounds.maxY - bounds.minY + 1 + pad * 2);
+      if (sw <= 0 || sh <= 0) return srcCanvas;
+
       const out = document.createElement('canvas');
       out.width = sw;
       out.height = sh;
@@ -1436,7 +1447,6 @@
       this.notify();
     },
 
-    // 공용 9장 마스터 시트 로드: images/costumes/{테마ID}_sheet.png
     loadCommonCostumeSheet(theme) {
       const key = `common_${theme}`;
       if (this.sheetTried[key]) return;
@@ -1511,7 +1521,6 @@
       this.tryLoadAny(['images/common/sym_coin.png', 'images/sym_coin.png'], img => { this.folder.common.sym_coin = img; }, true);
       this.tryLoadAny(['images/common/sym_joker.png', 'images/sym_joker.png'], img => { this.folder.common.sym_joker = img; }, true);
 
-      // 신규 재화·마일리지·버프 버튼 아이콘 자동 탐색
       this.tryLoadAny(['images/common/icon_gold.png', 'images/ui/icon_gold.png'], img => { this.folder.common.icon_gold = img; }, true);
       this.tryLoadAny(['images/common/icon_ajicoin.png', 'images/ui/icon_ajicoin.png'], img => { this.folder.common.icon_ajicoin = img; }, true);
       this.tryLoadAny(['images/common/icon_gem.png', 'images/ui/icon_gem.png'], img => { this.folder.common.icon_gem = img; }, true);
@@ -1638,10 +1647,9 @@
   };
 
   /* ==========================================================================
-     10. ★ 공유 스프라이트 & 3파츠 실시간 레이어 합성 렌더러 (AJI.Sprites)
+     10. 공유 스프라이트 & 3파츠 실시간 레이어 합성 렌더러 (AJI.Sprites)
      ========================================================================== */
   AJI.Sprites = {
-    // 비율을 유지하며 투명 여백 없이 목표 박스에 초선명하게 맞춤 (실제 그려진 박스 좌표 반환)
     drawImageFit(ctx, img, dx, dy, boxW, boxH, alignBottom = false) {
       if (!img) return null;
       const natW = img.naturalWidth || img.width || 0;
@@ -1659,7 +1667,6 @@
       return { ox, oy, dw, dh, cx: ox + dw * 0.5, cy: oy + dh * 0.5 };
     },
 
-    // 장착된 단일 파츠(head / face / back)를 동물 박스 좌표 기준으로 합성
     drawEquippedPartLayer(ctx, animalId, partId, box) {
       if (!AJI.Costume || !AJI.Assets || !box) return;
       const eq = AJI.Costume.getEquippedAnimalPart(animalId, partId);
@@ -1685,7 +1692,6 @@
       ctx.restore();
     },
 
-    // 동물 + 장착 3파츠 전체 레이어 그리기 (순서: 등 → 동물 본체 → 얼굴 → 머리)
     drawAnimalWithParts(ctx, animalId, tier, dx, dy, boxW, boxH, alignBottom = true, includeParts = true) {
       const img = AJI.Assets.getAnimal(animalId, tier);
       let box;
@@ -1708,12 +1714,10 @@
         box = { ox, oy, dw, dh, cx: ox + dw * 0.5, cy: oy + dh * 0.5 };
       }
 
-      // 1) 등 장식 (캐릭터 뒤쪽)
       if (includeParts) {
         this.drawEquippedPartLayer(ctx, animalId, 'back', box);
       }
 
-      // 2) 동물 본체
       if (img) {
         this.drawImageFit(ctx, img, dx, dy, boxW, boxH, alignBottom);
       } else {
@@ -1723,7 +1727,6 @@
         ctx.restore();
       }
 
-      // 3) 얼굴 장식 → 4) 머리 장식
       if (includeParts) {
         this.drawEquippedPartLayer(ctx, animalId, 'face', box);
         this.drawEquippedPartLayer(ctx, animalId, 'head', box);
@@ -1731,7 +1734,6 @@
       return box;
     },
 
-    // 악세사리 슬롯·보유 목록·상점 뽑기 팝업용 개별 파츠 고화질 미리보기 캔버스
     createPartPreviewCanvas(animalId, theme, part, px = 64) {
       const pc = AJI.Assets && AJI.Assets.getAnimalPartImg
         ? AJI.Assets.getAnimalPartImg(animalId, theme, part)
@@ -1953,7 +1955,6 @@
       ctx.restore();
     },
 
-    // HD 초선명 심볼 캔버스 (착용 부위에 맞춰 최소 여백만 확보 → 캐릭터 축소 해소!)
     createSymbolCanvas(symId, tier = 1, px = 52, includeParts = false) {
       const dpr = Math.max(window.devicePixelRatio || 1, 2.5);
       const realPx = Math.min(256, Math.max(144, Math.round(px * dpr)));
