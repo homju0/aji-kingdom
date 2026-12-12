@@ -1,10 +1,10 @@
 /* ============================================================================
-   《아지왕국 원정대》 data.js (코스튬 핏·등장식 확대·캐릭터 축소 해제 패치본)
+   《아지왕국 원정대》 data.js (미세 티끌 제거 크롭 · 등 장식 비율 복구 · 코스튬 정보 보강)
    - 15종 동물 + 전투 상성 안 B (단일 방어력 + 마법 방어 50% 기본 관통)
-   - 공용 9장 마스터 시트(images/costumes/{테마ID}_sheet.png) 자동 3등분
+   - 공용 9장 마스터 시트(images/costumes/{테마ID}_sheet.png) 자동 3등분 + 고립 티끌 제거
    - [동물 15종 실측 기준점] × [테마 9종 형태 자동 보정] 2단계 코스튬 핏 엔진
    - 등 장식(날개/망토/배낭) 정중앙 배치 및 대폭 확대 + 코스튬 착용 시 캐릭터 축소 해소
-   - 신규 11종 에셋 자동 로더 + 유물 + 아지 전신 코스튬 9종 + 로컬 세이브
+   - 신규 11종 에셋 자동 로더 + 유물 10종 + 아지 전신 코스튬 9종 + 로컬 세이브
    ============================================================================ */
 (() => {
   'use strict';
@@ -986,36 +986,27 @@
       return ['head', 'face', 'back'].some(p => this.canPartPromote(animalId, p));
     },
 
-    promoteAjiCostume(theme, rarity) {
+    // 현재 아지가 착용 중인 코스튬의 테마·등급·레벨·공격력 보너스 반환 (로비 오라/표시용)
+    getEquippedAjiInfo() {
       const d = AJI.Save.data;
-      const meta = this.getRarityMeta(rarity);
-      if (!meta.nextRarity) return { ok: false, reason: '이미 최고 등급(전설)입니다.' };
-      if ((d.ajiCoin || 0) < meta.promoteCost) {
-        return { ok: false, reason: `아지코인이 부족합니다 (🪙${meta.promoteCost.toLocaleString()} 필요).` };
-      }
-
-      const oldKey = this.makeAjiKey(theme, rarity);
-      const item = d.ownedAjiCostumes[oldKey];
-      if (!item || item.level < 10) return { ok: false, reason: 'Lv.10 달성 후 상위 승급이 가능합니다.' };
-
-      d.ajiCoin -= meta.promoteCost;
-      const leftover = item.extra || 0;
-      if (leftover > 0) {
-        d.ownedAjiCostumes[oldKey] = { level: 1, exp: 0, extra: 0 };
-        if (leftover > 1) this.applyCopies(d.ownedAjiCostumes[oldKey], leftover - 1);
-      } else {
-        delete d.ownedAjiCostumes[oldKey];
-      }
-
-      const nextRarity = meta.nextRarity;
-      const grantRes = this.grantAjiCostume(theme, nextRarity, 1);
-
-      if (d.equippedAjiCostume && d.equippedAjiCostume.theme === theme && d.equippedAjiCostume.rarity === rarity) {
-        d.equippedAjiCostume = { theme, rarity: nextRarity };
-      }
-
-      AJI.Save.save();
-      return { ok: true, nextRarity, grantRes };
+      const eq = d.equippedAjiCostume;
+      if (!eq || !eq.theme || !eq.rarity) return null;
+      const key = this.makeAjiKey(eq.theme, eq.rarity);
+      const entry = d.ownedAjiCostumes[key];
+      const themeInfo = this.getTheme(eq.theme);
+      const rMeta = this.getRarityMeta(eq.rarity);
+      const level = entry ? entry.level : 1;
+      return {
+        theme: eq.theme,
+        themeName: themeInfo.name,
+        themeIcon: themeInfo.icon,
+        rarity: eq.rarity,
+        rarityLabel: rMeta.label,
+        rarityIcon: rMeta.icon,
+        rarityColor: rMeta.color,
+        level,
+        atkPct: this.getAtkBonus(eq.rarity, level)
+      };
     },
 
     promoteAnimalCostume(animalId, part, theme, rarity) {
@@ -1182,31 +1173,135 @@
   };
 
   /* ==========================================================================
-     9. 자동 이미지 로더 + 투명 여백 크롭 + ★ 공용 9장 시트 자동 3분할 엔진
+     9. 자동 이미지 로더 + 미세 티끌 제거 크롭 + ★ 공용 9장 시트 자동 3분할 엔진
      ========================================================================== */
+  // 8방향 연결 성분 분석으로 구석의 고립된 먼지·꽃잎 티끌을 제외(및 선택 삭제)하고 본체 바운딩 박스 반환
+  function findCleanAlphaBounds(data, w, h, alphaThresh = 22, eraseNoise = false) {
+    const totalPx = w * h;
+    const labels = new Int32Array(totalPx);
+    const queue = new Int32Array(totalPx);
+    const comps = [];
+    let labelId = 0;
+
+    for (let y = 0; y < h; y++) {
+      const rowOff = y * w;
+      for (let x = 0; x < w; x++) {
+        const idx = rowOff + x;
+        if (labels[idx] !== 0 || data[idx * 4 + 3] <= alphaThresh) continue;
+
+        labelId++;
+        let head = 0;
+        let tail = 0;
+        queue[tail++] = idx;
+        labels[idx] = labelId;
+
+        let minX = x, maxX = x, minY = y, maxY = y, area = 0;
+
+        while (head < tail) {
+          const cur = queue[head++];
+          area++;
+          const cy = Math.floor(cur / w);
+          const cx = cur - cy * w;
+          if (cx < minX) minX = cx;
+          if (cx > maxX) maxX = cx;
+          if (cy < minY) minY = cy;
+          if (cy > maxY) maxY = cy;
+
+          const y0 = cy > 0 ? cy - 1 : 0;
+          const y1 = cy < h - 1 ? cy + 1 : h - 1;
+          const x0 = cx > 0 ? cx - 1 : 0;
+          const x1 = cx < w - 1 ? cx + 1 : w - 1;
+
+          for (let ny = y0; ny <= y1; ny++) {
+            const nRow = ny * w;
+            for (let nx = x0; nx <= x1; nx++) {
+              const nIdx = nRow + nx;
+              if (labels[nIdx] === 0 && data[nIdx * 4 + 3] > alphaThresh) {
+                labels[nIdx] = labelId;
+                queue[tail++] = nIdx;
+              }
+            }
+          }
+        }
+
+        comps.push({ id: labelId, area, minX, minY, maxX, maxY });
+      }
+    }
+
+    if (comps.length === 0) return null;
+
+    let maxArea = 0;
+    for (let i = 0; i < comps.length; i++) {
+      if (comps[i].area > maxArea) maxArea = comps[i].area;
+    }
+
+    // 1차: 본체 덩어리(가장 큰 덩어리의 4.5% 이상 — 삐에로 별·천사 헤일로 등 부속 파츠 보존)
+    const majorThreshold = Math.max(6, maxArea * 0.045);
+    let mMinX = w, mMinY = h, mMaxX = -1, mMaxY = -1;
+    const keepSet = new Uint8Array(labelId + 1);
+
+    for (let i = 0; i < comps.length; i++) {
+      const c = comps[i];
+      if (c.area >= majorThreshold) {
+        keepSet[c.id] = 1;
+        if (c.minX < mMinX) mMinX = c.minX;
+        if (c.maxX > mMaxX) mMaxX = c.maxX;
+        if (c.minY < mMinY) mMinY = c.minY;
+        if (c.maxY > mMaxY) mMaxY = c.maxY;
+      }
+    }
+
+    // 2차: 본체 바로 인접(6% 여백 이내)한 작은 장식 점만 보존, 멀리 떨어진 구석 티끌은 노이즈로 제거
+    const majorSpan = Math.max(16, mMaxX - mMinX + 1, mMaxY - mMinY + 1);
+    const nearMargin = Math.max(4, Math.round(majorSpan * 0.06));
+    let minX = mMinX, minY = mMinY, maxX = mMaxX, maxY = mMaxY;
+
+    for (let i = 0; i < comps.length; i++) {
+      const c = comps[i];
+      if (keepSet[c.id]) continue;
+      const isNearBody =
+        c.minX >= mMinX - nearMargin &&
+        c.maxX <= mMaxX + nearMargin &&
+        c.minY >= mMinY - nearMargin &&
+        c.maxY <= mMaxY + nearMargin;
+      if (isNearBody && c.area >= 4) {
+        keepSet[c.id] = 1;
+        if (c.minX < minX) minX = c.minX;
+        if (c.maxX > maxX) maxX = c.maxX;
+        if (c.minY < minY) minY = c.minY;
+        if (c.maxY > maxY) maxY = c.maxY;
+      }
+    }
+
+    // 버려진 노이즈 티끌 픽셀을 실제로 투명화하여 카드 화면에 먼지가 남지 않게 정리
+    if (eraseNoise) {
+      for (let i = 0; i < totalPx; i++) {
+        const lid = labels[i];
+        if (lid !== 0 && !keepSet[lid]) {
+          data[i * 4 + 3] = 0;
+        }
+      }
+    }
+
+    if (maxX < minX || maxY < minY) return null;
+    return { minX, minY, maxX, maxY };
+  }
+
   function trimCanvasAlphaSafe(srcCanvas) {
     const w = srcCanvas.width;
     const h = srcCanvas.height;
     try {
       const g = srcCanvas.getContext('2d', { willReadFrequently: true });
-      const data = g.getImageData(0, 0, w, h).data;
-      let minX = w, minY = h, maxX = -1, maxY = -1;
-      for (let y = 0; y < h; y++) {
-        for (let x = 0; x < w; x++) {
-          if (data[(y * w + x) * 4 + 3] > 16) {
-            if (x < minX) minX = x;
-            if (x > maxX) maxX = x;
-            if (y < minY) minY = y;
-            if (y > maxY) maxY = y;
-          }
-        }
-      }
-      if (maxX < minX || maxY < minY) return srcCanvas;
-      const pad = 4;
-      const sx = Math.max(0, minX - pad);
-      const sy = Math.max(0, minY - pad);
-      const sw = Math.min(w - sx, maxX - minX + 1 + pad * 2);
-      const sh = Math.min(h - sy, maxY - minY + 1 + pad * 2);
+      const imgData = g.getImageData(0, 0, w, h);
+      const bounds = findCleanAlphaBounds(imgData.data, w, h, 22, true);
+      if (!bounds) return srcCanvas;
+
+      g.putImageData(imgData, 0, 0);
+      const pad = 3;
+      const sx = Math.max(0, bounds.minX - pad);
+      const sy = Math.max(0, bounds.minY - pad);
+      const sw = Math.min(w - sx, bounds.maxX - bounds.minX + 1 + pad * 2);
+      const sh = Math.min(h - sy, bounds.maxY - bounds.minY + 1 + pad * 2);
       const out = document.createElement('canvas');
       out.width = sw;
       out.height = sh;
@@ -1278,25 +1373,15 @@
         g.drawImage(img, 0, 0, sw, sh);
         const data = g.getImageData(0, 0, sw, sh).data;
 
-        let minX = sw, minY = sh, maxX = -1, maxY = -1;
-        for (let y = 0; y < sh; y++) {
-          for (let x = 0; x < sw; x++) {
-            if (data[(y * sw + x) * 4 + 3] > 18) {
-              if (x < minX) minX = x;
-              if (x > maxX) maxX = x;
-              if (y < minY) minY = y;
-              if (y > maxY) maxY = y;
-            }
-          }
-        }
-        if (maxX >= minX && maxY >= minY) {
+        const bounds = findCleanAlphaBounds(data, sw, sh, 20, false);
+        if (bounds) {
           const inv = 1 / ratio;
-          const padX = Math.round((maxX - minX + 1) * inv * 0.025);
-          const padY = Math.round((maxY - minY + 1) * inv * 0.025);
-          const sx = Math.max(0, Math.floor(minX * inv) - padX);
-          const sy = Math.max(0, Math.floor(minY * inv) - padY);
-          const ex = Math.min(img.naturalWidth, Math.ceil((maxX + 1) * inv) + padX);
-          const ey = Math.min(img.naturalHeight, Math.ceil((maxY + 1) * inv) + padY);
+          const padX = Math.round((bounds.maxX - bounds.minX + 1) * inv * 0.02);
+          const padY = Math.round((bounds.maxY - bounds.minY + 1) * inv * 0.02);
+          const sx = Math.max(0, Math.floor(bounds.minX * inv) - padX);
+          const sy = Math.max(0, Math.floor(bounds.minY * inv) - padY);
+          const ex = Math.min(img.naturalWidth, Math.ceil((bounds.maxX + 1) * inv) + padX);
+          const ey = Math.min(img.naturalHeight, Math.ceil((bounds.maxY + 1) * inv) + padY);
           const tw = ex - sx;
           const th = ey - sy;
           if (tw > 8 && th > 8) {
@@ -1662,7 +1747,7 @@
       g.imageSmoothingEnabled = true;
       g.imageSmoothingQuality = 'high';
 
-      const pad = Math.round(realPx * 0.06);
+      const pad = Math.round(realPx * 0.025);
       const avail = realPx - pad * 2;
       const sc = Math.min(avail / pc.width, avail / pc.height);
       const dw = pc.width * sc;
