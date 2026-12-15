@@ -1,15 +1,16 @@
 // [Clean Build] 《아지왕국 원정대》 data.js
 /* ============================================================================
-   《아지왕국 원정대》 data.js (클린 복구본 · 미세 티끌 제거 크롭 · 코스튬 핏 엔진)
-   - 15종 동물 + 전투 상성 안 B (단일 방어력 + 마법 방어 50% 기본 관통)
-   - 공용 9장 마스터 시트(images/costumes/{테마ID}_sheet.png) 자동 3등분 + 고립 티끌 제거
-   - [동물 15종 실측 기준점] × [테마 9종 형태 자동 보정] 2단계 코스튬 핏 엔진
-   - 신규 11종 에셋 자동 로더 + 유물 10종 + 아지 전신 코스튬 9종 + 로컬 세이브
+   《아지왕국 원정대》 data.js (5종 몬스터 개성 시스템 + 가시성 아이콘 보강)
+- 15종 동물 + 전투 상성 안 B (단일 방어력 + 마법 방어 50% 기본 관통)
+- 신규 5종 몬스터(태엽 고블린·증기 폭주쥐·톱니 방패병·룬 부유악동·용광로 거인) 데이터 & 자동 로더
+- 공용 9장 마스터 시트(images/costumes/{테마ID}_sheet.png) 자동 3등분 + 고립 티끌 제거
+- [동물 15종 기준점] × [테마 9종 형태 자동 보정] 2단계 코스튬 핏 엔진
+- 유물 10종 + 아지 전신 코스튬 9종 + 로컬 세이브
    ============================================================================ */
 (() => {
   'use strict';
 
-  // [런타임 진단] 오류 발생 시 모바일 화면 상단에 정확한 파일명·줄번호 표시 (정상 시 숨김)
+  // [런타임 진단] 오류 발생 시 화면 상단에 정확한 파일명·줄번호 표시 (정상 시 숨김)
   if (!window.__ajiErrBound) {
     window.__ajiErrBound = true;
     window.addEventListener('error', (ev) => {
@@ -32,9 +33,7 @@
 
   const AJI = (window.AJI = window.AJI || {});
 
-  /* ==========================================================================
-     0. 슬롯·대기실·드래그 고스트 및 신규 UI 아이콘용 경량 CSS 자동 주입
-     ========================================================================== */
+  // 0. 슬롯·대기실·드래그 고스트 및 고시인성 UI 아이콘용 경량 CSS 자동 주입
   function injectCrispSizeCSS() {
     if (document.getElementById('aji-crisp-size-css')) return;
     const style = document.createElement('style');
@@ -47,24 +46,24 @@
         object-fit: contain !important;
       }
       .bench-unit-visual {
-        width: 94% !important;
-        height: 94% !important;
+        width: 95% !important;
+        height: 95% !important;
       }
       .bench-unit-visual canvas, .bench-unit-visual img {
         width: 100% !important;
         height: 100% !important;
         object-fit: contain !important;
       }
-      .insp-thumb { width: 34px !important; height: 34px !important; }
-      #drag-ghost { width: 66px !important; height: 66px !important; }
+      .insp-thumb { width: 42px !important; height: 42px !important; }
+      #drag-ghost { width: 70px !important; height: 70px !important; }
       .aji-ui-ico {
         display: inline-block;
-        width: 15px;
-        height: 15px;
+        width: 17px;
+        height: 17px;
         object-fit: contain;
-        vertical-align: -2.5px;
+        vertical-align: -3px;
         flex-shrink: 0;
-        filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.45));
+        filter: drop-shadow(0 1.5px 2px rgba(0, 0, 0, 0.55));
       }
       .buff-btn.has-art-icon {
         gap: 1px;
@@ -73,10 +72,10 @@
       .buff-btn .aji-buff-art {
         position: relative;
         z-index: 2;
-        width: 24px;
-        height: 24px;
+        width: 26px;
+        height: 26px;
         object-fit: contain;
-        filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.55));
+        filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.6));
         pointer-events: none;
       }
     `;
@@ -88,9 +87,7 @@
     injectCrispSizeCSS();
   }
 
-  /* ==========================================================================
-     1. 15종 동물 마스터 데이터
-     ========================================================================== */
+  // 1. 15종 동물 마스터 데이터
   AJI.ANIMALS = {
     bear: {
       id: 'bear', name: '곰', role: 'TankOrMelee', element: 'Physical', elementKo: '물리',
@@ -224,9 +221,117 @@
     return Math.max(1, level || 1) * 120;
   };
 
-  /* ==========================================================================
-     1-B. 2단계 코스튬 핏 엔진: [동물별 15개 기준점] × [테마별 9개 형태 보정]
-     ========================================================================== */
+  // 1-A. 신규 5종 몬스터 마스터 데이터 (images/common/mob_*.png 연결)
+  AJI.MOB_TYPES = {
+    goblin: {
+      id: 'goblin',
+      name: '태엽 고블린',
+      role: '기본형',
+      imgKey: 'mob_goblin',
+      fallbackKey: 'mob_normal',
+      hpMult: 1.0,
+      spdMult: 1.0,
+      defAdd: 0,
+      ccResist: 0,
+      sizeMult: 1.0,
+      goldBonus: 0,
+      color: '#4ade80',
+      ringColor: 'rgba(239, 68, 68, 0.78)',
+      desc: '표준 속도와 체력의 기본 태엽 정비공'
+    },
+    mouse: {
+      id: 'mouse',
+      name: '증기 폭주쥐',
+      role: '쾌속형',
+      imgKey: 'mob_mouse',
+      fallbackKey: 'mob_fast',
+      hpMult: 0.68,
+      spdMult: 1.72,
+      defAdd: -2,
+      ccResist: 0,
+      sizeMult: 0.96,
+      goldBonus: 0,
+      color: '#fbbf24',
+      ringColor: 'rgba(245, 158, 11, 0.88)',
+      desc: '외발바퀴로 빠르게 돌진하는 쾌속형 (둔화/독장판 유효)'
+    },
+    knight: {
+      id: 'knight',
+      name: '톱니 방패병',
+      role: '중장갑형',
+      imgKey: 'mob_knight',
+      fallbackKey: 'mob_tank',
+      hpMult: 1.48,
+      spdMult: 0.86,
+      defAdd: 18,
+      ccResist: 0.15,
+      sizeMult: 1.06,
+      goldBonus: 1,
+      color: '#94a3b8',
+      ringColor: 'rgba(56, 189, 248, 0.88)',
+      desc: '높은 방어력의 철갑 기사 (마법 관통·거북이 방깎 유효)'
+    },
+    imp: {
+      id: 'imp',
+      name: '룬 부유악동',
+      role: '변칙형',
+      imgKey: 'mob_imp',
+      fallbackKey: 'mob_normal',
+      hpMult: 1.15,
+      spdMult: 1.18,
+      defAdd: 6,
+      ccResist: 0.50,
+      isFloating: true,
+      sizeMult: 1.02,
+      goldBonus: 1,
+      color: '#c084fc',
+      ringColor: 'rgba(192, 132, 252, 0.90)',
+      desc: '공중 부유로 기절·넉백 저항 50% 보유'
+    },
+    golem: {
+      id: 'golem',
+      name: '용광로 거인',
+      role: '거대 정예',
+      imgKey: 'mob_golem',
+      fallbackKey: 'mob_tank',
+      hpMult: 3.15,
+      spdMult: 0.65,
+      defAdd: 14,
+      ccResist: 0.35,
+      overheatHpPct: 0.30,
+      overheatSpdMult: 1.45,
+      sizeMult: 1.32,
+      goldBonus: 3,
+      color: '#f97316',
+      ringColor: 'rgba(249, 115, 22, 0.95)',
+      desc: '거대 체력의 정예 거인 (HP 30% 이하 시 화로 과열 가속)'
+    }
+  };
+
+  AJI.MOB_TYPE_ORDER = ['goblin', 'mouse', 'knight', 'imp', 'golem'];
+
+  AJI.getMobTypeSpec = function (typeId) {
+    if (!typeId) return AJI.MOB_TYPES.goblin;
+    if (typeId === 'normal') return AJI.MOB_TYPES.goblin;
+    if (typeId === 'fast') return AJI.MOB_TYPES.mouse;
+    if (typeId === 'tank') return AJI.MOB_TYPES.golem;
+    return AJI.MOB_TYPES[typeId] || AJI.MOB_TYPES.goblin;
+  };
+
+  AJI.pickWaveMobType = function (wave, spawnIndex = 0) {
+    const w = Math.max(1, wave || 1);
+    if (w % 5 === 0 && spawnIndex === 0) return 'golem';
+    if (w >= 12 && spawnIndex % 7 === 6) return 'golem';
+
+    const pool = ['goblin', 'goblin'];
+    if (w >= 2) pool.push('mouse');
+    if (w >= 4) pool.push('knight');
+    if (w >= 7) pool.push('imp');
+    if (w >= 10) pool.push('mouse', 'knight', 'imp');
+    return pool[spawnIndex % pool.length];
+  };
+
+  // 1-B. 2단계 코스튬 핏 엔진: [동물별 15개 기준점] × [테마별 9개 형태 보정]
   AJI.PART_TRANSFORMS = {
     default: {
       head: { x:  0.010, y: -0.435, scale: 0.42, rot:  0, flipH: false },
@@ -378,9 +483,7 @@
     return byExact ? Object.assign(merged, byExact) : merged;
   };
 
-  /* ==========================================================================
-     2. 슬롯머신 1~10단계 설정
-     ========================================================================== */
+  // 2. 슬롯머신 1~10단계 설정
   AJI.SLOT_CONFIG = {
     baseSpinCost: 10,
     holdExtraCost: 20
@@ -399,9 +502,7 @@
     { lv: 10, nextCost: 0,   minLv: 5, maxLv: 7, gimmick: '슈퍼 잭팟: 피버 2배(+50%) + 3라인+ 고레벨(+1~2)' }
   ];
 
-  /* ==========================================================================
-     3. 10개 챕터 × 8스테이지 & 보스 데이터
-     ========================================================================== */
+  // 3. 10개 챕터 × 8스테이지 & 보스 데이터
   AJI.CHAPTERS = [
     { ch: 1,  title: '아지왕국 외곽 숲',   bossName: '톱니바퀴 나무꾼 로봇',    bossHp: 18000,   album: ['숲속 산책', '첫 모험'],          bgColor: ['#2d5236', '#1d3626'] },
     { ch: 2,  title: '태엽 항구 & 바다',   bossName: '증기 잠수함 문어 선장',    bossHp: 35000,   album: ['바닷가 물놀이', '모래사장'],      bgColor: ['#1e4e68', '#133145'] },
@@ -453,9 +554,7 @@
     };
   };
 
-  /* ==========================================================================
-     4. 로그라이크 특성 마스터 리스트 (43종 일반 + 집중 육성 트리)
-     ========================================================================== */
+  // 4. 로그라이크 특성 마스터 리스트 (43종 일반 + 집중 육성 트리)
   AJI.RL_RARITY_META = {
     common:    { label: '하급', color: '#4ade80', icon: '🟢' },
     rare:      { label: '중급', color: '#38bdf8', icon: '🔵' },
@@ -565,9 +664,7 @@
     return out;
   };
 
-  /* ==========================================================================
-     5. 9종 테마 × 3파츠 × 4등급 코스튬 & 4/8/12/16 세트 & 애착보물 10종
-     ========================================================================== */
+  // 5. 9종 테마 × 3파츠 × 4등급 코스튬 & 4/8/12/16 세트 & 애착보물 10종
   AJI.COSTUME_THEMES = [
     { id: 'adventurer', name: '모험가',     icon: '🧭', color: '#d97706', rarity: 'common',    atkPct: 0.05 },
     { id: 'pierrot',    name: '삐에로',     icon: '🤡', color: '#ec4899', rarity: 'common',    atkPct: 0.05 },
@@ -634,9 +731,7 @@
     });
   });
 
-  /* ==========================================================================
-     6. 로컬 세이브 시스템
-     ========================================================================== */
+  // 6. 로컬 세이브 시스템
   const SAVE_KEY = 'aji_kingdom_expedition_save_v1';
 
   function createEmptyParts() {
@@ -759,9 +854,7 @@
   };
   AJI.Save.load();
 
-  /* ==========================================================================
-     7. 코스튬 성장 · 확정 상위 승급 · 장착 · 22파츠 세트 계산 엔진
-     ========================================================================== */
+  // 7. 코스튬 성장 · 확정 상위 승급 · 장착 · 22파츠 세트 계산 엔진
   AJI.Costume = {
     makeAjiKey(theme, rarity) { return `${theme}_${rarity}`; },
     makeAnimalKey(animalId, part, theme, rarity) { return `${animalId}_${part}_${theme}_${rarity}`; },
@@ -1137,9 +1230,7 @@
     }
   };
 
-  /* ==========================================================================
-     8. 아웃게임 영구 보너스 & 전투 공식 계산기 (안 B: 단일 방어력 + 비대칭 물리/마법)
-     ========================================================================== */
+  // 8. 아웃게임 영구 보너스 & 전투 공식 계산기 (안 B: 단일 방어력 + 비대칭 물리/마법)
   AJI.getTier = function (level) {
     if (level >= 8) return 3;
     if (level >= 5) return 2;
@@ -1207,9 +1298,7 @@
     return baseDmg * (rules.defenseConst / (rules.defenseConst + effDef));
   };
 
-  /* ==========================================================================
-     9. 자동 이미지 로더 + 미세 티끌 제거 크롭 + 공용 9장 시트 자동 3분할 엔진
-     ========================================================================== */
+  // 9. 자동 이미지 로더 + 미세 티끌 제거 크롭 + 공용 9장 시트 자동 3분할 엔진
   function findCleanAlphaBounds(data, w, h, alphaThresh = 22, eraseNoise = false) {
     const totalPx = w * h;
     const labels = new Int32Array(totalPx);
@@ -1531,15 +1620,42 @@
       return this.folder.treasures[treasureId] || null;
     },
 
+    getMob(typeId) {
+      const spec = AJI.getMobTypeSpec(typeId);
+      return this.custom[spec.imgKey]
+        || this.folder.common[spec.imgKey]
+        || this.custom[spec.fallbackKey]
+        || this.folder.common[spec.fallbackKey]
+        || null;
+    },
+
     preloadAll() {
       this.tryLoadAny(['images/common/tile.png', 'images/tile.png'], img => { this.folder.common.tile = img; }, true);
       this.tryLoadAny(['images/common/tile_locked.png', 'images/tile_locked.png'], img => { this.folder.common.tile_locked = img; }, true);
       this.tryLoadAny(['images/common/aji.png', 'images/aji.png'], img => { this.folder.common.aji = img; }, true);
       this.tryLoadAny(['images/common/aji_carriage.png', 'images/common/carriage.png', 'images/aji_carriage.png'], img => { this.folder.common.aji_carriage = img; }, true);
       this.tryLoadAny(['images/common/proj_jelly.png', 'images/proj_jelly.png'], img => { this.folder.common.proj_jelly = img; }, true);
-      this.tryLoadAny(['images/common/mob_normal.png', 'images/mob_normal.png'], img => { this.folder.common.mob_normal = img; }, true);
-      this.tryLoadAny(['images/common/mob_fast.png', 'images/mob_fast.png'], img => { this.folder.common.mob_fast = img; }, true);
-      this.tryLoadAny(['images/common/mob_tank.png', 'images/mob_tank.png'], img => { this.folder.common.mob_tank = img; }, true);
+
+      // 신규 5종 몬스터 PNG 자동 로드 + 구버전 키(mob_normal/fast/tank) 자동 호환 연결
+      this.tryLoadAny(['images/common/mob_goblin.png', 'images/common/mob_normal.png', 'images/mob_goblin.png'], img => {
+        this.folder.common.mob_goblin = img;
+        if (!this.folder.common.mob_normal) this.folder.common.mob_normal = img;
+      }, true);
+      this.tryLoadAny(['images/common/mob_mouse.png', 'images/common/mob_fast.png', 'images/mob_mouse.png'], img => {
+        this.folder.common.mob_mouse = img;
+        if (!this.folder.common.mob_fast) this.folder.common.mob_fast = img;
+      }, true);
+      this.tryLoadAny(['images/common/mob_knight.png', 'images/mob_knight.png'], img => {
+        this.folder.common.mob_knight = img;
+      }, true);
+      this.tryLoadAny(['images/common/mob_imp.png', 'images/mob_imp.png'], img => {
+        this.folder.common.mob_imp = img;
+      }, true);
+      this.tryLoadAny(['images/common/mob_golem.png', 'images/common/mob_tank.png', 'images/mob_golem.png'], img => {
+        this.folder.common.mob_golem = img;
+        if (!this.folder.common.mob_tank) this.folder.common.mob_tank = img;
+      }, true);
+
       this.tryLoadAny(['images/common/sym_coin.png', 'images/sym_coin.png'], img => { this.folder.common.sym_coin = img; }, true);
       this.tryLoadAny(['images/common/sym_joker.png', 'images/sym_joker.png'], img => { this.folder.common.sym_joker = img; }, true);
 
@@ -1604,7 +1720,7 @@
     },
     getCommon(key) { return this.custom[key] || this.folder.common[key] || null; },
 
-    iconHtml(key, fallbackEmoji, sizePx = 15) {
+    iconHtml(key, fallbackEmoji, sizePx = 17) {
       const img = this.getCommon(key);
       if (img && img.src) {
         return `<img class="aji-ui-ico" src="${img.src}" style="width:${sizePx}px;height:${sizePx}px;" alt="">`;
@@ -1615,7 +1731,7 @@
     applyDomIcons() {
       if (typeof document === 'undefined') return;
 
-      const swapPillEmoji = (selector, key, emojiChar, sizePx = 15) => {
+      const swapPillEmoji = (selector, key, emojiChar, sizePx = 17) => {
         const pill = document.querySelector(selector);
         const img = this.getCommon(key);
         if (!pill || !img || !img.src) return;
@@ -1637,9 +1753,9 @@
         if (iconEl.src !== img.src) iconEl.src = img.src;
       };
 
-      swapPillEmoji('#top-hud .hud-pill.gold', 'icon_gold', '💰', 15);
-      swapPillEmoji('#lobby-top-bar .hud-pill.gold', 'icon_ajicoin', '🪙', 15);
-      swapPillEmoji('#lobby-top-bar .hud-pill.gem', 'icon_gem', '💎', 15);
+      swapPillEmoji('#top-hud .hud-pill.gold', 'icon_gold', '💰', 17);
+      swapPillEmoji('#lobby-top-bar .hud-pill.gold', 'icon_ajicoin', '🪙', 17);
+      swapPillEmoji('#lobby-top-bar .hud-pill.gem', 'icon_gem', '💎', 17);
 
       const applyBuffArt = (btnId, key, shortLabel) => {
         const btn = document.getElementById(btnId);
@@ -1668,9 +1784,7 @@
     }
   };
 
-  /* ==========================================================================
-     10. 공유 스프라이트 & 3파츠 실시간 레이어 합성 렌더러 (AJI.Sprites)
-     ========================================================================== */
+  // 10. 공유 스프라이트 & 3파츠 실시간 레이어 합성 렌더러 (AJI.Sprites)
   AJI.Sprites = {
     drawImageFit(ctx, img, dx, dy, boxW, boxH, alignBottom = false) {
       if (!img) return null;
