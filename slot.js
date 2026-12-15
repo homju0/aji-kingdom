@@ -142,13 +142,49 @@
     }
   }
 
+  // 얼굴 초상화 데이터 URL 캐시 (스핀 시 54개 캔버스 재생성 지연 방지 -> 60FPS 유지)
+  const portraitUrlCache = { version: -1, urls: {} };
+
+  function getCachedPortraitUrl(symId) {
+    const ver = (AJI.Assets && typeof AJI.Assets.version === 'number') ? AJI.Assets.version : 0;
+    if (portraitUrlCache.version !== ver) {
+      portraitUrlCache.version = ver;
+      portraitUrlCache.urls = {};
+    }
+    if (portraitUrlCache.urls[symId]) {
+      return portraitUrlCache.urls[symId];
+    }
+    if (!AJI.Sprites) return null;
+    const cv = typeof AJI.Sprites.createPortraitCanvas === 'function'
+      ? AJI.Sprites.createPortraitCanvas(symId, 1, 64)
+      : (typeof AJI.Sprites.createSymbolCanvas === 'function'
+          ? AJI.Sprites.createSymbolCanvas(symId, 1, 64, false)
+          : null);
+    if (!cv) return null;
+    try {
+      const url = cv.toDataURL('image/png');
+      portraitUrlCache.urls[symId] = url;
+      return url;
+    } catch (e) {
+      return null;
+    }
+  }
+
   function createReelSymbolVisual(symId) {
+    const url = getCachedPortraitUrl(symId);
+    if (url) {
+      const img = document.createElement('img');
+      img.src = url;
+      img.alt = symId;
+      img.draggable = false;
+      return img;
+    }
     if (!AJI.Sprites) return null;
     if (typeof AJI.Sprites.createPortraitCanvas === 'function') {
-      return AJI.Sprites.createPortraitCanvas(symId, 1, 56);
+      return AJI.Sprites.createPortraitCanvas(symId, 1, 64);
     }
     if (typeof AJI.Sprites.createSymbolCanvas === 'function') {
-      return AJI.Sprites.createSymbolCanvas(symId, 1, 56, false);
+      return AJI.Sprites.createSymbolCanvas(symId, 1, 64, false);
     }
     return null;
   }
@@ -319,19 +355,20 @@
     renderStaticReels() {
       const winEl = document.getElementById('reel-window');
       if (!winEl) return;
-      const winH = winEl.clientHeight || 82;
-      const cellH = Math.max(18, (winH - 5) / 3);
 
       for (let c = 0; c < 3; c++) {
         const colEl = document.getElementById(`reel-col-${c}`);
         const strip = document.getElementById(`reel-strip-${c}`);
         if (!colEl || !strip) continue;
 
+        const colH = colEl.clientHeight || Math.max(54, (winEl.clientHeight || 82) - 8);
+        const cellH = colH / 3;
+
         colEl.classList.toggle('golden-reel', c === 1 && this.level >= 9);
         colEl.classList.toggle('held', this.heldCol === c);
 
         strip.style.transition = 'none';
-        strip.style.transform = 'translateY(0px)';
+        strip.style.transform = 'translate3d(0, 0px, 0)';
         strip.innerHTML = '';
 
         for (let r = 0; r < 3; r++) {
@@ -667,35 +704,38 @@
       const nextResult = this.generateSpinResult(usedHeldCol, usedFever);
       const suspense = usedHeldCol !== 2 && this.hasCol12Match(nextResult);
       const winEl = document.getElementById('reel-window');
-      const winH = (winEl && winEl.clientHeight) || 82;
-      const cellH = Math.max(18, (winH - 5) / 3);
 
       const spd = getSpeedScale();
       const stopDelays = [
-        Math.round(520 * spd),
-        Math.round(860 * spd),
-        Math.round((suspense ? 1440 : 1180) * spd)
+        Math.round(560 * spd),
+        Math.round(940 * spd),
+        Math.round((suspense ? 1560 : 1280) * spd)
       ];
-      let maxDelay = 0;
 
+      const activeCols = [];
+
+      // 위에서 아래로 자연스럽게 내려와 nextResult[c][0..2]가 정확히 0px 위치에 안착하도록 구성
       for (let c = 0; c < 3; c++) {
         const colEl = document.getElementById(`reel-col-${c}`);
         if (colEl) colEl.classList.remove('suspense');
         if (c === usedHeldCol) continue;
 
-        maxDelay = Math.max(maxDelay, stopDelays[c]);
         const strip = document.getElementById(`reel-strip-${c}`);
         if (!strip) continue;
 
-        const fillerCount = 8 + c * 4 + (c === 2 && suspense ? 5 : 0);
+        const colH = (colEl && colEl.clientHeight) || Math.max(54, ((winEl && winEl.clientHeight) || 82) - 8);
+        const cellH = colH / 3;
+        const fillerCount = 9 + c * 4 + (c === 2 && suspense ? 5 : 0);
+
         const seq = [
-          this.reelGrid[c][0], this.reelGrid[c][1], this.reelGrid[c][2],
+          nextResult[c][0], nextResult[c][1], nextResult[c][2],
           ...Array.from({ length: fillerCount }, () => this.pickRandomSymbol(c)),
-          nextResult[c][0], nextResult[c][1], nextResult[c][2]
+          this.reelGrid[c][0], this.reelGrid[c][1], this.reelGrid[c][2]
         ];
 
+        const startY = -(seq.length - 3) * cellH;
         strip.style.transition = 'none';
-        strip.style.transform = 'translateY(0px)';
+        strip.style.transform = `translate3d(0, ${startY}px, 0)`;
         strip.innerHTML = '';
 
         seq.forEach(sym => {
@@ -707,26 +747,10 @@
           strip.appendChild(cell);
         });
 
-        void strip.offsetHeight;
-        const targetY = -(seq.length - 3) * cellH;
-        strip.style.transition = `transform ${stopDelays[c]}ms cubic-bezier(0.18, 0.89, 0.28, 1.06)`;
-        strip.style.transform = `translateY(${targetY}px)`;
-
-        const colIdx = c;
-        setTimeout(() => {
-          if (this.spinning && this.spinToken === myToken) {
-            playSfx('reelStop', { col: colIdx });
-          }
-        }, Math.max(60, stopDelays[c] - 35));
-
-        if (c === 2 && suspense && colEl) {
-          setTimeout(() => {
-            if (this.spinning && this.spinToken === myToken) colEl.classList.add('suspense');
-          }, Math.max(80, stopDelays[1] - 50));
-        }
+        activeCols.push({ c, colEl, strip, delay: stopDelays[c] });
       }
 
-      setTimeout(() => {
+      const finalizeSpin = () => {
         if (this.spinToken !== myToken) return;
 
         const col2 = document.getElementById('reel-col-2');
@@ -842,7 +866,51 @@
 
           this.updateUI(msg, this.fever >= 100 ? 'win' : '');
         }
-      }, maxDelay + 70);
+      };
+
+      // 초기 startY 프레임이 페인트된 직후(이중 rAF) 감속 애니메이션 시작 & 실제 정지 시점에 결과 판정
+      let remaining = activeCols.length;
+      if (remaining === 0) {
+        finalizeSpin();
+        return;
+      }
+
+      requestAnimationFrame(() => {
+        if (this.spinToken !== myToken) return;
+        requestAnimationFrame(() => {
+          if (this.spinToken !== myToken) return;
+
+          activeCols.forEach(({ c, colEl, strip, delay }) => {
+            let colDone = false;
+            const onColStop = () => {
+              if (colDone || this.spinToken !== myToken) return;
+              colDone = true;
+              strip.removeEventListener('transitionend', onEnd);
+              playSfx('reelStop', { col: c });
+              remaining--;
+              if (remaining <= 0) {
+                setTimeout(finalizeSpin, 45);
+              }
+            };
+            const onEnd = (e) => {
+              if (e.target === strip && e.propertyName === 'transform') onColStop();
+            };
+
+            strip.addEventListener('transitionend', onEnd);
+            strip.style.transition = `transform ${delay}ms cubic-bezier(0.14, 0.84, 0.26, 1.00)`;
+            strip.style.transform = 'translate3d(0, 0px, 0)';
+
+            // 백그라운드 전환 등 transitionend 누락 대비 안전 타이머
+            setTimeout(onColStop, delay + 90);
+
+            if (c === 2 && suspense && colEl) {
+              setTimeout(() => {
+                if (this.spinToken === myToken && !colDone) colEl.classList.add('suspense');
+              }, Math.max(80, stopDelays[1] - 40));
+            }
+          });
+        });
+      });
     },
 
     /* ========================================================================
@@ -989,11 +1057,13 @@
       }
 
       if (AJI.Assets && typeof AJI.Assets.onChange === 'function') {
-        AJI.Assets.onChange(() => this.renderStaticReels());
+        AJI.Assets.onChange(() => {
+          if (!this.spinning) this.renderStaticReels();
+        });
       }
 
       window.addEventListener('resize', () => {
-        this.renderStaticReels();
+        if (!this.spinning) this.renderStaticReels();
         this.renderLeverAt(0);
       });
 
