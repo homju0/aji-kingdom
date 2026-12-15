@@ -1,9 +1,10 @@
 // [Clean Build] 《아지왕국 원정대》 lobby.js
 /* ============================================================================
-   《아지왕국 원정대》 lobby.js (v4 · 가시성 전면 개편 + 경량화 + tuner.js 연동)
-   - [로비 무대]: 커진 출격 버튼(66px)·하단 메뉴(78px)에 맞춰 아지·마차 중앙 최적 배치 & 대비 강화
-   - [편성·아지·앨범·쇼케이스]: 모든 인라인 글씨·아이콘·버튼 크기 상향으로 시인성 극대화
-   - [좌표 미세조정]: tuner.js 연동 (◀▶ 15종 연속 이동 + 9종 테마 실시간 미리보기)
+   《아지왕국 원정대》 lobby.js (v5 · 머리장식 1파츠 8세트 + 고시인성 로비 완성본)
+   - 코스튬 2안 반영: 동물 [🎩 머리 장식] 단일 슬롯 + 아지 전신 = 총 8파츠 (2/4/6/8 세트)
+   - 풀블리드 동화 로비 무대 (바닥 링 제거로 깔끔한 시인성 + 아지 등급별 반짝임 오라)
+   - 대형 4+3 편성 카드 + 3열 보유 그리드 / 10종 유물 전환 + 212px 풀스크린 쇼케이스
+   - tuner.js 연동 (◀▶ 15종 연속 이동 + 9종 테마 실시간 미리보기)
    ============================================================================ */
 (() => {
   'use strict';
@@ -142,10 +143,12 @@
     }
   }
 
+  // 8파츠(아지 1 + 출전 동물 7마리 모자) · 2/4/6/8 세트 요약 HTML
   function buildSetSummaryHTML() {
     const sum = AJI.Costume.getEquippedSetSummary();
+    const maxParts = sum.maxParts || 8;
     const topProg = sum.themeProgress.slice(0, 3)
-      .map(p => `${p.icon}${p.name} ${p.count}파츠`)
+      .map(p => `${p.icon}${p.name} ${p.count}마리`)
       .join(' · ');
 
     const maxThemeCnt = sum.themeProgress.length > 0 ? sum.themeProgress[0].count : 0;
@@ -157,13 +160,13 @@
     return `
       <div class="set-summary-box">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
-          <strong style="color:#9a4a08;">✨ 22파츠 세트 효과 (${sum.totalEquipped}/22)</strong>
+          <strong style="color:#9a4a08;">✨ 8파츠 세트 효과 (${sum.totalEquipped}/${maxParts})</strong>
           <strong style="color:#15803d;">공+${Math.round((sum.totalPartsAtkPct + sum.setDmgPct) * 100)}% · 속+${Math.round(sum.setSpdPct * 100)}%</strong>
         </div>
         <div style="font-size:12.5px; color:#5c3518;">
           ${sum.activeSets.length
             ? `<strong style="color:#15803d;">발동 중:</strong> ${sum.activeSets.join(' / ')}`
-            : (topProg ? `현재 착용: ${topProg} (동일 테마 4파츠부터 발동)` : '착용한 코스튬이 없습니다 (아지 1 + 출전 7×3 = 22파츠)')}
+            : (topProg ? `현재 착용: ${topProg} (동일 테마 2파츠부터 발동)` : '착용한 코스튬이 없습니다 (아지 1 + 출전 7마리 모자 = 8파츠)')}
         </div>
         <div class="set-tier-pills">${tierPills}</div>
       </div>
@@ -171,7 +174,7 @@
   }
 
   /* ==========================================================================
-     1. 풀스크린 살아 움직이는 아지 무대 (커진 출격 버튼·하단 메뉴에 맞춘 중앙 배치)
+     1. 풀스크린 살아 움직이는 아지 무대 (바닥 링 제거 · 깔끔한 동화 연출)
      ========================================================================== */
   function drawFourPointStar(g, x, y, r, color, alpha) {
     g.save();
@@ -427,7 +430,6 @@
         g.fillStyle = bgGrad; g.fillRect(0, 0, w, h);
       }
 
-      // 상단 타이틀·하단 출격 버튼 뒤 대비를 눌러주는 비네팅
       const veil = g.createLinearGradient(0, 0, 0, h);
       veil.addColorStop(0.00, 'rgba(22, 14, 8, 0.70)');
       veil.addColorStop(0.25, 'rgba(26, 18, 10, 0.28)');
@@ -436,20 +438,12 @@
       veil.addColorStop(1.00, 'rgba(18, 9, 4, 0.80)');
       g.fillStyle = veil; g.fillRect(0, 0, w, h);
 
-      // 중앙 아지 스포트라이트 햇살
       const spot = g.createRadialGradient(w * 0.5, h * 0.51, 16, w * 0.5, h * 0.53, w * 0.60);
-      spot.addColorStop(0, 'rgba(255, 248, 206, 0.36)');
+      spot.addColorStop(0, 'rgba(255, 248, 206, 0.34)');
       spot.addColorStop(1, 'rgba(255, 248, 206, 0)');
       g.fillStyle = spot; g.fillRect(0, 0, w, h);
 
-      // 커진 하단 출격 도크(66px 버튼 + 요약 바)에 가리지 않도록 지면선을 h * 0.695로 최적화
       const groundY = h * 0.695;
-      const stageGrad = g.createRadialGradient(w * 0.5, groundY, 10, w * 0.5, groundY, w * 0.46);
-      stageGrad.addColorStop(0, 'rgba(255, 247, 214, 0.48)');
-      stageGrad.addColorStop(0.7, 'rgba(255, 236, 178, 0.24)');
-      stageGrad.addColorStop(1, 'rgba(255, 236, 178, 0)');
-      g.fillStyle = stageGrad;
-      g.beginPath(); g.ellipse(w * 0.5, groundY, w * 0.46, h * 0.08, 0, 0, Math.PI * 2); g.fill();
 
       // 마법 마차 (우측 뒤편)
       const carriageImg = AJI.Assets?.getCommon?.('aji_carriage');
@@ -457,15 +451,12 @@
         const cSz = Math.min(w * 0.43, h * 0.32);
         const cx = w * 0.76;
         const cy = groundY - 4;
-        const cBob = Math.sin(this.time * 2.6) * 2;
-        g.fillStyle = 'rgba(20, 8, 2, 0.44)';
-        g.beginPath(); g.ellipse(cx, cy + 2, cSz * 0.42, 11, 0, 0, Math.PI * 2); g.fill();
         if (AJI.Sprites?.drawImageFit) {
-          AJI.Sprites.drawImageFit(g, carriageImg, cx - cSz / 2, cy - cSz + cBob, cSz, cSz, true);
+          AJI.Sprites.drawImageFit(g, carriageImg, cx - cSz / 2, cy - cSz, cSz, cSz, true);
         }
       }
 
-      // 아지 대장 본체 + 등급별 오라 이펙트
+      // 아지 대장 본체 + 등급별 오라 이펙트 (바닥 링·진한 그림자 없음)
       const ajiInfo = AJI.Costume?.getEquippedAjiInfo?.() || null;
       const ajiImg = AJI.Assets?.getAji?.();
       const ajiSz = Math.min(w * 0.49, h * 0.37);
@@ -498,14 +489,6 @@
       }
 
       this.drawAjiRarityBackAura(g, ax, baseFootY - hopY - ajiSz * 0.48, ajiSz, ajiInfo);
-
-      // 고대비 접지 그림자 & 바닥 링
-      const shadowScale = Math.max(0.62, 1 - hopY / 95);
-      g.fillStyle = 'rgba(20, 8, 2, 0.50)';
-      g.beginPath(); g.ellipse(ax, baseFootY, ajiSz * 0.32 * shadowScale, 11 * shadowScale, 0, 0, Math.PI * 2); g.fill();
-      g.strokeStyle = 'rgba(255, 224, 102, 0.62)';
-      g.lineWidth = 2;
-      g.beginPath(); g.ellipse(ax, baseFootY, ajiSz * 0.35 * shadowScale, 12.5 * shadowScale, 0, 0, Math.PI * 2); g.stroke();
 
       g.save();
       g.translate(ax, baseFootY - hopY);
@@ -818,7 +801,7 @@
       const def = AJI.ANIMALS[aid] || AJI.ANIMALS.bear;
       const own = d.ownedAnimals[aid];
       const inDeckIdx = d.deck.indexOf(aid);
-      const eqCnt = own ? ['head', 'face', 'back'].filter(p => AJI.Costume.getEquippedAnimalPart(aid, p)).length : 0;
+      const eqHat = own ? AJI.Costume.getEquippedAnimalPart(aid, 'head') : null;
       const promoReady = own && AJI.Costume.canAnyAnimalPartPromote(aid);
 
       const card = document.createElement('div');
@@ -838,9 +821,12 @@
 
       const tr = document.createElement('div');
       tr.className = 'hero-card-tr';
-      if (own && eqCnt > 0) {
+      if (own && eqHat) {
         const acc = document.createElement('span');
-        acc.className = 'hero-card-acc'; acc.textContent = `${eqCnt}/3`; tr.appendChild(acc);
+        acc.className = 'hero-card-acc';
+        acc.textContent = `${eqHat.themeIcon}`;
+        acc.title = `${eqHat.themeName} 모자 착용중`;
+        tr.appendChild(acc);
       }
       if (!opts.isDeckCard && inDeckIdx >= 0) {
         const dt = document.createElement('span');
@@ -928,11 +914,12 @@
       box.appendChild(subBar);
 
       if (this.teamListTab === 'animals') {
+        const setSum = AJI.Costume.getEquippedSetSummary();
         const head2 = document.createElement('div');
         head2.style.cssText = 'font-size:13.5px; color:#3b1d0b; padding:0 4px; display:flex; justify-content:space-between;';
         head2.innerHTML = `
-          <span>${this.teamEditMode ? '👆 교체할 동물을 탭하세요' : '👆 동물을 탭하면 상세·악세사리 설정'}</span>
-          <strong>22파츠 세트 ${AJI.Costume.getEquippedSetSummary().totalEquipped}/22</strong>
+          <span>${this.teamEditMode ? '👆 교체할 동물을 탭하세요' : '👆 동물을 탭하면 상세·머리장식 설정'}</span>
+          <strong>8파츠 세트 ${setSum.totalEquipped}/${setSum.maxParts || 8}</strong>
         `;
         box.appendChild(head2);
 
@@ -998,7 +985,7 @@
       }
     },
 
-    /* ---- 풀스크린 캐릭터 쇼케이스 (tuner.js 연동) ---- */
+    /* ---- 풀스크린 캐릭터 쇼케이스 (머리 장식 1파츠 + tuner.js 연동) ---- */
     ensureHeroDetailDOM() {
       let ov = document.getElementById('hero-detail-overlay');
       if (ov) return ov;
@@ -1011,6 +998,7 @@
 
     openHeroDetail(animalId) {
       this.detailAnimalId = animalId;
+      this.detailPart = 'head';
       this.detailTier = 1;
       this.tunerOpen = false;
       const ov = this.ensureHeroDetailDOM();
@@ -1067,7 +1055,7 @@
       const animalIdx = AJI.ANIMAL_IDS.indexOf(aid) + 1;
       const elemClass = def.element === 'Magic' ? 'elem-magic' : (def.element === 'Utility' ? 'elem-util' : 'elem-phys');
       const rngStr = def.range[0] === def.range[2] ? `${def.range[0]}칸` : `${def.range[0]}~${def.range[2]}칸`;
-      const eqCnt = own ? ['head', 'face', 'back'].filter(p => AJI.Costume.getEquippedAnimalPart(aid, p)).length : 0;
+      const eqHat = own ? AJI.Costume.getEquippedAnimalPart(aid, 'head') : null;
       const anyPromo = own && AJI.Costume.canAnyAnimalPartPromote(aid);
       const curAtk = def.dmg[tier - 1] > 0 ? Math.round(AJI.calcAttack(aid, 1, 0)) : 0;
 
@@ -1119,7 +1107,7 @@
               <button class="hs-tier-btn${tier === 3 ? ' active' : ''}" data-t="3">3단</button>
             </div>
             <button class="hs-tuner-toggle${this.tunerOpen ? ' on' : ''}" id="btn-hs-tuner">
-              ${this.tunerOpen ? '✅ 좌표 조절중' : '🎯 좌표 미세조정'}
+              ${this.tunerOpen ? '✅ 모자 조절중' : '🎩 모자 좌표조정'}
             </button>
           </div>
         </div>
@@ -1128,7 +1116,7 @@
           <div class="hs-tabs">
             <button class="hs-tab-btn${!this.tunerOpen && this.detailTab === 'info' ? ' active' : ''}" id="hs-tab-info">📋 정보 &amp; 강화</button>
             <button class="hs-tab-btn${!this.tunerOpen && this.detailTab === 'accessory' ? ' active' : ''}" id="hs-tab-acc">
-              👗 악세사리 (${eqCnt}/3) ${anyPromo ? '<span class="promo-dot"></span>' : ''}
+              🎩 머리 장식 ${eqHat ? '(착용)' : ''} ${anyPromo ? '<span class="promo-dot"></span>' : ''}
             </button>
           </div>
           <div class="hs-body" id="hs-body"></div>
@@ -1146,6 +1134,7 @@
       });
       ov.querySelector('#btn-hs-tuner').onclick = () => {
         playSfx('click');
+        this.detailPart = 'head';
         this.tunerOpen = !this.tunerOpen;
         if (this.tunerOpen && !this.tunerTheme) this.tunerTheme = 'suit';
         this.renderHeroDetail();
@@ -1158,7 +1147,7 @@
         if (AJI.Tuner && typeof AJI.Tuner.renderPanel === 'function') {
           AJI.Tuner.renderPanel(body, aid, this);
         } else {
-          body.innerHTML = '<div style="text-align:center; padding:20px; font-size:14px; color:#7c4a1d;">tuner.js가 연결되지 않았습니다.<br>index.html에 &lt;script src="tuner.js"&gt;&lt;/script&gt; 1줄을 추가해 주세요!</div>';
+          body.innerHTML = '<div style="text-align:center; padding:20px; font-size:14px; color:#7c4a1d;">tuner.js가 연결되지 않았습니다.<br>index.html에 &lt;script src="tuner.js"&gt;&lt;/script&gt; 1줄을 확인해 주세요!</div>';
         }
       } else if (this.detailTab === 'accessory') {
         this.renderHeroAccessoryPanel(body, aid);
@@ -1199,6 +1188,7 @@
       });
     },
 
+    // 코스튬 2안: 단일 [🎩 머리 장식] 슬롯 + 보유 모자 목록
     renderHeroAccessoryPanel(body, aid) {
       const d = AJI.Save.data;
       const def = AJI.ANIMALS[aid];
@@ -1206,68 +1196,70 @@
       if (!own) {
         body.innerHTML = `
           <div style="text-align:center; padding:24px 10px; font-size:14.5px; color:#6b4423;">
-            🔒 ${def.name}을(를) 먼저 해금해야 악세사리를 장착할 수 있습니다!<br>
-            <span style="font-size:13px; color:#9a4a08;">(※ 위 [🎯 좌표 미세조정]에서는 미보유 상태에서도 전 테마 미리보기가 가능합니다!)</span>
+            🔒 ${def.name}을(를) 먼저 해금해야 머리 장식을 착용할 수 있습니다!<br>
+            <span style="font-size:13px; color:#9a4a08;">(※ 위 [🎩 모자 좌표조정]에서는 미보유 상태에서도 전 테마 미리보기가 가능합니다!)</span>
           </div>
         `;
         return;
       }
 
-      const partRow = document.createElement('div');
-      partRow.className = 'hs-part-row';
-      AJI.COSTUME_PARTS.forEach(pMeta => {
-        const eq = AJI.Costume.getEquippedAnimalPart(aid, pMeta.id);
-        const promoReady = AJI.Costume.canPartPromote(aid, pMeta.id);
-        const card = document.createElement('div');
-        card.className = 'hs-part-card' + (this.detailPart === pMeta.id ? ' selected' : '') + (eq ? ` equipped rarity-${eq.rarity}` : '');
+      const curEq = AJI.Costume.getEquippedAnimalPart(aid, 'head');
+      const ownedList = AJI.Costume.getOwnedAnimalParts(aid, 'head');
 
-        if (promoReady) {
-          const pd = document.createElement('span');
-          pd.className = 'promo-dot'; pd.style.cssText = 'position:absolute; top:5px; right:5px;';
-          card.appendChild(pd);
-        }
-        const thumb = document.createElement('div');
-        thumb.className = 'hs-part-thumb';
-        if (eq) {
-          const pCv = AJI.Sprites?.createPartPreviewCanvas?.(aid, eq.theme, pMeta.id, 68);
-          if (pCv) thumb.appendChild(pCv); else thumb.textContent = eq.themeIcon;
-        } else {
-          thumb.style.opacity = '0.45'; thumb.textContent = pMeta.icon;
-        }
-        card.appendChild(thumb);
+      // 현재 착용 중인 머리 장식 요약 카드
+      const eqBox = document.createElement('div');
+      eqBox.className = 'cos-inv-card' + (curEq ? ` rarity-${curEq.rarity} is-equipped` : '');
+      const eqIcon = document.createElement('div');
+      eqIcon.className = 'cos-inv-icon';
+      if (curEq) {
+        const pCv = AJI.Sprites?.createPartPreviewCanvas?.(aid, curEq.theme, 'head', 64);
+        if (pCv) eqIcon.appendChild(pCv);
+        else eqIcon.textContent = curEq.themeIcon;
+      } else {
+        eqIcon.style.opacity = '0.5';
+        eqIcon.textContent = '🎩';
+      }
 
-        const lbl = document.createElement('div');
-        lbl.style.cssText = 'font-size:12.5px; text-align:center; line-height:1.2;';
-        lbl.innerHTML = eq
-          ? `<strong>${eq.themeName} ${pMeta.shortName}</strong><br><span style="font-size:11.5px; color:#b45309;">Lv.${eq.level}</span>`
-          : `<span>${pMeta.name}</span><br><span style="font-size:11.5px; color:#8c5527;">비어있음</span>`;
-        card.appendChild(lbl);
+      const eqBody = document.createElement('div');
+      eqBody.className = 'cos-inv-body';
+      eqBody.innerHTML = curEq
+        ? `
+          <div style="font-size:15px; display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+            <span>${curEq.rarityIcon}${curEq.rarityLabel}</span>
+            <strong style="color:#9a4a08;">${curEq.themeName} 모자</strong>
+            <span class="tag-chip gold">착용중</span>
+          </div>
+          <div style="font-size:13px; color:#15803d;">전체 공격력 +${(curEq.atkPct * 100).toFixed(1)}% · Lv.${curEq.level}</div>
+        `
+        : `
+          <div style="font-size:14.5px; color:#3b1d0b;"><strong>🎩 장착된 머리 장식 없음</strong></div>
+          <div style="font-size:12.5px; color:#7c4a1d;">아래 보유 모자를 착용하면 8파츠 세트 효과가 발동됩니다!</div>
+        `;
 
-        card.onclick = () => { playSfx('click'); this.detailPart = pMeta.id; this.renderHeroDetail(); };
-        partRow.appendChild(card);
-      });
-      body.appendChild(partRow);
-
-      const curMeta = AJI.Costume.getPart(this.detailPart);
-      const ownedList = AJI.Costume.getOwnedAnimalParts(aid, this.detailPart);
-      const curEq = AJI.Costume.getEquippedAnimalPart(aid, this.detailPart);
+      eqBox.appendChild(eqIcon);
+      eqBox.appendChild(eqBody);
+      if (curEq) {
+        const unBtn = document.createElement('button');
+        unBtn.className = 'mini-action-btn red';
+        unBtn.textContent = '해제';
+        unBtn.onclick = () => {
+          playSfx('click');
+          AJI.Costume.equipAnimalPart(aid, 'head', null, null);
+          this.renderHeroDetail();
+        };
+        eqBox.appendChild(unBtn);
+      }
+      body.appendChild(eqBox);
 
       const bar = document.createElement('div');
       bar.style.cssText = 'display:flex; align-items:center; justify-content:space-between; font-size:14.5px; color:#3b1d0b; padding:2px 2px 0;';
-      bar.innerHTML = `
-        <strong>${curMeta.icon} ${def.name} · ${curMeta.name} (${ownedList.length}종)</strong>
-        ${curEq ? '<button class="mini-action-btn red" id="hs-unequip-btn" style="padding:4px 11px; font-size:12.5px;">해제</button>' : ''}
-      `;
-      const unBtn = bar.querySelector('#hs-unequip-btn');
-      if (unBtn) {
-        unBtn.onclick = () => { playSfx('click'); AJI.Costume.equipAnimalPart(aid, this.detailPart, null, null); this.renderHeroDetail(); };
-      }
+      bar.innerHTML = `<strong>🎩 ${def.name} 보유 머리 장식 (${ownedList.length}종)</strong>`;
       body.appendChild(bar);
 
       if (ownedList.length === 0) {
         const empty = document.createElement('div');
         empty.style.cssText = 'text-align:center; padding:18px 8px; background:#fffdf5; border-radius:12px; border:2px dashed #cfa05d; display:flex; flex-direction:column; gap:8px; align-items:center; font-size:14px;';
-        empty.innerHTML = `<div>보유한 ${def.name} ${curMeta.name}이(가) 없습니다.</div><button class="mini-action-btn" id="hs-go-shop-acc">🎁 상점 [동물 악세사리 뽑기]</button>`;
+        empty.innerHTML = `<div>보유한 ${def.name} 머리 장식이 없습니다.</div><button class="mini-action-btn" id="hs-go-shop-acc">🎁 상점 [동물 머리장식 뽑기]</button>`;
         empty.querySelector('#hs-go-shop-acc').onclick = () => { playSfx('click'); this.closeHeroDetail(true); this.open('shop'); };
         body.appendChild(empty);
       } else {
@@ -1283,7 +1275,7 @@
 
           const ico = document.createElement('div');
           ico.className = 'cos-inv-icon';
-          const pCv = AJI.Sprites?.createPartPreviewCanvas?.(aid, item.theme, item.part, 64);
+          const pCv = AJI.Sprites?.createPartPreviewCanvas?.(aid, item.theme, 'head', 64);
           if (pCv) ico.appendChild(pCv); else ico.textContent = item.themeIcon;
 
           const info = document.createElement('div');
@@ -1291,7 +1283,7 @@
           info.innerHTML = `
             <div style="font-size:14.5px; display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
               <span>${item.rarityIcon}${item.rarityLabel}</span>
-              <strong style="color:#9a4a08;">${item.themeName} ${curMeta.shortName}</strong>
+              <strong style="color:#9a4a08;">${item.themeName} 모자</strong>
               ${item.isEquipped ? '<span class="tag-chip gold">착용중</span>' : ''}
             </div>
             <div style="font-size:12.5px; color:#15803d;">공격력 +${(item.atkPct * 100).toFixed(1)}% · <span style="color:#5c3518;">${expLabel}</span></div>
@@ -1306,8 +1298,8 @@
           eqBtn.textContent = item.isEquipped ? '해제' : '장착';
           eqBtn.onclick = () => {
             playSfx('click');
-            if (item.isEquipped) AJI.Costume.equipAnimalPart(aid, item.part, null, null);
-            else AJI.Costume.equipAnimalPart(aid, item.part, item.theme, item.rarity);
+            if (item.isEquipped) AJI.Costume.equipAnimalPart(aid, 'head', null, null);
+            else AJI.Costume.equipAnimalPart(aid, 'head', item.theme, item.rarity);
             this.renderHeroDetail();
           };
           acts.appendChild(eqBtn);
@@ -1319,10 +1311,10 @@
             pBtn.disabled = (d.ajiCoin || 0) < item.promoteCost;
             pBtn.textContent = `⬆️ ${nextMeta.label} 승급`;
             pBtn.onclick = () => {
-              const res = AJI.Costume.promoteAnimalCostume(aid, item.part, item.theme, item.rarity);
+              const res = AJI.Costume.promoteAnimalCostume(aid, 'head', item.theme, item.rarity);
               if (!res.ok) { playSfx('error'); showToast(res.reason); return; }
               playSfx('upgrade');
-              showToast(`✨ ${def.name} ${item.themeName} ${curMeta.shortName} → ${nextMeta.label} 승급!`);
+              showToast(`✨ ${def.name} ${item.themeName} 모자 → ${nextMeta.label} 승급!`);
               this.renderHeroDetail();
             };
             acts.appendChild(pBtn);
