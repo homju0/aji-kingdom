@@ -158,7 +158,7 @@ box-shadow: 0 3.5px 0 #2b1407, inset 0 2px 0 rgba(255, 255, 255, 0.48), inset 0 
 }
 .hud-btn:active:not(:disabled) { transform: translateY(2px) scale(0.96); box-shadow: 0 1px 0 #2b1407; }
 
-/* 상단 3대 전투 버튼 (⏸ · ⚡ 1x/2x · ⏩ 스킵) 깔끔하게 균등 확대 */
+/* 상단 3대 전투 버튼 (⏸ · ⚡ 1x/2x · ⏩ 스킵) 균등 확대 */
 #top-hud #btn-pause {
 flex: 0.72;
 background: linear-gradient(180deg, #c2834e 0%, #8a5328 100%);
