@@ -1,10 +1,9 @@
 // [Clean Build] 《아지왕국 원정대》 lobby.js
 /* ============================================================================
-   《아지왕국 원정대》 lobby.js (경량화 버전 · CSS→style.css / 좌표 스튜디오→tuner.js 분리)
-   - [전투(로비)]: 풀블리드 동화 무대 + 중앙 초대형 스테이지 타이틀 + 8단계 진행 점 + 출격 버튼
-   - [아지 무대]: 살아 움직이는 아지 & 마차 + 희귀/영웅/전설 코스튬 전용 반짝임 오라
-   - [편성]: 4+3 대형 출전 카드 + [팀 편성] 교체 모드 + 3열 보유 동물 / 10종 애착 유물 전환
-   - [캐릭터 쇼케이스]: 212px 대형 프리뷰 + 1~3단 전환 + ◀▶ 연속 이동 + tuner.js 연동
+   《아지왕국 원정대》 lobby.js (v4 · 가시성 전면 개편 + 경량화 + tuner.js 연동)
+   - [로비 무대]: 커진 출격 버튼(66px)·하단 메뉴(78px)에 맞춰 아지·마차 중앙 최적 배치 & 대비 강화
+   - [편성·아지·앨범·쇼케이스]: 모든 인라인 글씨·아이콘·버튼 크기 상향으로 시인성 극대화
+   - [좌표 미세조정]: tuner.js 연동 (◀▶ 15종 연속 이동 + 9종 테마 실시간 미리보기)
    ============================================================================ */
 (() => {
   'use strict';
@@ -64,7 +63,7 @@
     if (AJI.Sound && typeof AJI.Sound.play === 'function') AJI.Sound.play(name, opts);
   }
 
-  function uiIcon(key, fallbackEmoji, sizePx = 14) {
+  function uiIcon(key, fallbackEmoji, sizePx = 16) {
     if (AJI.Assets && typeof AJI.Assets.iconHtml === 'function') {
       return AJI.Assets.iconHtml(key, fallbackEmoji, sizePx);
     }
@@ -99,7 +98,7 @@
     el._t = setTimeout(() => el.classList.remove('show'), 2400);
   }
 
-  function createAjiPreviewCanvas(px = 100, specificThemeId = null) {
+  function createAjiPreviewCanvas(px = 104, specificThemeId = null) {
     if (AJI.Shop && typeof AJI.Shop.createAjiPreviewCanvas === 'function') {
       return AJI.Shop.createAjiPreviewCanvas(px, specificThemeId);
     }
@@ -161,7 +160,7 @@
           <strong style="color:#9a4a08;">✨ 22파츠 세트 효과 (${sum.totalEquipped}/22)</strong>
           <strong style="color:#15803d;">공+${Math.round((sum.totalPartsAtkPct + sum.setDmgPct) * 100)}% · 속+${Math.round(sum.setSpdPct * 100)}%</strong>
         </div>
-        <div style="font-size:11.5px; color:#5c3518;">
+        <div style="font-size:12.5px; color:#5c3518;">
           ${sum.activeSets.length
             ? `<strong style="color:#15803d;">발동 중:</strong> ${sum.activeSets.join(' / ')}`
             : (topProg ? `현재 착용: ${topProg} (동일 테마 4파츠부터 발동)` : '착용한 코스튬이 없습니다 (아지 1 + 출전 7×3 = 22파츠)')}
@@ -172,7 +171,7 @@
   }
 
   /* ==========================================================================
-     1. 풀스크린 살아 움직이는 아지 인터랙티브 무대 + 등급별 반짝임 오라 (60FPS)
+     1. 풀스크린 살아 움직이는 아지 무대 (커진 출격 버튼·하단 메뉴에 맞춘 중앙 배치)
      ========================================================================== */
   function drawFourPointStar(g, x, y, r, color, alpha) {
     g.save();
@@ -234,9 +233,9 @@
         const ang = -Math.PI * 0.15 - Math.random() * Math.PI * 0.7;
         const spd = 54 + Math.random() * 72;
         this.particles.push({
-          x: px + (Math.random() - 0.5) * 40, y: py - 30 + (Math.random() - 0.5) * 24,
+          x: px + (Math.random() - 0.5) * 40, y: py - 28 + (Math.random() - 0.5) * 24,
           vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 22,
-          icon: icons[i % icons.length], size: 16 + Math.random() * 8, life: 1.0, maxLife: 1.0
+          icon: icons[i % icons.length], size: 18 + Math.random() * 8, life: 1.0, maxLife: 1.0
         });
       }
     },
@@ -251,7 +250,7 @@
 
       if (this.canvas) {
         const rect = this.canvas.getBoundingClientRect();
-        this.spawnTapParticles(rect.width * this.xNorm, rect.height * 0.60);
+        this.spawnTapParticles(rect.width * this.xNorm, rect.height * 0.56);
       }
       const spEl = document.getElementById('hub-aji-speech');
       if (spEl) {
@@ -267,9 +266,9 @@
       const r = Math.random();
       if (r < 0.45) {
         this.action = 'walk';
-        this.targetXNorm = 0.24 + Math.random() * 0.40;
+        this.targetXNorm = 0.24 + Math.random() * 0.38;
         if (Math.abs(this.targetXNorm - this.xNorm) < 0.11) {
-          this.targetXNorm = this.xNorm < 0.44 ? 0.60 : 0.26;
+          this.targetXNorm = this.xNorm < 0.43 ? 0.58 : 0.26;
         }
         this.facing = this.targetXNorm >= this.xNorm ? 1 : -1;
         this.actionDur = 2.6;
@@ -428,43 +427,48 @@
         g.fillStyle = bgGrad; g.fillRect(0, 0, w, h);
       }
 
+      // 상단 타이틀·하단 출격 버튼 뒤 대비를 눌러주는 비네팅
       const veil = g.createLinearGradient(0, 0, 0, h);
-      veil.addColorStop(0.00, 'rgba(26, 18, 12, 0.62)');
-      veil.addColorStop(0.24, 'rgba(30, 22, 14, 0.24)');
-      veil.addColorStop(0.55, 'rgba(255, 248, 220, 0.05)');
-      veil.addColorStop(0.78, 'rgba(28, 18, 10, 0.22)');
-      veil.addColorStop(1.00, 'rgba(22, 12, 6, 0.72)');
+      veil.addColorStop(0.00, 'rgba(22, 14, 8, 0.70)');
+      veil.addColorStop(0.25, 'rgba(26, 18, 10, 0.28)');
+      veil.addColorStop(0.52, 'rgba(255, 248, 220, 0.04)');
+      veil.addColorStop(0.74, 'rgba(24, 14, 8, 0.30)');
+      veil.addColorStop(1.00, 'rgba(18, 9, 4, 0.80)');
       g.fillStyle = veil; g.fillRect(0, 0, w, h);
 
-      const spot = g.createRadialGradient(w * 0.5, h * 0.54, 16, w * 0.5, h * 0.56, w * 0.62);
-      spot.addColorStop(0, 'rgba(255, 248, 206, 0.34)');
+      // 중앙 아지 스포트라이트 햇살
+      const spot = g.createRadialGradient(w * 0.5, h * 0.51, 16, w * 0.5, h * 0.53, w * 0.60);
+      spot.addColorStop(0, 'rgba(255, 248, 206, 0.36)');
       spot.addColorStop(1, 'rgba(255, 248, 206, 0)');
       g.fillStyle = spot; g.fillRect(0, 0, w, h);
 
-      const groundY = h * 0.735;
-      const stageGrad = g.createRadialGradient(w * 0.5, groundY, 10, w * 0.5, groundY, w * 0.45);
-      stageGrad.addColorStop(0, 'rgba(255, 247, 214, 0.44)');
-      stageGrad.addColorStop(0.7, 'rgba(255, 236, 178, 0.22)');
+      // 커진 하단 출격 도크(66px 버튼 + 요약 바)에 가리지 않도록 지면선을 h * 0.695로 최적화
+      const groundY = h * 0.695;
+      const stageGrad = g.createRadialGradient(w * 0.5, groundY, 10, w * 0.5, groundY, w * 0.46);
+      stageGrad.addColorStop(0, 'rgba(255, 247, 214, 0.48)');
+      stageGrad.addColorStop(0.7, 'rgba(255, 236, 178, 0.24)');
       stageGrad.addColorStop(1, 'rgba(255, 236, 178, 0)');
       g.fillStyle = stageGrad;
-      g.beginPath(); g.ellipse(w * 0.5, groundY, w * 0.46, h * 0.085, 0, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.ellipse(w * 0.5, groundY, w * 0.46, h * 0.08, 0, 0, Math.PI * 2); g.fill();
 
+      // 마법 마차 (우측 뒤편)
       const carriageImg = AJI.Assets?.getCommon?.('aji_carriage');
       if (carriageImg) {
-        const cSz = Math.min(w * 0.46, h * 0.36);
+        const cSz = Math.min(w * 0.43, h * 0.32);
         const cx = w * 0.76;
         const cy = groundY - 4;
         const cBob = Math.sin(this.time * 2.6) * 2;
-        g.fillStyle = 'rgba(24, 10, 2, 0.36)';
-        g.beginPath(); g.ellipse(cx, cy + 2, cSz * 0.40, 11, 0, 0, Math.PI * 2); g.fill();
+        g.fillStyle = 'rgba(20, 8, 2, 0.44)';
+        g.beginPath(); g.ellipse(cx, cy + 2, cSz * 0.42, 11, 0, 0, Math.PI * 2); g.fill();
         if (AJI.Sprites?.drawImageFit) {
           AJI.Sprites.drawImageFit(g, carriageImg, cx - cSz / 2, cy - cSz + cBob, cSz, cSz, true);
         }
       }
 
+      // 아지 대장 본체 + 등급별 오라 이펙트
       const ajiInfo = AJI.Costume?.getEquippedAjiInfo?.() || null;
       const ajiImg = AJI.Assets?.getAji?.();
-      const ajiSz = Math.min(w * 0.54, h * 0.42);
+      const ajiSz = Math.min(w * 0.49, h * 0.37);
       const ax = w * this.xNorm;
       const baseFootY = groundY + 6;
 
@@ -473,13 +477,13 @@
 
       if (this.action === 'walk') {
         const s = Math.sin(this.time * 11);
-        hopY = Math.abs(s) * 12; rot = s * 0.08;
+        hopY = Math.abs(s) * 11; rot = s * 0.08;
         scaleX = 1 - Math.abs(s) * 0.04; scaleY = 1 + Math.abs(s) * 0.05;
       } else if (this.action === 'hop') {
         const jump = Math.abs(Math.sin(prog * Math.PI * 2));
-        hopY = jump * 30; scaleX = 1 - jump * 0.07; scaleY = 1 + jump * 0.09;
+        hopY = jump * 28; scaleX = 1 - jump * 0.07; scaleY = 1 + jump * 0.09;
       } else if (this.action === 'spin') {
-        hopY = Math.sin(prog * Math.PI) * 24;
+        hopY = Math.sin(prog * Math.PI) * 22;
         scaleX = Math.cos(prog * Math.PI * 2);
         if (Math.abs(scaleX) < 0.12) scaleX = scaleX >= 0 ? 0.12 : -0.12;
         scaleY = 1 + Math.sin(prog * Math.PI) * 0.08;
@@ -495,9 +499,13 @@
 
       this.drawAjiRarityBackAura(g, ax, baseFootY - hopY - ajiSz * 0.48, ajiSz, ajiInfo);
 
+      // 고대비 접지 그림자 & 바닥 링
       const shadowScale = Math.max(0.62, 1 - hopY / 95);
-      g.fillStyle = 'rgba(24, 10, 2, 0.42)';
-      g.beginPath(); g.ellipse(ax, baseFootY, ajiSz * 0.30 * shadowScale, 10 * shadowScale, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = 'rgba(20, 8, 2, 0.50)';
+      g.beginPath(); g.ellipse(ax, baseFootY, ajiSz * 0.32 * shadowScale, 11 * shadowScale, 0, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = 'rgba(255, 224, 102, 0.62)';
+      g.lineWidth = 2;
+      g.beginPath(); g.ellipse(ax, baseFootY, ajiSz * 0.35 * shadowScale, 12.5 * shadowScale, 0, 0, Math.PI * 2); g.stroke();
 
       g.save();
       g.translate(ax, baseFootY - hopY);
@@ -707,7 +715,7 @@
       modal.id = 'stage-select-modal';
       modal.className = 'modal-backdrop';
       modal.innerHTML = `
-        <div class="modal-card" style="max-height:82%;">
+        <div class="modal-card" style="max-height:84%;">
           <div class="modal-head">
             <h3>🗺️ 원정 스테이지 선택</h3>
             <button class="modal-close-x" id="btn-st-modal-x">✕</button>
@@ -715,8 +723,8 @@
           <div class="modal-body" id="st-modal-body"></div>
           <div class="modal-footer">
             <div class="slot-modal-actions">
-              <button class="dev-btn primary" id="btn-st-modal-apply" style="flex:1; height:44px; font-size:14px;">✅ 선택 완료</button>
-              <button class="dev-btn gold" id="btn-st-modal-go" style="flex:1.25; height:44px; font-size:14px;">🚀 바로 출격!</button>
+              <button class="dev-btn primary" id="btn-st-modal-apply" style="flex:1; height:48px; font-size:15.5px;">✅ 선택 완료</button>
+              <button class="dev-btn gold" id="btn-st-modal-go" style="flex:1.25; height:48px; font-size:15.5px;">🚀 바로 출격!</button>
             </div>
           </div>
         </div>
@@ -762,19 +770,19 @@
         <div class="ch-nav-row">
           <button class="ch-arrow-btn" id="st-ch-prev" ${ch <= 1 ? 'disabled' : ''}>◀</button>
           <div style="text-align:center;">
-            <div style="font-size:18px; color:#fff2a6; text-shadow:var(--outline-sm);">Ch.${ch} ${chInfo.title}</div>
-            <div style="font-size:12.5px; color:#fecdd3; text-shadow:var(--outline-sm);">👹 보스: ${chInfo.bossName}</div>
+            <div style="font-size:19.5px; color:#fff2a6; text-shadow:var(--outline-sm);">Ch.${ch} ${chInfo.title}</div>
+            <div style="font-size:13.5px; color:#fecdd3; text-shadow:var(--outline-sm);">👹 보스: ${chInfo.bossName}</div>
           </div>
           <button class="ch-arrow-btn" id="st-ch-next" ${ch >= 10 ? 'disabled' : ''}>▶</button>
         </div>
         <div class="lobby-grid-4" id="st-modal-grid"></div>
         <div class="stage-info-parchment">
-          <div style="font-size:13.5px;">
+          <div style="font-size:14.5px;">
             <strong>선택됨: ${stCfg.stageCode}</strong>
             ${stCfg.isBoss ? `<span style="color:#be123c;"> (👹 중앙 보스 · 📸 앨범 #${stCfg.albumPhotoNum})</span>` : ' (일반 30웨이브)'}
           </div>
-          <div style="margin-top:3px; color:#5c3518;">
-            🔒 잠금 ${stCfg.lockedIndices.length}칸 · 💰 시작 ${stCfg.startGold + outB.startGoldBonus}G · 보상 ${uiIcon('icon_ajicoin', '🪙', 13)} ${stCfg.clearAjiCoin}
+          <div style="margin-top:4px; color:#5c3518; font-size:13.5px;">
+            🔒 잠금 ${stCfg.lockedIndices.length}칸 · 💰 시작 ${stCfg.startGold + outB.startGoldBonus}G · 보상 ${uiIcon('icon_ajicoin', '🪙', 15)} ${stCfg.clearAjiCoin}
           </div>
         </div>
       `;
@@ -788,7 +796,7 @@
           + (isBoss ? ' boss' : '')
           + (ch === selCh && s === selSt ? ' selected' : '')
           + (d.clearedStages[code] ? ' cleared' : '');
-        btn.innerHTML = `<span>${code}</span><span style="font-size:10.5px; opacity:0.9;">${s === 8 ? '최종보스' : (s === 4 ? '중간보스' : '일반')}</span>`;
+        btn.innerHTML = `<span>${code}</span><span style="font-size:11.5px; opacity:0.92;">${s === 8 ? '최종보스' : (s === 4 ? '중간보스' : '일반')}</span>`;
         btn.onclick = () => {
           playSfx('click'); d.selectedChapter = ch; d.selectedStage = s;
           AJI.Save.save(); this.renderStageSelectModal();
@@ -921,9 +929,9 @@
 
       if (this.teamListTab === 'animals') {
         const head2 = document.createElement('div');
-        head2.style.cssText = 'font-size:12.5px; color:#4a2711; padding:0 4px; display:flex; justify-content:space-between;';
+        head2.style.cssText = 'font-size:13.5px; color:#3b1d0b; padding:0 4px; display:flex; justify-content:space-between;';
         head2.innerHTML = `
-          <span>${this.teamEditMode ? '👆 교체할 동물을 탭하세요' : '👆 동물을 탭하면 크게 상세·악세사리 설정'}</span>
+          <span>${this.teamEditMode ? '👆 교체할 동물을 탭하세요' : '👆 동물을 탭하면 상세·악세사리 설정'}</span>
           <strong>22파츠 세트 ${AJI.Costume.getEquippedSetSummary().totalEquipped}/22</strong>
         `;
         box.appendChild(head2);
@@ -977,11 +985,11 @@
           card.appendChild(art);
 
           const txt = document.createElement('div');
-          txt.style.cssText = 'display:flex; flex-direction:column; gap:2px; width:100%;';
+          txt.style.cssText = 'display:flex; flex-direction:column; gap:3px; width:100%;';
           txt.innerHTML = `
-            <div style="font-size:13px; color:#3b1d0b;">${rMeta.icon} ${tr.name}</div>
-            <div style="font-size:12px; color:${own ? '#15803d' : '#7a5230'};">${own ? `Lv.${own.level} · 효과 ${valStr}` : `🔒 미보유 (${valStr})`}</div>
-            <div style="font-size:10.5px; color:#5c3518; line-height:1.3;">${tr.desc}</div>
+            <div style="font-size:14.5px; color:#3b1d0b;">${rMeta.icon} ${tr.name}</div>
+            <div style="font-size:13px; color:${own ? '#15803d' : '#7a5230'};">${own ? `Lv.${own.level} · 효과 ${valStr}` : `🔒 미보유 (${valStr})`}</div>
+            <div style="font-size:11.5px; color:#5c3518; line-height:1.35;">${tr.desc}</div>
           `;
           card.appendChild(txt);
           trGrid.appendChild(card);
@@ -1075,7 +1083,7 @@
             <div class="hs-title-block">
               <div class="hs-name-line">
                 <span>${def.names[tier - 1]}</span>
-                ${own ? `<span style="font-size:15px; color:#86efac;">Lv.${own.level}</span>` : '<span style="font-size:14px; color:#fca5a5;">🔒미보유</span>'}
+                ${own ? `<span style="font-size:16px; color:#86efac;">Lv.${own.level}</span>` : '<span style="font-size:15px; color:#fca5a5;">🔒미보유</span>'}
               </div>
               <div class="hs-badges-line">
                 <span class="elem-badge ${elemClass}">${def.elementKo}</span>
@@ -1086,8 +1094,8 @@
             </div>
             <div class="hs-right-block">
               <div class="hs-cur-row">
-                <span class="hs-cur-pill">${uiIcon('icon_ajicoin', '🪙', 14)} ${formatShortNum(d.ajiCoin || 0)}</span>
-                <span class="hs-cur-pill gem">${uiIcon('icon_gem', '💎', 14)} ${formatShortNum(d.gem || 0)}</span>
+                <span class="hs-cur-pill">${uiIcon('icon_ajicoin', '🪙', 16)} ${formatShortNum(d.ajiCoin || 0)}</span>
+                <span class="hs-cur-pill gem">${uiIcon('icon_gem', '💎', 16)} ${formatShortNum(d.gem || 0)}</span>
               </div>
               <div class="hs-stat-mini">
                 <span>⚔️ ${curAtk > 0 ? curAtk : '지원'}</span>
@@ -1150,7 +1158,7 @@
         if (AJI.Tuner && typeof AJI.Tuner.renderPanel === 'function') {
           AJI.Tuner.renderPanel(body, aid, this);
         } else {
-          body.innerHTML = '<div style="text-align:center; padding:20px; font-size:13px; color:#7c4a1d;">tuner.js가 연결되지 않았습니다.<br>4단계(index.html에 tuner.js 1줄 추가)를 완료해 주세요!</div>';
+          body.innerHTML = '<div style="text-align:center; padding:20px; font-size:14px; color:#7c4a1d;">tuner.js가 연결되지 않았습니다.<br>index.html에 &lt;script src="tuner.js"&gt;&lt;/script&gt; 1줄을 추가해 주세요!</div>';
         }
       } else if (this.detailTab === 'accessory') {
         this.renderHeroAccessoryPanel(body, aid);
@@ -1171,15 +1179,15 @@
             const dmgVal = def.dmg[idx] > 0 ? `${def.dmg[idx] + cardBonus}` : '오라/지원';
             return `
               <div class="team-evo-box${this.detailTier === idx + 1 ? ' active-preview' : ''}" data-t="${idx + 1}">
-                <div style="font-size:10.5px; color:#8c5527;">${idx + 1}단 (${idx === 0 ? 'Lv.1~4' : (idx === 1 ? 'Lv.5~7' : 'Lv.8~10')})</div>
-                <div style="font-size:13px; color:#3b1d0b; margin:2px 0;">${def.names[idx]}</div>
-                <div style="font-size:11.5px; color:#b45309;">⚔️ ${dmgVal}</div>
+                <div style="font-size:11.5px; color:#8c5527;">${idx + 1}단 (${idx === 0 ? 'Lv.1~4' : (idx === 1 ? 'Lv.5~7' : 'Lv.8~10')})</div>
+                <div style="font-size:14px; color:#3b1d0b; margin:2px 0;">${def.names[idx]}</div>
+                <div style="font-size:12.5px; color:#b45309;">⚔️ ${dmgVal}</div>
               </div>
             `;
           }).join('')}
         </div>
         ${own ? `
-          <div style="background:#fffdf5; border:2px solid #d49e58; border-radius:11px; padding:9px 11px; font-size:12.5px; display:flex; justify-content:space-between; align-items:center;">
+          <div style="background:#fffdf5; border:2px solid #d49e58; border-radius:11px; padding:10px 12px; font-size:13.5px; display:flex; justify-content:space-between; align-items:center;">
             <span>🃏 카드 강화 (Lv.${own.level} → Lv.${own.level + 1})</span>
             <strong style="color:#15803d;">기본 공격력 +${cardBonus} → +${cardBonus + 2}</strong>
           </div>
@@ -1197,9 +1205,9 @@
       const own = d.ownedAnimals[aid];
       if (!own) {
         body.innerHTML = `
-          <div style="text-align:center; padding:24px 10px; font-size:13.5px; color:#6b4423;">
+          <div style="text-align:center; padding:24px 10px; font-size:14.5px; color:#6b4423;">
             🔒 ${def.name}을(를) 먼저 해금해야 악세사리를 장착할 수 있습니다!<br>
-            <span style="font-size:12px; color:#9a4a08;">(※ 위 [🎯 좌표 미세조정]에서는 미보유 상태에서도 전 테마 미리보기가 가능합니다!)</span>
+            <span style="font-size:13px; color:#9a4a08;">(※ 위 [🎯 좌표 미세조정]에서는 미보유 상태에서도 전 테마 미리보기가 가능합니다!)</span>
           </div>
         `;
         return;
@@ -1229,10 +1237,10 @@
         card.appendChild(thumb);
 
         const lbl = document.createElement('div');
-        lbl.style.cssText = 'font-size:11.5px; text-align:center; line-height:1.18;';
+        lbl.style.cssText = 'font-size:12.5px; text-align:center; line-height:1.2;';
         lbl.innerHTML = eq
-          ? `<strong>${eq.themeName} ${pMeta.shortName}</strong><br><span style="font-size:10.5px; color:#b45309;">Lv.${eq.level}</span>`
-          : `<span>${pMeta.name}</span><br><span style="font-size:10.5px; color:#8c5527;">비어있음</span>`;
+          ? `<strong>${eq.themeName} ${pMeta.shortName}</strong><br><span style="font-size:11.5px; color:#b45309;">Lv.${eq.level}</span>`
+          : `<span>${pMeta.name}</span><br><span style="font-size:11.5px; color:#8c5527;">비어있음</span>`;
         card.appendChild(lbl);
 
         card.onclick = () => { playSfx('click'); this.detailPart = pMeta.id; this.renderHeroDetail(); };
@@ -1245,10 +1253,10 @@
       const curEq = AJI.Costume.getEquippedAnimalPart(aid, this.detailPart);
 
       const bar = document.createElement('div');
-      bar.style.cssText = 'display:flex; align-items:center; justify-content:space-between; font-size:13.5px; color:#3b1d0b; padding:2px 2px 0;';
+      bar.style.cssText = 'display:flex; align-items:center; justify-content:space-between; font-size:14.5px; color:#3b1d0b; padding:2px 2px 0;';
       bar.innerHTML = `
         <strong>${curMeta.icon} ${def.name} · ${curMeta.name} (${ownedList.length}종)</strong>
-        ${curEq ? '<button class="mini-action-btn red" id="hs-unequip-btn" style="padding:3px 9px; font-size:11.5px;">해제</button>' : ''}
+        ${curEq ? '<button class="mini-action-btn red" id="hs-unequip-btn" style="padding:4px 11px; font-size:12.5px;">해제</button>' : ''}
       `;
       const unBtn = bar.querySelector('#hs-unequip-btn');
       if (unBtn) {
@@ -1258,7 +1266,7 @@
 
       if (ownedList.length === 0) {
         const empty = document.createElement('div');
-        empty.style.cssText = 'text-align:center; padding:18px 8px; background:#fffdf5; border-radius:12px; border:2px dashed #cfa05d; display:flex; flex-direction:column; gap:8px; align-items:center; font-size:13px;';
+        empty.style.cssText = 'text-align:center; padding:18px 8px; background:#fffdf5; border-radius:12px; border:2px dashed #cfa05d; display:flex; flex-direction:column; gap:8px; align-items:center; font-size:14px;';
         empty.innerHTML = `<div>보유한 ${def.name} ${curMeta.name}이(가) 없습니다.</div><button class="mini-action-btn" id="hs-go-shop-acc">🎁 상점 [동물 악세사리 뽑기]</button>`;
         empty.querySelector('#hs-go-shop-acc').onclick = () => { playSfx('click'); this.closeHeroDetail(true); this.open('shop'); };
         body.appendChild(empty);
@@ -1281,12 +1289,12 @@
           const info = document.createElement('div');
           info.className = 'cos-inv-body';
           info.innerHTML = `
-            <div style="font-size:13.5px; display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+            <div style="font-size:14.5px; display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
               <span>${item.rarityIcon}${item.rarityLabel}</span>
               <strong style="color:#9a4a08;">${item.themeName} ${curMeta.shortName}</strong>
               ${item.isEquipped ? '<span class="tag-chip gold">착용중</span>' : ''}
             </div>
-            <div style="font-size:11.5px; color:#15803d;">공격력 +${(item.atkPct * 100).toFixed(1)}% · <span style="color:#5c3518;">${expLabel}</span></div>
+            <div style="font-size:12.5px; color:#15803d;">공격력 +${(item.atkPct * 100).toFixed(1)}% · <span style="color:#5c3518;">${expLabel}</span></div>
             <div class="cos-exp-track"><div class="cos-exp-fill${isMax ? ' max' : ''}" style="width:${pct}%"></div></div>
           `;
 
@@ -1370,7 +1378,7 @@
       const upBtn = document.createElement('button');
       upBtn.className = 'hs-main-cta' + (canUp ? ' green' : '');
       upBtn.disabled = !canUp;
-      upBtn.innerHTML = `<span>⬆️ 레벨업 (Lv.${own.level} → Lv.${own.level + 1})</span><span style="font-size:11.5px; opacity:0.95;">🃏 ${own.cards}/${need} · 🪙 ${cost.toLocaleString()}</span>`;
+      upBtn.innerHTML = `<span>⬆️ 레벨업 (Lv.${own.level} → Lv.${own.level + 1})</span><span style="font-size:12.5px; opacity:0.95;">🃏 ${own.cards}/${need} · 🪙 ${cost.toLocaleString()}</span>`;
       upBtn.onclick = () => {
         if (!canUp) return;
         own.cards -= need; d.ajiCoin -= cost; own.level++;
@@ -1383,8 +1391,8 @@
       if (inDeckIdx < 0) {
         const putBtn = document.createElement('button');
         putBtn.className = 'hs-main-cta blue';
-        putBtn.style.flex = '0.68';
-        putBtn.innerHTML = `<span>✅ 출전 편성</span><span style="font-size:11px;">${this.selectedDeckSlot + 1}번 칸</span>`;
+        putBtn.style.flex = '0.72';
+        putBtn.innerHTML = `<span>✅ 출전 편성</span><span style="font-size:12px;">${this.selectedDeckSlot + 1}번 칸</span>`;
         putBtn.onclick = () => {
           d.deck[this.selectedDeckSlot] = aid;
           AJI.Save.save(); playSfx('click');
@@ -1415,10 +1423,10 @@
       const info = document.createElement('div');
       info.style.cssText = 'flex:1; display:flex; flex-direction:column; gap:5px;';
       info.innerHTML = `
-        <div style="font-size:18px; color:#fff2a6; text-shadow:var(--outline-sm);">👑 강아지 대장 아지</div>
-        <div style="font-size:13px; color:#93e5ff; text-shadow:var(--outline-sm);">착용: ${eqStr}</div>
-        <div style="font-size:12.5px; color:#fff7e6; text-shadow:var(--outline-sm);">❤️ 체력 <strong style="color:#ff9ec2;">${100 + outB.ajiMaxHpBonus}</strong> · 🐾 젤리 <strong style="color:#ffe066;">+${outB.ajiDmgBonus}</strong></div>
-        <div style="font-size:12.5px; color:#bbf7d0; text-shadow:var(--outline-sm);">🔥 버프 효율 <strong>+${Math.round(outB.ajiBuffBonus * 100)}%</strong></div>
+        <div style="font-size:19.5px; color:#fff2a6; text-shadow:var(--outline-sm);">👑 강아지 대장 아지</div>
+        <div style="font-size:14px; color:#93e5ff; text-shadow:var(--outline-sm);">착용: ${eqStr}</div>
+        <div style="font-size:13.5px; color:#fff7e6; text-shadow:var(--outline-sm);">❤️ 체력 <strong style="color:#ff9ec2;">${100 + outB.ajiMaxHpBonus}</strong> · 🐾 젤리 <strong style="color:#ffe066;">+${outB.ajiDmgBonus}</strong></div>
+        <div style="font-size:13.5px; color:#bbf7d0; text-shadow:var(--outline-sm);">🔥 버프 효율 <strong>+${Math.round(outB.ajiBuffBonus * 100)}%</strong></div>
       `;
       hero.appendChild(frame); hero.appendChild(info);
       box.appendChild(hero);
@@ -1437,8 +1445,8 @@
         row.className = 'aji-up-row';
         row.innerHTML = `
           <div>
-            <div style="font-size:14px; color:#3b1d0b;">${sp.label} <strong style="color:#b45309;">Lv.${lv}</strong></div>
-            <div style="font-size:12px; color:#7c4a1d;">${sp.valStr}</div>
+            <div style="font-size:15px; color:#3b1d0b;">${sp.label} <strong style="color:#b45309;">Lv.${lv}</strong></div>
+            <div style="font-size:13px; color:#7c4a1d;">${sp.valStr}</div>
           </div>
           <button class="mini-action-btn green" ${d.ajiCoin >= cost ? '' : 'disabled'}>강화 🪙${cost.toLocaleString()}</button>
         `;
@@ -1466,7 +1474,7 @@
 
       if (ownedAjiList.length === 0) {
         const empty = document.createElement('div');
-        empty.style.cssText = 'text-align:center; padding:16px 8px; font-size:13px; color:#ffefd2; display:flex; flex-direction:column; gap:8px; align-items:center;';
+        empty.style.cssText = 'text-align:center; padding:16px 8px; font-size:14px; color:#ffefd2; display:flex; flex-direction:column; gap:8px; align-items:center;';
         empty.innerHTML = '<div>아직 보유한 아지 전용 코스튬이 없습니다.</div><button class="mini-action-btn" id="btn-aji-go-shop">🎁 상점 [아지 코스튬 뽑기] 가기</button>';
         empty.querySelector('#btn-aji-go-shop').onclick = () => { playSfx('click'); this.open('shop'); };
         cosCard.appendChild(empty);
@@ -1489,12 +1497,12 @@
           const bodyDiv = document.createElement('div');
           bodyDiv.className = 'cos-inv-body';
           bodyDiv.innerHTML = `
-            <div style="font-size:13.5px; color:#3b1d0b; display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+            <div style="font-size:14.5px; color:#3b1d0b; display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
               <span>${item.rarityIcon}${item.rarityLabel}</span>
               <strong style="color:#9a4a08;">${item.themeName} 아지</strong>
               ${item.isEquipped ? '<span class="tag-chip gold">착용중</span>' : ''}
             </div>
-            <div style="font-size:12px; color:#15803d;">전체 공격력 +${(item.atkPct * 100).toFixed(1)}% · <span style="color:#5c3518;">${expLabel}</span></div>
+            <div style="font-size:13px; color:#15803d;">전체 공격력 +${(item.atkPct * 100).toFixed(1)}% · <span style="color:#5c3518;">${expLabel}</span></div>
             <div class="cos-exp-track"><div class="cos-exp-fill${isMax ? ' max' : ''}" style="width:${pct}%"></div></div>
           `;
 
@@ -1547,7 +1555,7 @@
           <span>📸 아지 추억 앨범 (${unlockedCnt}/20장)</span>
           <button class="mini-action-btn blue" id="btn-test-unlock-album">🧪 테스트 1장 해금</button>
         </div>
-        <div class="stage-info-parchment" style="font-size:12px;">
+        <div class="stage-info-parchment" style="font-size:13px;">
           각 챕터 <strong>x-4(중간보스)</strong>, <strong>x-8(최종보스)</strong> 클리어 시 실제 강아지 사진이 해금됩니다!
         </div>
         <div class="lobby-grid-4" id="album-grid"></div>
@@ -1567,7 +1575,7 @@
           <div class="album-thumb">
             ${unlocked ? `<img src="${photo.file}" alt="${photo.title}" onerror="this.style.display='none'; this.parentElement.textContent='🐶'">` : '🔒'}
           </div>
-          <div style="font-size:11px; color:${unlocked ? '#3b1d0b' : '#8c5527'}; line-height:1.2;">#${photo.num} ${photo.chapter}-${photo.stage}</div>
+          <div style="font-size:12px; color:${unlocked ? '#3b1d0b' : '#8c5527'}; line-height:1.25;">#${photo.num} ${photo.chapter}-${photo.stage}</div>
         `;
         item.onclick = () => { if (unlocked) { playSfx('click'); this.openAlbumViewer(photo); } };
         ag.appendChild(item);
@@ -1584,8 +1592,8 @@
       body.innerHTML = `
         <img src="${photo.file}" alt="${photo.title}"
           style="max-width:100%; max-height:360px; border-radius:14px; border:3px solid #ffe066; object-fit:contain;"
-          onerror="this.outerHTML='<div style=\\'padding:26px; text-align:center; color:#fff2a6; font-size:14.5px;\\'>🐶 아직 ${photo.file} 파일이 올라가지 않았습니다.<br><span style=\\'font-size:12.5px; color:#f3dcc0;\\'>images/album/ 폴더에 사진을 넣으면 바로 보입니다!</span></div>'">
-        <div style="font-size:13.5px; color:#fff7e6; margin-top:6px;">Ch.${photo.chapter}-${photo.stage} 보스 클리어 기념 사진</div>
+          onerror="this.outerHTML='<div style=\\'padding:26px; text-align:center; color:#fff2a6; font-size:15px;\\'>🐶 아직 ${photo.file} 파일이 올라가지 않았습니다.<br><span style=\\'font-size:13px; color:#f3dcc0;\\'>images/album/ 폴더에 사진을 넣으면 바로 보입니다!</span></div>'">
+        <div style="font-size:14.5px; color:#fff7e6; margin-top:6px;">Ch.${photo.chapter}-${photo.stage} 보스 클리어 기념 사진</div>
       `;
       modal.classList.add('open');
     },
