@@ -1,6 +1,12 @@
 // [Clean Build] 《아지왕국 원정대》 battle.js
 /* ============================================================================
-   《아지왕국 원정대》 battle.js (v4 · 5종 몬스터 + 가시성 개편 + 마차 접지 보정)
+   《아지왕국 원정대》 battle.js (v5 · A안 스포트라이트 진화 + 5종 몹 방향반전 + 대기실 초상화)
+   - 타워·몬스터·아지 발밑 컬러 링 및 진한 그림자 전면 제거 (깨끗한 전장 가시성)
+   - 5종 몬스터('ㄹ'자 진행 방향 자동 좌우 반전 + 뒤뚱뒤뚱 기울기 걷기 모션 + 개성)
+   - 진화 연출 A안: 전투 흐름 유지 + 제자리 스포트라이트 암전 + 회전 마법진 +
+     포켓몬식 백색 실루엣 교차 점멸 변신 + 이중 빛기둥·별가루 폭발
+   - 대기실 8칸: 1단계 얼굴 초상화 + 진화 테두리(tier-2/3), 드래그 시 진화 전신 타워 변신
+   - 상단 3버튼(⏸·⚡배속·⏩스킵) & 일시정지 팝업(🏠로비·🔊소리·🖼️이미지) 완벽 연동
    ============================================================================ */
 (() => {
   'use strict';
@@ -16,8 +22,7 @@
     if (AJI.getMobTypeSpec) return AJI.getMobTypeSpec(kind);
     return {
       id: kind || 'goblin', name: '태엽 고블린', imgKey: 'mob_goblin', fallbackKey: 'mob_normal',
-      hpMult: 1, spdMult: 1, defAdd: 0, ccResist: 0, sizeMult: 1, goldBonus: 0,
-      color: '#4ade80', ringColor: 'rgba(239, 68, 68, 0.8)'
+      hpMult: 1, spdMult: 1, defAdd: 0, ccResist: 0, sizeMult: 1, goldBonus: 0, color: '#4ade80'
     };
   }
 
@@ -32,6 +37,16 @@
   const RL_REROLL_COST = 20;
   const DRAG_THRESHOLD_PX = 6;
 
+  // 몹 원본 이미지가 기본적으로 바라보는 가로 방향 (mouse는 원본이 왼쪽을 향함)
+  const MOB_NATIVE_FACING = {
+    goblin: 1,
+    mouse: -1,
+    knight: -1,
+    imp: 1,
+    golem: 1
+  };
+
+  // 정확한 한글 'ㄹ'자 5구간 경로
   const PATH_NORM = [
     { x: 0.085, y: 0.080 },
     { x: 0.915, y: 0.080 },
@@ -43,6 +58,13 @@
 
   let uidCounter = 1;
 
+  // 백색 실루엣 진화 연출용 오프스크린 캔버스
+  const silCanvas = document.createElement('canvas');
+  const silCtx = silCanvas.getContext('2d');
+
+  /* ==========================================================================
+     0. 보스 도킹 바 · 슬림 인스펙터 · 타워 상세 팝업 보조 CSS 주입
+     ========================================================================== */
   function injectBattleUiCSS() {
     const old = document.getElementById('aji-battle-ui-patch-css');
     if (old) old.remove();
@@ -55,7 +77,7 @@
       #boss-hud.docked-bar .boss-hp-track{height:15px!important;}
       .insp-left.clickable{cursor:pointer;border-radius:8px;padding:1px 4px 1px 1px;transition:background 0.12s;}
       .insp-left.clickable:active{background:rgba(255,224,102,0.18);}
-      .insp-detail-chip{display:inline-flex;align-items:center;justify-content:center;font-size:10.5px;padding:1.5px 7px;border-radius:99px;background:rgba(14,165,233,0.32);color:#bae6fd;border:1.2px solid rgba(125,211,252,0.78);flex-shrink:0;}
+      .insp-detail-chip{display:inline-flex;align-items:center;justify-content:center;font-size:10.5px;padding:1px 6.5px;border-radius:99px;background:rgba(14,165,233,0.32);color:#bae6fd;border:1.2px solid rgba(125,211,252,0.78);flex-shrink:0;}
       .insp-compact-stats{font-size:13px;color:#ffefd2;white-space:nowrap;display:flex;align-items:center;gap:9px;}
       .ud-hero{display:flex;align-items:center;gap:10px;background:rgba(42,22,10,0.78);border:2px solid rgba(250,204,21,0.6);border-radius:14px;padding:11px;}
       .ud-thumb{width:86px;height:86px;border-radius:12px;background:radial-gradient(circle at 50% 45%,#fff9eb,#e8ca94);border:2.5px solid #ffd85c;display:flex;align-items:center;justify-content:center;flex-shrink:0;overflow:hidden;}
@@ -88,6 +110,9 @@
     };
   }
 
+  /* ==========================================================================
+     1. BATTLE 핵심 상태 및 DOM 참조
+     ========================================================================== */
   const state = {
     chapter: 1, stage: 1, stageCfg: null,
     deck: [...(AJI.DEFAULT_DECK_7 || ['bear', 'rabbit', 'fox', 'snake', 'cat', 'hedgehog', 'eagle'])],
@@ -103,14 +128,15 @@
     grid: new Array(30).fill(null), bench: new Array(8).fill(null),
     enemies: [], spawnQueue: [], projectiles: [], hazards: [],
     particles: [], hitEffects: [], floatingTexts: [], lightPillars: [], shockwaves: [],
+    evoAnims: [], // A안 제자리 스포트라이트 진화 연출 큐
     boss: null, rlMods: createEmptyRlMods(), rlCurrentRarity: 'common', rlCurrentChoices: [],
     selected: null
   };
 
   let canvas = null, ctx = null, mapContainer = null, dragGhost = null, fileInput = null;
-  let mapW = 360, mapH = 380, dpr = 1;
+  let mapW = 360, mapH = 420, dpr = 1;
   let cellRects = [], pathPoints = [], pathSegments = [], totalPathLen = 1;
-  let ajiPos = { x: 0, y: 0 }, bossPos = { x: 180, y: 190 };
+  let ajiPos = { x: 0, y: 0 }, bossPos = { x: 180, y: 210 };
   const benchSlotEls = [];
   let pendingUploadTarget = null, loopStarted = false, lastTs = 0;
 
@@ -121,7 +147,9 @@
     cachedCanvasRect: null, cachedBenchRects: []
   };
 
-  // --- 레이아웃 & 마차 지면 접지 계산 ---
+  /* ==========================================================================
+     2. 레이아웃 · 경로 방향 계산 · 황금 마차 접지 좌표
+     ========================================================================== */
   function relocateBossHudToTopDock() {
     const topHud = document.getElementById('top-hud');
     const bossHud = document.getElementById('boss-hud');
@@ -145,7 +173,7 @@
     for (let i = 0; i < pathPoints.length - 1; i++) {
       const a = pathPoints[i], b = pathPoints[i + 1];
       const len = Math.hypot(b.x - a.x, b.y - a.y);
-      pathSegments.push({ a, b, len, startDist: totalPathLen });
+      pathSegments.push({ a, b, len, startDist: totalPathLen, dx: b.x - a.x, dy: b.y - a.y });
       totalPathLen += len;
     }
 
@@ -169,20 +197,26 @@
     }
   }
 
+  // 경로 좌표와 함께 현재 이동 방향(dirX, dirY)까지 반환
   function getPointOnPath(dist) {
     const clamped = Math.max(0, Math.min(totalPathLen, dist));
     for (let i = 0; i < pathSegments.length; i++) {
       const seg = pathSegments[i];
       if (clamped <= seg.startDist + seg.len || i === pathSegments.length - 1) {
         const t = seg.len > 0 ? (clamped - seg.startDist) / seg.len : 0;
-        return { x: seg.a.x + (seg.b.x - seg.a.x) * t, y: seg.a.y + (seg.b.y - seg.a.y) * t };
+        return {
+          x: seg.a.x + seg.dx * t,
+          y: seg.a.y + seg.dy * t,
+          dirX: seg.dx,
+          dirY: seg.dy
+        };
       }
     }
-    return pathPoints[0] || { x: 0, y: 0 };
+    return { x: pathPoints[0]?.x || 0, y: pathPoints[0]?.y || 0, dirX: 1, dirY: 0 };
   }
 
-  const getCellUnitSize = () => (cellRects.length ? Math.min(cellRects[0].w, cellRects[0].h) : 38);
-  const getRangeUnitPx = () => (cellRects.length ? (cellRects[0].w + cellRects[0].h) * 0.5 : 48);
+  const getCellUnitSize = () => (cellRects.length ? Math.min(cellRects[0].w, cellRects[0].h) : 40);
+  const getRangeUnitPx = () => (cellRects.length ? (cellRects[0].w + cellRects[0].h) * 0.5 : 50);
   const getTowerRangePx = (aid, lv) => ((AJI.ANIMALS[aid] || AJI.ANIMALS.bear).range[AJI.getTier(lv) - 1] + (state.rlMods.allRangeAdd || 0)) * getRangeUnitPx();
   const getCellUnlockCost = () => (state.stageCfg ? state.stageCfg.baseUnlockCost : 30) + state.unlockCount * (state.stageCfg ? state.stageCfg.unlockStepCost : 15);
 
@@ -190,7 +224,7 @@
     const unitSz = getCellUnitSize();
     const roadHalfW = Math.max(17, mapW * 0.058) * 0.5;
     const roadGroundY = Math.min(mapH - 12, ajiPos.y + roadHalfW * 0.96);
-    const ajiSize = Math.max(58, unitSz * 1.76);
+    const ajiSize = Math.max(60, unitSz * 1.72);
     const hasCarriage = Boolean(getCarriageImg());
 
     if (!hasCarriage) {
@@ -201,7 +235,7 @@
       };
     }
 
-    const carriageSize = Math.max(70, unitSz * 2.08);
+    const carriageSize = Math.max(72, unitSz * 2.04);
     const carriageX = Math.min(mapW - carriageSize * 0.46 - 2, ajiPos.x + 6);
     const carriageFootY = roadGroundY;
     const ajiX = Math.max(mapW * 0.58, carriageX - carriageSize * 0.44);
@@ -212,7 +246,9 @@
     };
   }
 
-  // --- 오라 버프 & 스탯 계산 ---
+  /* ==========================================================================
+     3. 오라 버프 & 최종 전투 스탯 계산
+     ========================================================================== */
   function getGridRowCol(idx) {
     const local = idx % 15;
     return { block: idx < 15 ? 0 : 1, r: Math.floor(local / 5), c: local % 5 };
@@ -272,7 +308,9 @@
     };
   }
 
-  // --- VFX · 5종 몬스터 스폰 · 데미지 ---
+  /* ==========================================================================
+     4. VFX · A안 스포트라이트 진화 연출 · 5종 몬스터 스폰 · 데미지
+     ========================================================================== */
   function showBanner(text, cls = 'tier2', ms = 1900) {
     const banner = document.getElementById('evo-banner');
     if (!banner) return;
@@ -301,13 +339,13 @@
   }
 
   function spawnParticles(x, y, color, count = 8, speed = 70, opts = null) {
-    if (state.particles.length > 220) state.particles.splice(0, Math.min(40, state.particles.length - 180));
+    if (state.particles.length > 240) state.particles.splice(0, Math.min(45, state.particles.length - 195));
     const shape = opts?.shape || 'circle', gravity = opts?.gravity || 0, sizeMult = opts?.sizeMult || 1.0;
     for (let i = 0; i < count; i++) {
-      const ang = Math.random() * Math.PI * 2, spd = (0.35 + Math.random() * 0.85) * speed, life = 0.30 + Math.random() * 0.34;
+      const ang = Math.random() * Math.PI * 2, spd = (0.35 + Math.random() * 0.85) * speed, life = 0.32 + Math.random() * 0.36;
       state.particles.push({
         x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - (gravity > 0 ? 22 : 0),
-        r: (2 + Math.random() * 2.5) * sizeMult, color, shape, gravity,
+        r: (2.2 + Math.random() * 2.6) * sizeMult, color, shape, gravity,
         rot: Math.random() * Math.PI * 2, vrot: (Math.random() - 0.5) * 14, life, maxLife: life
       });
     }
@@ -325,6 +363,66 @@
     spawnParticles(x, y, kind === 'imp' ? '#c084fc' : '#fef08a', isBoss ? 16 : 5, isBoss ? 135 : 80, { shape: 'spark', sizeMult: isBoss ? 1.3 : 1.0 });
     spawnParticles(x, y, '#cbd5e1', isBoss ? 12 : 4, isBoss ? 95 : 52, { shape: 'circle', sizeMult: isBoss ? 1.4 : 1.0 });
     spawnHitEffect('ring', x, y, isBoss ? '#facc15' : (kind === 'golem' ? '#f97316' : '#fde68a'), isBoss ? 2.4 : (isHeavy ? 1.35 : 0.9));
+  }
+
+  // A안 제자리 스포트라이트 진화 연출 시작
+  function startSpotlightEvoAnim(zone, index, animalId, fromTier, toTier) {
+    let vx = mapW * 0.5, vy = mapH * 0.5;
+    if (zone === 'grid' && cellRects[index]) {
+      vx = cellRects[index].cx;
+      vy = cellRects[index].cy;
+    } else if (zone === 'bench') {
+      vx = mapW * 0.5;
+      vy = mapH * 0.80;
+    }
+    state.evoAnims.push({
+      zone, index, x: vx, y: vy, animalId, fromTier, toTier,
+      elapsed: 0, dur: 1.02, morphEnd: 0.60, pulseCount: 0, burstDone: false,
+      orbs: Array.from({ length: 14 }, (_, k) => ({
+        ang: (Math.PI * 2 * k) / 14 + Math.random() * 0.25,
+        r: 58 + Math.random() * 34,
+        size: 3.5 + Math.random() * 3.0
+      }))
+    });
+  }
+
+  function drawFourPointStar(g, x, y, r, color, alpha = 1) {
+    g.save(); g.globalAlpha = alpha; g.fillStyle = color; g.translate(x, y);
+    g.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = (Math.PI * i) / 4, rad = i % 2 === 0 ? r : r * 0.32;
+      if (i === 0) g.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+      else g.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+    }
+    g.closePath(); g.fill(); g.restore();
+  }
+
+  // 동물 스프라이트를 순백색 발광 실루엣으로 변환해 그리기 (포켓몬식 변신 점멸)
+  function drawAnimalWhiteSilhouette(targetCtx, animalId, tier, cx, footY, drawBox, scaleX, scaleY, glowColor) {
+    const box = Math.max(96, Math.ceil(drawBox * 1.55));
+    if (silCanvas.width !== box || silCanvas.height !== box) {
+      silCanvas.width = box; silCanvas.height = box;
+    }
+    silCtx.clearRect(0, 0, box, box);
+    silCtx.save();
+    silCtx.translate(box * 0.5, box * 0.90);
+    if (AJI.Sprites?.drawAnimalWithParts) {
+      AJI.Sprites.drawAnimalWithParts(silCtx, animalId, tier, -drawBox / 2, -drawBox, drawBox, drawBox, true, true);
+    } else {
+      AJI.Sprites?.drawDefaultAnimal?.(silCtx, animalId, tier, drawBox * 0.88);
+    }
+    silCtx.globalCompositeOperation = 'source-in';
+    silCtx.fillStyle = '#ffffff';
+    silCtx.fillRect(-box, -box, box * 2, box * 2);
+    silCtx.restore();
+
+    targetCtx.save();
+    targetCtx.translate(cx, footY);
+    targetCtx.scale(scaleX, scaleY);
+    targetCtx.shadowColor = glowColor;
+    targetCtx.shadowBlur = 20;
+    targetCtx.drawImage(silCanvas, -box * 0.5, -box * 0.90);
+    targetCtx.restore();
   }
 
   function getHitSfxName(sourceUnit, element) {
@@ -426,6 +524,7 @@
     state.portalPulse = 1.0;
     state.enemies.push({
       id: uidCounter++, kind: mobDef.id, dist: 0, x: start.x, y: start.y,
+      facingDir: 1, // +1: 오른쪽 이동, -1: 왼쪽 이동
       hp: spec.hp, maxHp: spec.maxHp, defense: spec.defense || 0, speed: spec.speed, gold: spec.gold,
       ccResist: mobDef.ccResist || 0, isFloating: Boolean(mobDef.isFloating),
       overheated: false, fxTimer: 0, stunTimer: 0, slowTimer: 0, burnTimer: 0, burnDps: 0,
@@ -524,7 +623,9 @@
     }
   }
 
-  // --- 로그라이크 3택 모달 ---
+  /* ==========================================================================
+     5. 로그라이크 3택 모달
+     ========================================================================== */
   function getEligibleTraitPool(rarity) {
     const commonPool = AJI.RL_COMMON_TRAITS.filter(t => {
       if (t.rarity !== rarity) return false;
@@ -641,8 +742,10 @@
       case 'forceEvo5': {
         const cands = []; for (let i = 0; i < 30; i++) if (state.grid[i] && state.grid[i].level < 5) cands.push(i);
         if (cands.length) {
-          const pi = cands[Math.floor(Math.random() * cands.length)]; state.grid[pi].level = 5; state.grid[pi].popAnim = 1.0;
-          const r = cellRects[pi]; if (r) { state.lightPillars.push({ x: r.cx, y: r.cy, width: 42, rgb: '56, 189, 248', life: 0.75, maxLife: 0.75 }); spawnParticles(r.cx, r.cy, '#38bdf8', 22, 115); }
+          const pi = cands[Math.floor(Math.random() * cands.length)];
+          const u = state.grid[pi], oldT = AJI.getTier(u.level);
+          u.level = 5; u.popAnim = 1.0;
+          startSpotlightEvoAnim('grid', pi, u.animalId, oldT, 2);
         }
         break;
       }
@@ -654,7 +757,9 @@
     showBanner(`✨ 특성 획득: [${tr.name}]`, tr.rarity === 'legendary' ? 'tier3' : 'tier2', 1800);
   }
 
-  // --- 전투 시뮬레이션 ---
+  /* ==========================================================================
+     6. 전투 시뮬레이션 루프
+     ========================================================================== */
   function activateAjiBuff(type) {
     if (state.paused || state.gameOver || state.victory) return;
     const b = state.buffs[type];
@@ -672,6 +777,39 @@
     state.time += dt;
     if (state.shakeTime > 0) state.shakeTime = Math.max(0, state.shakeTime - dt);
     if (state.portalPulse > 0) state.portalPulse = Math.max(0, state.portalPulse - dt * 2.8);
+
+    // A안 제자리 스포트라이트 진화 연출 업데이트
+    for (let i = state.evoAnims.length - 1; i >= 0; i--) {
+      const ev = state.evoAnims[i];
+      ev.elapsed += dt;
+      const isT3 = ev.toTier === 3;
+      if (ev.elapsed < ev.morphEnd) {
+        const pRatio = ev.elapsed / ev.morphEnd;
+        const targetPulses = Math.floor(Math.pow(pRatio, 1.5) * 6);
+        while (ev.pulseCount < targetPulses) {
+          playSfx('reelStop', { col: ev.pulseCount % 3 });
+          ev.pulseCount++;
+        }
+      } else if (!ev.burstDone) {
+        ev.burstDone = true;
+        playSfx(isT3 ? 'evo3' : 'evo2');
+        state.shakeTime = isT3 ? 0.34 : 0.24;
+        state.shakeMag = isT3 ? 6.5 : 4.2;
+        if (isT3) state.hitstopTimer = 0.05;
+
+        const rgb = isT3 ? '250, 204, 21' : '56, 189, 248';
+        state.lightPillars.push({ x: ev.x, y: ev.y, width: isT3 ? 64 : 48, rgb, life: 0.60, maxLife: 0.60 });
+        state.lightPillars.push({ x: ev.x, y: ev.y, width: isT3 ? 28 : 20, rgb: '255, 255, 255', life: 0.44, maxLife: 0.44 });
+        state.shockwaves.push({ x: ev.x, y: ev.y, r: 8, maxR: isT3 ? 130 : 100, color: rgb, life: 0.46, maxLife: 0.46 });
+        state.shockwaves.push({ x: ev.x, y: ev.y, r: 4, maxR: isT3 ? 85 : 64, color: '255, 255, 255', life: 0.34, maxLife: 0.34 });
+        spawnParticles(ev.x, ev.y - 10, isT3 ? '#fde047' : '#38bdf8', isT3 ? 28 : 20, 130, { shape: 'star', sizeMult: 1.35 });
+        spawnParticles(ev.x, ev.y - 10, '#ffffff', 10, 105, { shape: 'spark', sizeMult: 1.15 });
+
+        const evoName = (AJI.ANIMALS[ev.animalId]?.names?.[ev.toTier - 1]) || '진화!';
+        showBanner(isT3 ? `👑 3단 최종 진화! [${evoName}] 👑` : `✨ 2단 진화! [${evoName}] ✨`, isT3 ? 'tier3' : 'tier2', 2200);
+      }
+      if (ev.elapsed >= ev.dur) state.evoAnims.splice(i, 1);
+    }
 
     ['atk', 'spd'].forEach(k => {
       if (state.buffs[k].active > 0) state.buffs[k].active = Math.max(0, state.buffs[k].active - dt);
@@ -789,7 +927,10 @@
         if (e.slowTimer > 0) e.slowTimer -= dt;
         const heatMult = e.overheated ? (getMobSpecSafe('golem').overheatSpdMult || 1.45) : 1.0;
         e.dist += e.speed * slowMult * heatMult * dt;
-        const pt = getPointOnPath(e.dist); e.x = pt.x; e.y = pt.y;
+        const pt = getPointOnPath(e.dist);
+        e.x = pt.x; e.y = pt.y;
+        // 가로 이동 시 진행 방향 업데이트 (세로 구간에서는 직전 가로 방향 유지)
+        if (Math.abs(pt.dirX) > 2) e.facingDir = pt.dirX > 0 ? 1 : -1;
       }
 
       if (e.dist >= totalPathLen - reachCutDist) {
@@ -986,7 +1127,9 @@
     }
   }
 
-  // --- 보스 오라 & HD 고시인성 전장 렌더링 ---
+  /* ==========================================================================
+     7. 보스 오라 & HD 전장 캔버스 렌더링 (바닥 링 제거 · 몹 좌우 반전 · A안 진화)
+     ========================================================================== */
   function drawBossGroundAura(b, bossSize) {
     const isFinal = b.isFinalBoss, pulse = 0.5 + 0.5 * Math.sin(state.time * (isFinal ? 5.2 : 3.6));
     const rx = bossSize * (isFinal ? 0.72 : 0.62), ry = bossSize * (isFinal ? 0.34 : 0.28);
@@ -998,17 +1141,7 @@
     ctx.save(); ctx.rotate(state.time * (isFinal ? 1.15 : 0.7));
     ctx.strokeStyle = isFinal ? 'rgba(250,204,21,0.85)' : 'rgba(248,113,113,0.78)'; ctx.lineWidth = isFinal ? 3.2 : 2.5;
     ctx.setLineDash(isFinal ? [10, 6] : [8, 7]); ctx.beginPath(); ctx.arc(0, 0, rx * 0.88, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
-    ctx.fillStyle = isFinal ? '#fef08a' : '#fca5a5';
-    for (let m = 0; m < (isFinal ? 8 : 4); m++) { const a = (Math.PI * 2 * m) / (isFinal ? 8 : 4); ctx.beginPath(); ctx.arc(Math.cos(a) * rx * 0.88, Math.sin(a) * rx * 0.88, isFinal ? 4.2 : 3.2, 0, Math.PI * 2); ctx.fill(); }
-    ctx.restore();
-    if (isFinal) {
-      ctx.save(); ctx.rotate(-state.time * 1.65); ctx.strokeStyle = 'rgba(216,180,254,0.9)'; ctx.lineWidth = 2.4;
-      ctx.beginPath(); ctx.arc(0, 0, rx * 0.62, 0, Math.PI * 2); ctx.stroke();
-      ctx.strokeStyle = 'rgba(250,204,21,0.55)'; ctx.lineWidth = 1.6;
-      for (let t = 0; t < 2; t++) { ctx.beginPath(); for (let k = 0; k < 3; k++) { const ang = (Math.PI * 2 * k) / 3 + t * Math.PI; if (k === 0) ctx.moveTo(Math.cos(ang) * rx * 0.60, Math.sin(ang) * rx * 0.60); else ctx.lineTo(Math.cos(ang) * rx * 0.60, Math.sin(ang) * rx * 0.60); } ctx.closePath(); ctx.stroke(); }
-      ctx.restore();
-    }
-    ctx.restore(); ctx.restore();
+    ctx.restore(); ctx.restore(); ctx.restore();
   }
 
   function drawBossForegroundFX(b, bossSize, centerY) {
@@ -1032,6 +1165,20 @@
     ctx.fillStyle = isFinal ? 'rgba(88,28,135,0.92)' : 'rgba(127,29,29,0.92)'; ctx.strokeStyle = isFinal ? '#fde047' : '#fca5a5'; ctx.lineWidth = 1.6;
     ctx.beginPath(); ctx.roundRect(bossPos.x - tw / 2, badgeY - 13, tw, 17, 99); ctx.fill(); ctx.stroke();
     ctx.fillStyle = isFinal ? '#fef08a' : '#fecaca'; ctx.textAlign = 'center'; ctx.fillText(badgeText, bossPos.x, badgeY - 1);
+    ctx.restore();
+  }
+
+  function drawMagicCircle(x, y, radius, colorHex, angle) {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(angle);
+    ctx.strokeStyle = colorHex; ctx.lineWidth = 2.6; ctx.setLineDash([9, 5]);
+    ctx.beginPath(); ctx.arc(0, 0, radius, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]); ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(0, 0, radius * 0.72, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = colorHex;
+    for (let i = 0; i < 6; i++) {
+      const a = (Math.PI * 2 * i) / 6;
+      ctx.beginPath(); ctx.arc(Math.cos(a) * radius, Math.sin(a) * radius, 3.4, 0, Math.PI * 2); ctx.fill();
+    }
     ctx.restore();
   }
 
@@ -1127,35 +1274,22 @@
       ctx.strokeStyle = h.type === 'poison' ? 'rgba(134,239,172,0.75)' : 'rgba(165,180,252,0.75)'; ctx.lineWidth = 1.6; ctx.stroke(); ctx.restore();
     }
 
-    // 30칸 동물 타워 (발밑 진화 링 + 짙은 그림자 + 확대 크기 + 큰 Lv 배지)
-    const cellW = cellRects.length ? cellRects[0].w : 56, cellH = cellRects.length ? cellRects[0].h : 38;
-    const baseUnitBox = Math.min(cellW * 0.94, cellH * 1.24);
-    const hasAtkBuff = state.buffs.atk.active > 0, hasSpdBuff = state.buffs.spd.active > 0;
+    // 30칸 동물 타워 (바닥 링 & 그림자 완전 제거! 진화 중인 칸은 아래 A안 레이어에서 렌더)
+    const cellW = cellRects.length ? cellRects[0].w : 56, cellH = cellRects.length ? cellRects[0].h : 42;
+    const baseUnitBox = Math.min(cellW * 0.96, cellH * 1.24);
+    const hasSpdBuff = state.buffs.spd.active > 0;
 
     for (let i = 0; i < 30; i++) {
       const u = state.grid[i];
       if (!u || (dragState.active && dragState.sourceZone === 'grid' && dragState.sourceIndex === i)) continue;
+      if (state.evoAnims.some(ev => ev.zone === 'grid' && ev.index === i && ev.elapsed < ev.morphEnd)) continue;
       const r = cellRects[i]; if (!r) continue;
-      const tier = AJI.getTier(u.level), drawBox = baseUnitBox * (tier === 3 ? 1.09 : (tier === 2 ? 1.04 : 1.0));
+      const tier = AJI.getTier(u.level), drawBox = baseUnitBox * (tier === 3 ? 1.10 : (tier === 2 ? 1.05 : 1.0));
       const bob = u.stunTimer > 0 ? 0 : Math.sin(state.time * (hasSpdBuff ? 8.5 : 5) + u.bobOffset);
-      const footY = r.y + r.h * 0.92;
+      const footY = r.y + r.h * 0.94;
 
       ctx.save();
-      ctx.fillStyle = 'rgba(14,7,2,0.48)'; ctx.beginPath(); ctx.ellipse(r.cx, footY, drawBox * 0.36, drawBox * 0.125, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = tier === 3 ? 'rgba(250,204,21,0.95)' : (tier === 2 ? 'rgba(56,189,248,0.88)' : 'rgba(255,250,232,0.65)');
-      ctx.lineWidth = tier === 3 ? 2.4 : (tier === 2 ? 2.0 : 1.5);
-      ctx.beginPath(); ctx.ellipse(r.cx, footY, drawBox * 0.39, drawBox * 0.14, 0, 0, Math.PI * 2); ctx.stroke();
-      ctx.restore();
-
-      if (hasAtkBuff || hasSpdBuff) {
-        ctx.save(); const rp = 0.55 + 0.35 * Math.sin(state.time * 10 + i);
-        if (hasAtkBuff) { ctx.strokeStyle = `rgba(248,113,113,${rp})`; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.ellipse(r.cx, footY, drawBox * 0.44, drawBox * 0.16, 0, 0, Math.PI * 2); ctx.stroke(); }
-        if (hasSpdBuff) { ctx.strokeStyle = `rgba(56,189,248,${rp})`; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.ellipse(r.cx, footY, drawBox * 0.50, drawBox * 0.19, 0, 0, Math.PI * 2); ctx.stroke(); }
-        ctx.restore();
-      }
-
-      ctx.save();
-      ctx.translate(r.cx + (u.lungeX || 0), footY + 1 + (u.lungeY || 0));
+      ctx.translate(r.cx + (u.lungeX || 0), footY + (u.lungeY || 0));
       if (u.lungeX) ctx.rotate(u.lungeX * 0.016);
       ctx.scale(1 - bob * 0.04 + u.popAnim * 0.24, 1 + bob * 0.05 + u.recoil * 0.16 + u.popAnim * 0.24);
       if (u.stunTimer > 0) ctx.globalAlpha = 0.65;
@@ -1169,11 +1303,12 @@
 
       if (u.stunTimer > 0) { ctx.save(); ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('💫', r.cx, r.y + 8); ctx.restore(); }
 
+      // 깔끔한 고시인성 Lv 배지
       ctx.save();
       const bx = r.x + r.w - 1.5, by = r.y + r.h - 1.5, label = `Lv.${u.level}`;
-      ctx.font = '900 10px sans-serif'; const tw = ctx.measureText(label).width + 7;
+      ctx.font = '900 10.5px sans-serif'; const tw = ctx.measureText(label).width + 7;
       ctx.fillStyle = 'rgba(20,10,4,0.92)'; ctx.strokeStyle = tier === 3 ? '#facc15' : (tier === 2 ? '#38bdf8' : 'rgba(255,232,178,0.75)'); ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.roundRect(bx - tw, by - 12.5, tw, 12.5, 4); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.roundRect(bx - tw, by - 13, tw, 13, 4); ctx.fill(); ctx.stroke();
       ctx.fillStyle = tier === 3 ? '#fde047' : (tier === 2 ? '#7dd3fc' : '#ffffff'); ctx.textAlign = 'right'; ctx.fillText(label, bx - 3, by - 2.5);
       ctx.restore();
     }
@@ -1186,7 +1321,6 @@
         ctx.save(); ctx.beginPath(); ctx.arc(bossPos.x, bossPos.y, 34 + prog * 46, 0, Math.PI * 2);
         ctx.fillStyle = `rgba(239,68,68,${0.20 + prog * 0.28})`; ctx.fill(); ctx.strokeStyle = isFinal ? '#fde047' : '#ef4444'; ctx.lineWidth = 3; ctx.stroke(); ctx.restore();
       }
-      ctx.save(); ctx.fillStyle = 'rgba(0,0,0,0.56)'; ctx.beginPath(); ctx.ellipse(bossPos.x, bossPos.y + 20, bossSize * 0.44, 13, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
       const introDropY = b.introTimer > 0 ? Math.pow(b.introTimer / 0.55, 2) * 75 : 0;
       const jumpOffsetY = (b.jumpAnim > 0 ? Math.sin(b.jumpAnim * Math.PI) * 44 : Math.sin(state.time * 3.2) * 3.5) + introDropY;
       const breath = 1 + Math.sin(state.time * (isFinal ? 4.8 : 3.4)) * 0.035, bSq = b.hitSquash || 0;
@@ -1201,20 +1335,14 @@
       drawBossForegroundFX(b, bossSize, baseFootY - bossSize * 0.48);
     }
 
-    // 우측 하단 황금 마차(돌길 지면선 밀착) + 아지 본체 + HP 바
+    // 우측 하단 황금 마차(돌길 바닥 접지) + 아지 본체 (바닥 링·그림자 제거!) + HP 바
     const lay = getAjiAndCarriageLayout(), carriageImg = getCarriageImg();
     if (lay.hasCarriage && carriageImg) {
-      ctx.save(); ctx.fillStyle = 'rgba(16,8,2,0.50)'; ctx.beginPath(); ctx.ellipse(lay.carriageX, lay.carriageFootY, lay.carriageSize * 0.42, 7.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
       ctx.save(); ctx.translate(lay.carriageX, lay.carriageFootY);
       if (AJI.Sprites?.drawImageFit) AJI.Sprites.drawImageFit(ctx, carriageImg, -lay.carriageSize / 2, -lay.carriageSize, lay.carriageSize, lay.carriageSize, true);
       else ctx.drawImage(carriageImg, -lay.carriageSize / 2, -lay.carriageSize, lay.carriageSize, lay.carriageSize);
       ctx.restore();
     }
-
-    ctx.save();
-    ctx.fillStyle = 'rgba(16,8,2,0.50)'; ctx.beginPath(); ctx.ellipse(lay.ajiX, lay.ajiFootY, lay.ajiSize * 0.34, 7, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = 'rgba(255,224,102,0.78)'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.ellipse(lay.ajiX, lay.ajiFootY, lay.ajiSize * 0.38, 8.2, 0, 0, Math.PI * 2); ctx.stroke();
-    ctx.restore();
 
     ctx.save();
     const ajiBob = Math.sin(state.time * 4.5) * 0.04, ajiImg = AJI.Assets.getAji();
@@ -1231,24 +1359,25 @@
     if (state.ajiShield > 0) { ctx.fillStyle = '#38bdf8'; ctx.fillRect(lay.hpBarX - hpW / 2 + 0.8, lay.hpBarY + 0.8, (hpW - 1.6) * Math.min(1, state.ajiShield / 50), 2.2); }
     ctx.restore();
 
-    // 신규 5종 몬스터 렌더링 (위험 링 + 확대 + 부유/과열 모션 + 고대비 체력바)
-    const mobBaseSz = Math.max(33, getCellUnitSize() * 0.94);
+    // 신규 5종 몬스터 렌더링 (바닥 링·그림자 제거 + 진행 방향 좌우 반전 + 뒤뚱뒤뚱 기울기!)
+    const mobBaseSz = Math.max(35, getCellUnitSize() * 0.96);
     for (const e of state.enemies) {
       const mDef = getMobSpecSafe(e.kind), sz = mobBaseSz * (mDef.sizeMult || 1.0), isGolem = e.kind === 'golem';
+      const walkFreq = e.kind === 'mouse' ? 12 : (isGolem ? 6.5 : 8.5);
       const floatOff = e.isFloating ? (5.5 + Math.sin(state.time * 5.2 + e.wobble) * 3.5) : 0;
-      const hop = e.isFloating ? 0 : Math.abs(Math.sin(state.time * (e.kind === 'mouse' ? 12 : 8) + e.wobble)) * (e.kind === 'mouse' ? 2 : 3.2);
+      const hop = e.isFloating ? 0 : Math.abs(Math.sin(state.time * walkFreq + e.wobble)) * (e.kind === 'mouse' ? 2.2 : 3.5);
+      // 걷는 리듬에 맞춘 뒤뚱뒤뚱 좌우 기울기 + 진행 방향 미세 틸트
+      const waddleRot = (e.stunTimer > 0) ? 0 : (Math.sin(state.time * walkFreq + e.wobble) * (e.kind === 'mouse' ? 0.06 : 0.11) + (e.facingDir || 1) * 0.05);
       const sq = e.hitSquash || 0, jx = sq > 0 ? (Math.random() - 0.5) * 3.5 * sq : 0;
-
-      ctx.save();
-      ctx.fillStyle = 'rgba(12,6,2,0.52)'; ctx.beginPath(); ctx.ellipse(e.x, e.y + 4, sz * 0.34, sz * 0.12, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = e.overheated ? '#fb923c' : (mDef.ringColor || 'rgba(239,68,68,0.82)'); ctx.lineWidth = isGolem ? 2.6 : 1.9;
-      ctx.beginPath(); ctx.ellipse(e.x, e.y + 4, sz * 0.38, sz * 0.14, 0, 0, Math.PI * 2); ctx.stroke();
-      ctx.restore();
+      const nativeFace = MOB_NATIVE_FACING[e.kind] || 1;
+      const flipX = (e.facingDir || 1) * nativeFace;
 
       ctx.save();
       ctx.translate(e.x + jx, e.y + 4 - hop - floatOff);
+
       ctx.save();
-      if (sq > 0) ctx.scale(1 + sq * 0.28, 1 - sq * 0.22);
+      ctx.rotate(waddleRot);
+      ctx.scale(flipX * (sq > 0 ? 1 + sq * 0.28 : 1), sq > 0 ? 1 - sq * 0.22 : 1);
       if (e.overheated) { ctx.shadowColor = '#f97316'; ctx.shadowBlur = 10; }
       const mobImg = getMobImgSafe(e.kind);
       if (mobImg && AJI.Sprites?.drawImageFit) {
@@ -1263,6 +1392,7 @@
       }
       ctx.restore();
 
+      // 고대비 체력바
       const bw = isGolem ? 34 : 24, bh = isGolem ? 5.2 : 4.2, barY = -sz - 4;
       ctx.fillStyle = 'rgba(14,6,2,0.92)'; ctx.fillRect(-bw / 2 - 1, barY - 1, bw + 2, bh + 2);
       ctx.fillStyle = isGolem ? (e.overheated ? '#f97316' : '#facc15') : '#ef4444'; ctx.fillRect(-bw / 2, barY, bw * Math.max(0, e.hp / e.maxHp), bh);
@@ -1330,6 +1460,58 @@
       ctx.restore();
     }
 
+    // === A안 제자리 스포트라이트 진화 연출 레이어 (최상단 강조!) ===
+    for (const ev of state.evoAnims) {
+      const isT3 = ev.toTier === 3;
+      const colHex = isT3 ? '#facc15' : '#38bdf8';
+      const dimAlpha = ev.elapsed < ev.morphEnd
+        ? Math.min(0.54, (ev.elapsed / 0.14) * 0.54)
+        : Math.max(0, 0.54 * (1 - (ev.elapsed - ev.morphEnd) / (ev.dur - ev.morphEnd)));
+
+      // 진화 칸만 환하게 비추는 스포트라이트 암전
+      ctx.save();
+      const spot = ctx.createRadialGradient(ev.x, ev.y, 16, ev.x, ev.y, 125);
+      spot.addColorStop(0, 'rgba(0,0,0,0)');
+      spot.addColorStop(1, `rgba(12,6,2,${dimAlpha})`);
+      ctx.fillStyle = spot;
+      ctx.fillRect(0, 0, mapW, mapH);
+      ctx.restore();
+
+      const drawBox = baseUnitBox * (isT3 ? 1.14 : 1.08);
+      const footY = (ev.zone === 'grid' && cellRects[ev.index]) ? (cellRects[ev.index].y + cellRects[ev.index].h * 0.94) : (ev.y + drawBox * 0.45);
+
+      if (ev.elapsed < ev.morphEnd) {
+        const p = ev.elapsed / ev.morphEnd;
+        // 회전 마법진 + 수렴하는 별빛 오브
+        drawMagicCircle(ev.x, footY - 4, 20 + p * 30, colHex, state.time * 6.0);
+        for (const o of ev.orbs) {
+          const cr = o.r * (1 - p);
+          drawFourPointStar(ctx, ev.x + Math.cos(o.ang + p * 3.5) * cr, ev.y + Math.sin(o.ang + p * 3.5) * cr, o.size, colHex, 0.92);
+        }
+        // 포켓몬식 백색 실루엣 가속 교차 점멸
+        const blinkFreq = 6 + p * 22;
+        const showNew = Math.sin(ev.elapsed * blinkFreq * Math.PI) > 0;
+        const pulse = 1.04 + Math.sin(ev.elapsed * 26) * 0.14;
+        drawAnimalWhiteSilhouette(ctx, ev.animalId, showNew ? ev.toTier : ev.fromTier, ev.x, footY, drawBox, pulse, pulse, colHex);
+      } else {
+        // 폭발 후 진화 배지 팝업
+        const bp = (ev.elapsed - ev.morphEnd) / (ev.dur - ev.morphEnd);
+        const evoName = (AJI.ANIMALS[ev.animalId]?.names?.[ev.toTier - 1]) || '';
+        const badgeTxt = isT3 ? `👑 3단 진화! ${evoName}` : `✨ 2단 진화! ${evoName}`;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 1 - Math.max(0, bp - 0.65) / 0.35);
+        ctx.font = '700 13.5px Jua, sans-serif';
+        const tw = ctx.measureText(badgeTxt).width + 20;
+        const by = ev.y - drawBox * 0.62 - bp * 16;
+        ctx.fillStyle = isT3 ? '#d97706' : '#0284c7';
+        ctx.strokeStyle = '#261207'; ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.roundRect(ev.x - tw / 2, by - 13, tw, 26, 99); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(badgeTxt, ev.x, by + 1);
+        ctx.restore();
+      }
+    }
+
     for (const sw of state.shockwaves) {
       const a = Math.max(0, sw.life / sw.maxLife);
       ctx.save(); ctx.beginPath(); ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2); ctx.strokeStyle = `rgba(${sw.color},${a * 0.85})`; ctx.lineWidth = 3.5 * a + 1; ctx.stroke(); ctx.restore();
@@ -1339,13 +1521,14 @@
       const a = lp.life / lp.maxLife;
       ctx.save();
       const grad = ctx.createLinearGradient(lp.x, 0, lp.x, mapH);
-      grad.addColorStop(0, `rgba(${lp.rgb},0)`); grad.addColorStop(0.5, `rgba(${lp.rgb},${a * 0.75})`); grad.addColorStop(1, `rgba(${lp.rgb},0)`);
+      grad.addColorStop(0, `rgba(${lp.rgb},0)`); grad.addColorStop(0.5, `rgba(${lp.rgb},${a * 0.85})`); grad.addColorStop(1, `rgba(${lp.rgb},0)`);
       ctx.fillStyle = grad; ctx.fillRect(lp.x - lp.width * a / 2, 0, lp.width * a, mapH);
-      ctx.beginPath(); ctx.arc(lp.x, lp.y, (1 - a) * 65 + 10, 0, Math.PI * 2); ctx.strokeStyle = `rgba(${lp.rgb},${a})`; ctx.lineWidth = 3; ctx.stroke(); ctx.restore();
+      ctx.restore();
     }
 
     for (const pt of state.particles) {
       const a = Math.max(0, pt.life / pt.maxLife);
+      if (pt.shape === 'star') { drawFourPointStar(ctx, pt.x, pt.y, pt.r * 1.4, pt.color, a); continue; }
       ctx.save(); ctx.globalAlpha = a; ctx.translate(pt.x, pt.y);
       if (pt.shape === 'gear') {
         ctx.rotate(pt.rot || 0); ctx.fillStyle = pt.color; ctx.strokeStyle = '#78350f'; ctx.lineWidth = 0.8;
@@ -1372,7 +1555,9 @@
     ctx.restore();
   }
 
-  // --- 대기실 · 머지 · 간소화 대형 인스펙터 · 상세 팝업 ---
+  /* ==========================================================================
+     8. 대기실(얼굴 초상화 + 진화 테두리) · 머지/A안 진화 · 인스펙터
+     ========================================================================== */
   const getSelectedUnit = () => (!state.selected ? null : (state.selected.zone === 'grid' ? state.grid[state.selected.index] : state.bench[state.selected.index]));
 
   function performMerge(srcZone, srcIdx, dstZone, dstIdx) {
@@ -1384,17 +1569,12 @@
     const oldTier = AJI.getTier(baseLv), newTier = AJI.getTier(newLv);
     srcArr[srcIdx] = null; u2.level = newLv; u2.popAnim = 1.0;
 
-    let vx = mapW / 2, vy = mapH * 0.85;
+    let vx = mapW / 2, vy = mapH * 0.82;
     if (dstZone === 'grid' && cellRects[dstIdx]) { vx = cellRects[dstIdx].cx; vy = cellRects[dstIdx].cy; }
 
     if (newTier > oldTier) {
-      state.lightPillars.push({ x: vx, y: vy, width: newTier === 3 ? 52 : 38, rgb: newTier === 3 ? '253, 224, 71' : '56, 189, 248', life: 0.75, maxLife: 0.75 });
-      if (newTier === 3) state.hitstopTimer = 0.065;
-      state.shakeTime = 0.28; state.shakeMag = newTier === 3 ? 6 : 4;
-      spawnParticles(vx, vy, newTier === 3 ? '#fde047' : '#38bdf8', 22, 120);
-      playSfx(newTier === 3 ? 'evo3' : 'evo2');
-      const evoName = AJI.ANIMALS[u2.animalId].names[newTier - 1];
-      showBanner(newTier === 3 ? `👑 3단계 최종 진화! [${evoName}] 👑` : `✨ 2단계 진화! [${evoName}] ✨`, newTier === 3 ? 'tier3' : 'tier2', 2100);
+      // ★ A안 제자리 스포트라이트 진화 연출 발동!
+      startSpotlightEvoAnim(dstZone, dstIdx, u2.animalId, oldTier, newTier);
     } else {
       spawnParticles(vx, vy, '#fbbf24', 10, 75); playSfx('merge'); addFloatingText(vx, vy - 12, `Lv.${newLv} UP!`, '#fde047', 13);
     }
@@ -1420,6 +1600,7 @@
     }
   }
 
+  // 대기실은 1단계 얼굴 초상화 + 진화 단계별 테두리(tier-2/3), 드래그 시 단계별 전신 타워로 변신!
   function renderBench() {
     if (benchSlotEls.length !== 8) initBenchDOM();
     const selUnit = getSelectedUnit();
@@ -1428,7 +1609,11 @@
       const u = state.bench[i]; if (u) count++;
       const entry = benchSlotEls[i]; if (!entry) continue;
       const { slot, vis, badge } = entry;
+      const tier = u ? AJI.getTier(u.level) : 0;
       const isSel = state.selected && state.selected.zone === 'bench' && state.selected.index === i;
+
+      slot.classList.toggle('tier-2', tier === 2);
+      slot.classList.toggle('tier-3', tier === 3);
       slot.classList.toggle('selected', isSel);
       slot.classList.toggle('merge-hint', Boolean(selUnit && u && !isSel && canUnitsMerge(selUnit, u)));
       slot.classList.toggle('drag-source', dragState.active && dragState.sourceZone === 'bench' && dragState.sourceIndex === i);
@@ -1437,8 +1622,8 @@
       if (entry.sig !== nextSig) {
         entry.sig = nextSig; vis.innerHTML = '';
         if (u) {
-          const tier = AJI.getTier(u.level);
-          if (AJI.Sprites?.createSymbolCanvas) vis.appendChild(AJI.Sprites.createSymbolCanvas(u.animalId, tier, 64, true));
+          if (AJI.Sprites?.createPortraitCanvas) vis.appendChild(AJI.Sprites.createPortraitCanvas(u.animalId, 1, 56));
+          else if (AJI.Sprites?.createSymbolCanvas) vis.appendChild(AJI.Sprites.createSymbolCanvas(u.animalId, tier, 56, false));
           badge.className = 'lv-badge' + (tier === 3 ? ' t3' : (tier === 2 ? ' t2' : ''));
           badge.textContent = `Lv.${u.level}`; badge.style.display = 'block';
         } else badge.style.display = 'none';
@@ -1518,10 +1703,8 @@
     if (state.buffs.spd.active > 0) activeTags.push('⚡ 아지 공속버프');
 
     let accSummary = '';
-    if (AJI.Costume && AJI.COSTUME_PARTS) {
-      const eqItems = AJI.COSTUME_PARTS.map(p => { const eq = AJI.Costume.getEquippedAnimalPart(u.animalId, p.id); return eq ? `${p.icon}${eq.rarityIcon}${eq.themeName}(Lv.${eq.level})` : null; }).filter(Boolean);
-      if (eqItems.length) accSummary = `<div style="margin-top:6px;font-size:12px;color:#15803d;">👗 착용 악세사리: ${eqItems.join(' · ')}</div>`;
-    }
+    const eqHat = AJI.Costume?.getEquippedAnimalPart?.(u.animalId, 'head');
+    if (eqHat) accSummary = `<div style="margin-top:6px;font-size:12px;color:#15803d;">🎩 착용 머리장식: ${eqHat.rarityIcon}${eqHat.themeName} 모자 (Lv.${eqHat.level})</div>`;
 
     const body = modal.querySelector('#ud-modal-body');
     body.innerHTML = `
@@ -1581,7 +1764,9 @@
     document.getElementById('btn-sell')?.addEventListener('click', (e) => { e.stopPropagation(); sellSelectedUnit(); });
   }
 
-  // --- 포인터 드래그/탭 상태 머신 ---
+  /* ==========================================================================
+     9. 포인터 드래그/탭 상태 머신 (드래그 시 진화 단계 전신 타워 고스트!)
+     ========================================================================== */
   function cacheHitRects() {
     if (canvas) dragState.cachedCanvasRect = canvas.getBoundingClientRect();
     dragState.cachedBenchRects = benchSlotEls.map(e => e.slot.getBoundingClientRect());
@@ -1608,7 +1793,7 @@
 
   function updateGhostPos(clientX, clientY) {
     if (!dragGhost) return;
-    dragGhost.style.transform = `translate3d(${clientX - 35}px, ${clientY - 35 + (dragState.pointerType === 'touch' ? -30 : 0)}px, 0) scale(1.12)`;
+    dragGhost.style.transform = `translate3d(${clientX - 36}px, ${clientY - 36 + (dragState.pointerType === 'touch' ? -30 : 0)}px, 0) scale(1.12)`;
   }
 
   function resetDragState() {
@@ -1651,7 +1836,10 @@
       dragState.active = true;
       if (dragGhost) {
         dragGhost.innerHTML = '';
-        if (AJI.Sprites?.createSymbolCanvas) dragGhost.appendChild(AJI.Sprites.createSymbolCanvas(dragState.unit.animalId, AJI.getTier(dragState.unit.level), 72, true));
+        // 드래그 시작 즉시 현재 진화 단계에 맞는 전신 타워(착용 모자 포함)로 변신!
+        if (AJI.Sprites?.createSymbolCanvas) {
+          dragGhost.appendChild(AJI.Sprites.createSymbolCanvas(dragState.unit.animalId, AJI.getTier(dragState.unit.level), 76, true));
+        }
         dragGhost.style.display = 'block';
       }
       if (dragState.sourceZone === 'bench') benchSlotEls[dragState.sourceIndex]?.slot.classList.add('drag-source');
@@ -1695,13 +1883,15 @@
     }
   }
 
-  // --- HUD · 일시정지 · 승패 · 에셋 테스트 모달 ---
+  /* ==========================================================================
+     10. HUD · 상단 3버튼 · 일시정지 팝업 · 승패 · 이미지 테스트 모달
+     ========================================================================== */
   function updateBuffButtonsUI() {
     ['atk', 'spd'].forEach(k => {
       const b = state.buffs[k], btn = document.getElementById(`btn-buff-${k}`), sub = document.getElementById(`sub-buff-${k}`), fill = document.getElementById(`cd-fill-${k}`);
       if (!btn || !sub || !fill) return;
-      if (b.active > 0) { btn.classList.add('active-glow'); btn.disabled = true; sub.textContent = `발동 ${Math.ceil(b.active)}s`; fill.style.height = `${(b.cd / b.maxCd) * 100}%`; }
-      else if (b.cd > 0) { btn.classList.remove('active-glow'); btn.disabled = true; sub.textContent = `쿨 ${Math.ceil(b.cd)}s`; fill.style.height = `${(b.cd / b.maxCd) * 100}%`; }
+      if (b.active > 0) { btn.classList.add('active-glow'); btn.disabled = true; sub.textContent = `${Math.ceil(b.active)}s`; fill.style.height = `${(b.cd / b.maxCd) * 100}%`; }
+      else if (b.cd > 0) { btn.classList.remove('active-glow'); btn.disabled = true; sub.textContent = `${Math.ceil(b.cd)}s`; fill.style.height = `${(b.cd / b.maxCd) * 100}%`; }
       else { btn.classList.remove('active-glow'); btn.disabled = state.paused || state.gameOver || state.gold < b.cost; sub.textContent = `${b.cost}G`; fill.style.height = '0%'; }
     });
   }
@@ -1710,7 +1900,11 @@
     const spdBtn = document.getElementById('btn-speed');
     if (spdBtn) { const fast = (state.speedMult || 1) >= 2; spdBtn.textContent = fast ? '⚡ 2x' : '⚡ 1x'; spdBtn.classList.toggle('fast', fast); }
     const sndBtn = document.getElementById('btn-battle-sound');
-    if (sndBtn && AJI.Sound) { sndBtn.textContent = AJI.Sound.enabled ? '🔊' : '🔇'; sndBtn.classList.toggle('muted', !AJI.Sound.enabled); }
+    if (sndBtn && AJI.Sound) {
+      const on = AJI.Sound.enabled;
+      sndBtn.textContent = on ? '🔊 소리 ON' : '🔇 소리 OFF';
+      sndBtn.classList.toggle('muted', !on);
+    }
   }
 
   function updateHUD() {
@@ -1734,13 +1928,13 @@
   function setPaused(p) {
     state.paused = p;
     const btn = document.getElementById('btn-pause');
-    if (btn) { btn.classList.toggle('paused', p); btn.textContent = p ? '▶ 재개' : '⏸'; }
+    if (btn) { btn.classList.toggle('paused', p); btn.textContent = p ? '▶' : '⏸'; }
     const overlay = document.getElementById('map-overlay');
     if (overlay && !state.gameOver && !state.victory && !state.modalPaused) {
       overlay.classList.toggle('visible', p);
       const setT = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
       setT('overlay-title', '일시정지'); setT('overlay-desc', '전투, 웨이브 타이머, 슬롯이 모두 정지되었습니다.');
-      setT('overlay-rewards', ''); setT('overlay-action-btn', '게임 계속하기');
+      setT('overlay-rewards', ''); setT('overlay-action-btn', '▶ 게임 계속하기');
       const lb = document.getElementById('overlay-lobby-btn'); if (lb) lb.style.display = 'inline-block';
     }
     updateHUD();
@@ -1763,7 +1957,7 @@
     const setT = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
     setT('overlay-title', isWin ? `🎉 ${cfg.stageCode} 원정 승리!` : '💔 원정 실패...');
     setT('overlay-desc', customDesc || (isWin ? (cfg.isBoss ? `${cfg.bossName}을(를) 멋지게 물리쳤습니다!` : '30웨이브를 모두 돌파했습니다!') : `웨이브 ${state.wave}에서 패배했습니다. 다시 도전해 보세요!`));
-    setT('overlay-rewards', rewardStr); setT('overlay-action-btn', '다시 도전하기');
+    setT('overlay-rewards', rewardStr); setT('overlay-action-btn', '🔄 다시 도전하기');
     const lb = document.getElementById('overlay-lobby-btn'); if (lb) lb.style.display = 'inline-block';
     updateHUD();
   }
@@ -1841,7 +2035,9 @@
     renderBench();
   }
 
-  // --- 스테이지 시작 · 루프 · 이벤트 ---
+  /* ==========================================================================
+     11. 스테이지 시작 · 60FPS 메인 루프 · 이벤트 연결
+     ========================================================================== */
   function startStage(chapter = 1, stage = 1, silent = false) {
     state.chapter = chapter; state.stage = stage; state.stageCfg = AJI.getStageConfig(chapter, stage);
     state.deck = [...(AJI.Save.data.deck || AJI.DEFAULT_DECK_7)];
@@ -1855,6 +2051,7 @@
     state.grid.fill(null); state.bench.fill(null);
     state.enemies = []; state.spawnQueue = []; state.projectiles = []; state.hazards = [];
     state.particles = []; state.hitEffects = []; state.floatingTexts = []; state.lightPillars = []; state.shockwaves = [];
+    state.evoAnims = [];
     state.hitstopTimer = 0; state.rlMods = createEmptyRlMods(); state.selected = null;
     resetDragState();
 
@@ -1964,7 +2161,11 @@
     showBanner, openAssetModal, openRoguelikeModal,
     isBenchFull: () => state.bench.every(s => s !== null),
     addBottomFloatText: (msg, color = '#fde047') => addFloatingText(mapW * 0.5, mapH * 0.90, msg, color, 13),
-    setModalPause: (isOpen) => { state.modalPaused = isOpen; if (isOpen) state.paused = true; else if (!state.gameOver && !state.victory && !state.rlOpen && !state.detailOpen) setPaused(false); }
+    setModalPause: (isOpen) => {
+      state.modalPaused = isOpen;
+      if (isOpen) state.paused = true;
+      else if (!state.gameOver && !state.victory && !state.rlOpen && !state.detailOpen) setPaused(false);
+    }
   };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => init());
