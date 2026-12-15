@@ -1414,4 +1414,560 @@
       const badge = document.createElement('span'); badge.className = 'lv-badge'; badge.style.display = 'none';
       const mergeTag = document.createElement('span'); mergeTag.className = 'bench-merge-tag'; mergeTag.textContent = '합성!';
       slot.appendChild(vis); slot.appendChild(badge); slot.appendChild(mergeTag);
-      slot.addEventListener('pointerdown', (ev)
+      slot.addEventListener('pointerdown', (ev) => onSlotPointerDown(ev, 'bench', i));
+      gridEl.appendChild(slot);
+      benchSlotEls.push({ slot, vis, badge, sig: '' });
+    }
+  }
+
+  function renderBench() {
+    if (benchSlotEls.length !== 8) initBenchDOM();
+    const selUnit = getSelectedUnit();
+    let count = 0;
+    for (let i = 0; i < 8; i++) {
+      const u = state.bench[i]; if (u) count++;
+      const entry = benchSlotEls[i]; if (!entry) continue;
+      const { slot, vis, badge } = entry;
+      const isSel = state.selected && state.selected.zone === 'bench' && state.selected.index === i;
+      slot.classList.toggle('selected', isSel);
+      slot.classList.toggle('merge-hint', Boolean(selUnit && u && !isSel && canUnitsMerge(selUnit, u)));
+      slot.classList.toggle('drag-source', dragState.active && dragState.sourceZone === 'bench' && dragState.sourceIndex === i);
+
+      const nextSig = u ? `${u.uid}_${u.level}_${AJI.Assets.version}` : 'empty';
+      if (entry.sig !== nextSig) {
+        entry.sig = nextSig; vis.innerHTML = '';
+        if (u) {
+          const tier = AJI.getTier(u.level);
+          if (AJI.Sprites?.createSymbolCanvas) vis.appendChild(AJI.Sprites.createSymbolCanvas(u.animalId, tier, 64, true));
+          badge.className = 'lv-badge' + (tier === 3 ? ' t3' : (tier === 2 ? ' t2' : ''));
+          badge.textContent = `Lv.${u.level}`; badge.style.display = 'block';
+        } else badge.style.display = 'none';
+      }
+    }
+    const cntEl = document.getElementById('bench-count');
+    if (cntEl) cntEl.textContent = `(${count}/8)`;
+    AJI.Slot?.updateUI?.();
+  }
+
+  function spawnToBench(animalId, level = 1) {
+    const emptyIdx = state.bench.findIndex(s => s === null);
+    if (emptyIdx < 0) return false;
+    state.bench[emptyIdx] = makeUnit(animalId, level);
+    renderBench();
+    return true;
+  }
+
+  function sellSelectedUnit() {
+    const u = getSelectedUnit();
+    if (!u || !state.selected) return;
+    const sellGold = Math.round(Math.max(5, u.level * 5) * (1 + (state.rlMods.sellBonusPct || 0)));
+    if (state.selected.zone === 'grid') state.grid[state.selected.index] = null;
+    else state.bench[state.selected.index] = null;
+    state.gold += sellGold; playSfx('coin'); state.selected = null;
+    closeUnitDetailModal(); renderBench(); updateInspector(); updateHUD();
+  }
+
+  function ensureUnitDetailModalDOM() {
+    let modal = document.getElementById('unit-detail-modal');
+    if (modal) return modal;
+    const shell = document.getElementById('game-shell');
+    if (!shell) return null;
+    modal = document.createElement('div');
+    modal.id = 'unit-detail-modal'; modal.className = 'modal-backdrop';
+    modal.innerHTML = `
+      <div class="modal-card" style="max-height:80%;">
+        <div class="modal-head"><h3 id="ud-modal-title">🐾 타워 상세 정보</h3><button class="modal-close-x" id="btn-ud-x">✕</button></div>
+        <div class="modal-body" id="ud-modal-body"></div>
+        <div class="modal-footer"><div class="slot-modal-actions">
+          <button class="dev-btn danger" id="btn-ud-sell" style="flex:1;height:44px;font-size:14px;">판매</button>
+          <button class="dev-btn primary" id="btn-ud-close" style="flex:1.2;height:44px;font-size:14px;">닫기 및 재개</button>
+        </div></div>
+      </div>`;
+    shell.appendChild(modal);
+    modal.querySelector('#btn-ud-x').addEventListener('click', closeUnitDetailModal);
+    modal.querySelector('#btn-ud-close').addEventListener('click', closeUnitDetailModal);
+    modal.querySelector('#btn-ud-sell').addEventListener('click', sellSelectedUnit);
+    modal.addEventListener('click', (e) => { if (e.target === modal) closeUnitDetailModal(); });
+    return modal;
+  }
+
+  function openUnitDetailModal() {
+    const u = getSelectedUnit();
+    if (!u || state.gameOver || state.victory) return;
+    const modal = ensureUnitDetailModalDOM();
+    if (!modal) return;
+    state.detailOpen = true; state.modalPaused = true; state.paused = true; playSfx('click');
+
+    const def = AJI.ANIMALS[u.animalId] || AJI.ANIMALS.bear, tier = AJI.getTier(u.level);
+    const stats = getUnitCombatStats(u, state.selected.zone === 'grid' ? state.selected.index : -1);
+    const rng = (def.range[tier - 1] + (state.rlMods.allRangeAdd || 0)).toFixed(1);
+    const sellGold = Math.round(Math.max(5, u.level * 5) * (1 + (state.rlMods.sellBonusPct || 0)));
+    const elemClass = def.element === 'Magic' ? 'elem-magic' : (def.element === 'Utility' ? 'elem-util' : 'elem-phys');
+    const elemSubHint = def.element === 'Magic' ? '방어 50% 관통' : (def.element === 'Physical' ? '방깎 시너지' : '지원/버프');
+    const cardLv = AJI.Save.data.ownedAnimals[u.animalId]?.level || 1;
+
+    modal.querySelector('#ud-modal-title').textContent = `🐾 ${def.names[tier - 1]} (Lv.${u.level})`;
+    modal.querySelector('#btn-ud-sell').textContent = `💰 판매 (+${sellGold}G)`;
+
+    const activeTags = [];
+    if (stats.focusStep > 0) activeTags.push(`🎯 집중 육성 ${stats.focusStep}단`);
+    if (stats.aura.atkPct > 0) activeTags.push(`🦁 사자 공+${Math.round(stats.aura.atkPct * 100)}%`);
+    if (stats.aura.spdPct > 0) activeTags.push(`🐆 치타 속+${Math.round(stats.aura.spdPct * 100)}%`);
+    if (stats.isAce) activeTags.push('👑 일당백(+50%)');
+    if (state.buffs.atk.active > 0) activeTags.push('⚔️ 아지 공버프');
+    if (state.buffs.spd.active > 0) activeTags.push('⚡ 아지 공속버프');
+
+    let accSummary = '';
+    if (AJI.Costume && AJI.COSTUME_PARTS) {
+      const eqItems = AJI.COSTUME_PARTS.map(p => { const eq = AJI.Costume.getEquippedAnimalPart(u.animalId, p.id); return eq ? `${p.icon}${eq.rarityIcon}${eq.themeName}(Lv.${eq.level})` : null; }).filter(Boolean);
+      if (eqItems.length) accSummary = `<div style="margin-top:6px;font-size:12px;color:#15803d;">👗 착용 악세사리: ${eqItems.join(' · ')}</div>`;
+    }
+
+    const body = modal.querySelector('#ud-modal-body');
+    body.innerHTML = `
+      <div class="ud-hero"><div class="ud-thumb" id="ud-thumb-slot"></div>
+        <div style="flex:1;display:flex;flex-direction:column;gap:5px;">
+          <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;"><strong style="font-size:17.5px;color:#fff2a6;">${def.names[tier - 1]}</strong><span class="elem-badge ${elemClass}">${def.elementKo} · ${elemSubHint}</span></div>
+          <div style="font-size:13px;color:#93e5ff;">인게임 Lv.${u.level} (${tier}단계 진화) · 카드 Lv.${cardLv}</div>
+          <div style="font-size:12px;color:#f3dcc0;">${u.level < 5 ? 'Lv.5 달성 시 2단계 진화!' : (u.level < 8 ? 'Lv.8 달성 시 3단계 최종 진화!' : '최종 진화형 (최대 Lv.10까지 성장)')}</div>
+        </div>
+      </div>
+      <div class="ud-stat-grid">
+        <div class="ud-stat-box"><span>⚔️ 최종 공격력</span><strong style="color:#b45309;">${stats.atk > 0 ? Math.round(stats.atk) : '오라/지원'}</strong></div>
+        <div class="ud-stat-box"><span>⚡ 공격 속도</span><strong style="color:#0369a1;">${stats.spd.toFixed(2)}/초</strong></div>
+        <div class="ud-stat-box"><span>🎯 공격 사거리</span><strong style="color:#15803d;">${rng} 칸</strong></div>
+        <div class="ud-stat-box"><span>💥 치명타 확률</span><strong style="color:#be123c;">${Math.round(stats.critChance * 100)}%</strong></div>
+      </div>
+      <div class="ud-desc-box"><div style="font-size:12px;color:#0369a1;margin-bottom:3px;">✨ 고유 스킬 &amp; 특수 효과</div><div>${def.desc}</div>${accSummary}${activeTags.length ? `<div style="margin-top:6px;font-size:12px;color:#9a4a08;">적용 중: ${activeTags.join(' · ')}</div>` : ''}</div>
+      <div class="ud-evo-grid">${[0, 1, 2].map(idx => `<div class="ud-evo-item ${tier === idx + 1 ? 'current' : ''}"><div style="font-size:10.5px;opacity:0.88;">${idx + 1}단 (${idx === 0 ? 'Lv.1~4' : (idx === 1 ? 'Lv.5~7' : 'Lv.8~10')})</div><div style="margin:2px 0;font-size:12.5px;">${def.names[idx]}</div><div style="font-size:11px;color:#ffe066;">기준뎀 ${def.dmg[idx] > 0 ? def.dmg[idx] : '지원'}</div></div>`).join('')}</div>`;
+    const thumbSlot = body.querySelector('#ud-thumb-slot');
+    if (thumbSlot && AJI.Sprites?.createSymbolCanvas) thumbSlot.appendChild(AJI.Sprites.createSymbolCanvas(u.animalId, tier, 88, true));
+    modal.classList.add('open');
+  }
+
+  function closeUnitDetailModal() {
+    document.getElementById('unit-detail-modal')?.classList.remove('open');
+    if (!state.detailOpen) return;
+    state.detailOpen = false; state.modalPaused = false;
+    if (!state.gameOver && !state.victory && !state.rlOpen) setPaused(false);
+  }
+
+  function updateInspector() {
+    const bar = document.getElementById('inspector-bar');
+    if (!bar) return;
+    const u = getSelectedUnit();
+    if (!u) { bar.innerHTML = `<div class="insp-empty">👆 타워 탭: 정보·판매 · 🔒 탭: 칸 해금</div>`; return; }
+
+    const def = AJI.ANIMALS[u.animalId] || AJI.ANIMALS.bear, tier = AJI.getTier(u.level);
+    const stats = getUnitCombatStats(u, state.selected.zone === 'grid' ? state.selected.index : -1);
+    const sellGold = Math.round(Math.max(5, u.level * 5) * (1 + (state.rlMods.sellBonusPct || 0)));
+    const lvColor = tier === 3 ? '#ffe066' : (tier === 2 ? '#93e5ff' : '#fffaf0');
+    const statLine = stats.atk > 0
+      ? `<span>⚔️ <strong style="color:#ffe066;">${Math.round(stats.atk)}</strong></span><span>⚡ ${stats.spd.toFixed(1)}</span>`
+      : `<span>✨ <strong style="color:#86efac;">오라/회복</strong></span><span>🎯 ${def.range[tier - 1]}칸</span>`;
+
+    bar.innerHTML = `
+      <div class="insp-left clickable" id="insp-tap-detail">
+        <div class="insp-thumb" id="insp-thumb-box"></div>
+        <div class="insp-info">
+          <div class="insp-title-row"><span>${def.names[tier - 1]}</span><span style="color:${lvColor}">Lv.${u.level}</span><span class="insp-detail-chip">상세</span></div>
+          <div class="insp-compact-stats">${statLine}</div>
+        </div>
+      </div>
+      <button id="btn-sell">💰 +${sellGold}G</button>`;
+    const tb = document.getElementById('insp-thumb-box');
+    if (tb && AJI.Sprites?.createSymbolCanvas) tb.appendChild(AJI.Sprites.createSymbolCanvas(u.animalId, tier, 48, true));
+    document.getElementById('insp-tap-detail')?.addEventListener('click', () => openUnitDetailModal());
+    document.getElementById('btn-sell')?.addEventListener('click', (e) => { e.stopPropagation(); sellSelectedUnit(); });
+  }
+
+  // --- 포인터 드래그/탭 상태 머신 ---
+  function cacheHitRects() {
+    if (canvas) dragState.cachedCanvasRect = canvas.getBoundingClientRect();
+    dragState.cachedBenchRects = benchSlotEls.map(e => e.slot.getBoundingClientRect());
+  }
+
+  function hitTestGridCached(clientX, clientY) {
+    const rect = dragState.cachedCanvasRect || canvas?.getBoundingClientRect();
+    if (!rect) return -1;
+    const x = clientX - rect.left, y = clientY - rect.top;
+    if (x < 0 || y < 0 || x > rect.width || y > rect.height) return -1;
+    for (let i = 0; i < cellRects.length; i++) { const c = cellRects[i]; if (x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h) return i; }
+    return -1;
+  }
+
+  function hitTestBenchCached(clientX, clientY) {
+    for (let i = 0; i < dragState.cachedBenchRects.length; i++) {
+      const r = dragState.cachedBenchRects[i];
+      if (clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom) return i;
+    }
+    return -1;
+  }
+
+  function clearBenchDropClasses() { for (let i = 0; i < benchSlotEls.length; i++) benchSlotEls[i].slot.classList.remove('drop-valid', 'drop-merge', 'drag-source'); }
+
+  function updateGhostPos(clientX, clientY) {
+    if (!dragGhost) return;
+    dragGhost.style.transform = `translate3d(${clientX - 35}px, ${clientY - 35 + (dragState.pointerType === 'touch' ? -30 : 0)}px, 0) scale(1.12)`;
+  }
+
+  function resetDragState() {
+    dragState.pressing = false; dragState.active = false; dragState.activePointerId = null;
+    dragState.sourceZone = null; dragState.sourceIndex = -1; dragState.lockedTapIndex = -1;
+    dragState.unit = null; dragState.hoverZone = null; dragState.hoverIndex = -1;
+    if (dragGhost) dragGhost.style.display = 'none';
+    clearBenchDropClasses();
+  }
+
+  function tryUnlockGridCell(idx) {
+    if (!state.lockedCells[idx] || state.paused || state.gameOver) return;
+    const cost = getCellUnlockCost();
+    if (state.gold < cost) { playSfx('error'); showBanner(`잠긴 칸 해금에 ${cost}G가 필요합니다!`, 'warn', 1500); return; }
+    state.gold -= cost; state.lockedCells[idx] = false; state.unlockCount++; playSfx('unlock');
+    const r = cellRects[idx];
+    if (r) { spawnParticles(r.cx, r.cy, '#fde047', 16, 105); addFloatingText(r.cx, r.cy - 6, '🔓 해금!', '#4ade80', 14); }
+    state.shakeTime = 0.14; state.shakeMag = 3; updateHUD();
+  }
+
+  function onSlotPointerDown(ev, zone, index) {
+    if (state.gameOver || state.victory || dragState.activePointerId !== null) return;
+    ev.preventDefault(); cacheHitRects();
+    if (zone === 'grid' && state.lockedCells[index]) {
+      dragState.pressing = true; dragState.active = false; dragState.activePointerId = ev.pointerId;
+      dragState.pointerType = ev.pointerType || 'mouse'; dragState.lockedTapIndex = index;
+      dragState.unit = null; dragState.startX = ev.clientX; dragState.startY = ev.clientY; return;
+    }
+    const unit = zone === 'grid' ? state.grid[index] : state.bench[index];
+    if (!unit) { state.selected = null; renderBench(); updateInspector(); return; }
+    dragState.pressing = true; dragState.active = false; dragState.activePointerId = ev.pointerId;
+    dragState.pointerType = ev.pointerType || 'mouse'; dragState.sourceZone = zone; dragState.sourceIndex = index;
+    dragState.lockedTapIndex = -1; dragState.unit = unit; dragState.startX = ev.clientX; dragState.startY = ev.clientY;
+    dragState.hoverZone = zone; dragState.hoverIndex = index;
+  }
+
+  function onPointerMove(ev) {
+    if (!dragState.pressing || ev.pointerId !== dragState.activePointerId || !dragState.unit) return;
+    if (!dragState.active && Math.hypot(ev.clientX - dragState.startX, ev.clientY - dragState.startY) >= DRAG_THRESHOLD_PX) {
+      dragState.active = true;
+      if (dragGhost) {
+        dragGhost.innerHTML = '';
+        if (AJI.Sprites?.createSymbolCanvas) dragGhost.appendChild(AJI.Sprites.createSymbolCanvas(dragState.unit.animalId, AJI.getTier(dragState.unit.level), 72, true));
+        dragGhost.style.display = 'block';
+      }
+      if (dragState.sourceZone === 'bench') benchSlotEls[dragState.sourceIndex]?.slot.classList.add('drag-source');
+    }
+    if (dragState.active) {
+      ev.preventDefault(); updateGhostPos(ev.clientX, ev.clientY);
+      for (let i = 0; i < benchSlotEls.length; i++) benchSlotEls[i].slot.classList.remove('drop-valid', 'drop-merge');
+      const gIdx = hitTestGridCached(ev.clientX, ev.clientY);
+      if (gIdx >= 0) { dragState.hoverZone = 'grid'; dragState.hoverIndex = gIdx; }
+      else {
+        const bIdx = hitTestBenchCached(ev.clientX, ev.clientY);
+        if (bIdx >= 0) {
+          dragState.hoverZone = 'bench'; dragState.hoverIndex = bIdx;
+          const canMerge = state.bench[bIdx] && canUnitsMerge(dragState.unit, state.bench[bIdx]) && !(dragState.sourceZone === 'bench' && dragState.sourceIndex === bIdx);
+          benchSlotEls[bIdx]?.slot.classList.add(canMerge ? 'drop-merge' : 'drop-valid');
+        } else { dragState.hoverZone = null; dragState.hoverIndex = -1; }
+      }
+    }
+  }
+
+  function finishPointerInteraction(ev, isCancel) {
+    if (!dragState.pressing || ev.pointerId !== dragState.activePointerId) return;
+    const wasDragging = dragState.active, { sourceZone, sourceIndex, hoverZone, hoverIndex, lockedTapIndex, startX, startY } = dragState;
+    const moveDist = Math.hypot(ev.clientX - startX, ev.clientY - startY);
+    resetDragState();
+    if (isCancel) { renderBench(); return; }
+    if (lockedTapIndex >= 0) { if (moveDist < DRAG_THRESHOLD_PX) tryUnlockGridCell(lockedTapIndex); return; }
+
+    if (wasDragging) {
+      if (hoverZone && hoverIndex >= 0 && !(hoverZone === sourceZone && hoverIndex === sourceIndex)) {
+        if (hoverZone === 'grid' && state.lockedCells[hoverIndex]) { playSfx('error'); showBanner('잠긴 칸에는 배치할 수 없습니다!', 'warn', 1200); renderBench(); return; }
+        const srcArr = sourceZone === 'grid' ? state.grid : state.bench, dstArr = hoverZone === 'grid' ? state.grid : state.bench;
+        const uSrc = srcArr[sourceIndex], uDst = dstArr[hoverIndex];
+        if (uSrc && uDst && canUnitsMerge(uSrc, uDst)) performMerge(sourceZone, sourceIndex, hoverZone, hoverIndex);
+        else { dstArr[hoverIndex] = uSrc; srcArr[sourceIndex] = uDst; if (uSrc) uSrc.popAnim = 0.6; if (uDst) uDst.popAnim = 0.6; playSfx('click'); state.selected = { zone: hoverZone, index: hoverIndex }; renderBench(); updateInspector(); }
+      } else renderBench();
+    } else {
+      const prev = state.selected, prevU = getSelectedUnit(), tappedU = sourceZone === 'grid' ? state.grid[sourceIndex] : state.bench[sourceIndex];
+      if (prev && prevU && tappedU && !(prev.zone === sourceZone && prev.index === sourceIndex) && canUnitsMerge(prevU, tappedU)) performMerge(prev.zone, prev.index, sourceZone, sourceIndex);
+      else { playSfx('click'); state.selected = { zone: sourceZone, index: sourceIndex }; renderBench(); updateInspector(); }
+    }
+  }
+
+  // --- HUD · 일시정지 · 승패 · 에셋 테스트 모달 ---
+  function updateBuffButtonsUI() {
+    ['atk', 'spd'].forEach(k => {
+      const b = state.buffs[k], btn = document.getElementById(`btn-buff-${k}`), sub = document.getElementById(`sub-buff-${k}`), fill = document.getElementById(`cd-fill-${k}`);
+      if (!btn || !sub || !fill) return;
+      if (b.active > 0) { btn.classList.add('active-glow'); btn.disabled = true; sub.textContent = `발동 ${Math.ceil(b.active)}s`; fill.style.height = `${(b.cd / b.maxCd) * 100}%`; }
+      else if (b.cd > 0) { btn.classList.remove('active-glow'); btn.disabled = true; sub.textContent = `쿨 ${Math.ceil(b.cd)}s`; fill.style.height = `${(b.cd / b.maxCd) * 100}%`; }
+      else { btn.classList.remove('active-glow'); btn.disabled = state.paused || state.gameOver || state.gold < b.cost; sub.textContent = `${b.cost}G`; fill.style.height = '0%'; }
+    });
+  }
+
+  function syncSpeedAndSoundUI() {
+    const spdBtn = document.getElementById('btn-speed');
+    if (spdBtn) { const fast = (state.speedMult || 1) >= 2; spdBtn.textContent = fast ? '⚡ 2x' : '⚡ 1x'; spdBtn.classList.toggle('fast', fast); }
+    const sndBtn = document.getElementById('btn-battle-sound');
+    if (sndBtn && AJI.Sound) { sndBtn.textContent = AJI.Sound.enabled ? '🔊' : '🔇'; sndBtn.classList.toggle('muted', !AJI.Sound.enabled); }
+  }
+
+  function updateHUD() {
+    const setT = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    if (state.stageCfg) setT('hud-stage', state.stageCfg.stageCode);
+    setT('hud-wave', `W ${state.wave}/${state.maxWaves}`);
+    setT('hud-gold', Math.floor(state.gold));
+    setT('hud-hp', state.ajiShield > 0 ? `${state.ajiHp}+${state.ajiShield}` : `${state.ajiHp}`);
+    const fill = document.getElementById('wave-progress-fill');
+    if (fill) fill.style.width = `${Math.max(0, Math.min(100, (state.waveTimer / WAVE_DURATION) * 100))}%`;
+
+    const skipBtn = document.getElementById('btn-skip');
+    if (skipBtn) {
+      if (state.wave >= state.maxWaves) { skipBtn.disabled = true; skipBtn.textContent = '최종'; }
+      else if (state.waveElapsed < SKIP_UNLOCK_SEC) { skipBtn.disabled = true; skipBtn.textContent = `⏩ ${Math.ceil(SKIP_UNLOCK_SEC - state.waveElapsed)}s`; }
+      else { skipBtn.disabled = state.paused || state.gameOver; skipBtn.textContent = `⏩ +${Math.max(3, Math.round(state.waveTimer * 1.5))}G`; }
+    }
+    updateBuffButtonsUI(); syncSpeedAndSoundUI(); AJI.Slot?.updateUI?.();
+  }
+
+  function setPaused(p) {
+    state.paused = p;
+    const btn = document.getElementById('btn-pause');
+    if (btn) { btn.classList.toggle('paused', p); btn.textContent = p ? '▶ 재개' : '⏸'; }
+    const overlay = document.getElementById('map-overlay');
+    if (overlay && !state.gameOver && !state.victory && !state.modalPaused) {
+      overlay.classList.toggle('visible', p);
+      const setT = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+      setT('overlay-title', '일시정지'); setT('overlay-desc', '전투, 웨이브 타이머, 슬롯이 모두 정지되었습니다.');
+      setT('overlay-rewards', ''); setT('overlay-action-btn', '게임 계속하기');
+      const lb = document.getElementById('overlay-lobby-btn'); if (lb) lb.style.display = 'inline-block';
+    }
+    updateHUD();
+  }
+
+  function triggerEndGame(isWin, customDesc = '') {
+    state.gameOver = !isWin; state.victory = isWin; state.paused = true; playSfx(isWin ? 'victory' : 'defeat');
+    const cfg = state.stageCfg;
+    let rewardStr = '';
+    if (isWin && cfg) {
+      AJI.Save.data.ajiCoin += cfg.clearAjiCoin; AJI.Save.data.clearedStages[cfg.stageCode] = true;
+      rewardStr = `🪙 아지코인 +${cfg.clearAjiCoin}`;
+      if (cfg.albumPhotoNum > 0 && !AJI.Save.data.unlockedAlbums[cfg.albumPhotoNum]) {
+        AJI.Save.data.unlockedAlbums[cfg.albumPhotoNum] = true;
+        rewardStr += ` · 📸 강아지 앨범 #${cfg.albumPhotoNum} 해금!`;
+      }
+      AJI.Save.save();
+    }
+    document.getElementById('map-overlay')?.classList.add('visible');
+    const setT = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    setT('overlay-title', isWin ? `🎉 ${cfg.stageCode} 원정 승리!` : '💔 원정 실패...');
+    setT('overlay-desc', customDesc || (isWin ? (cfg.isBoss ? `${cfg.bossName}을(를) 멋지게 물리쳤습니다!` : '30웨이브를 모두 돌파했습니다!') : `웨이브 ${state.wave}에서 패배했습니다. 다시 도전해 보세요!`));
+    setT('overlay-rewards', rewardStr); setT('overlay-action-btn', '다시 도전하기');
+    const lb = document.getElementById('overlay-lobby-btn'); if (lb) lb.style.display = 'inline-block';
+    updateHUD();
+  }
+
+  function createUploadSlotEl(type, key, tier, label, imgObj) {
+    const slot = document.createElement('div'); slot.className = 'upload-slot' + (imgObj ? ' has-img' : '');
+    const thumb = document.createElement('div'); thumb.className = 'upload-thumb';
+    if (imgObj) { const im = document.createElement('img'); im.src = imgObj.src; thumb.appendChild(im); }
+    else if (type === 'animal' && AJI.Sprites?.createSymbolCanvas) thumb.appendChild(AJI.Sprites.createSymbolCanvas(key, tier, 48, false));
+    else {
+      const ico = { bg: '🌲', tile: '🟫', tile_locked: '🔒', aji: '🐶', aji_carriage: '🛒', proj_jelly: '🐾', boss: '👹', mob_goblin: '🟢', mob_mouse: '⚡', mob_knight: '🛡️', mob_imp: '🔮', mob_golem: '🔥' };
+      thumb.innerHTML = `<span style="font-size:20px">${ico[key] || '🖼️'}</span>`;
+    }
+    const lbl = document.createElement('div'); lbl.className = 'upload-label'; lbl.textContent = label;
+    const resetBtn = document.createElement('button'); resetBtn.className = 'upload-reset'; resetBtn.textContent = '×';
+    resetBtn.onclick = (e) => { e.stopPropagation(); if (type === 'common') AJI.Assets.custom[key] = null; else delete AJI.Assets.custom.animals[`${key}_t${tier}`]; AJI.Assets.notify(); buildAssetModalUI(); };
+    slot.appendChild(thumb); slot.appendChild(lbl); slot.appendChild(resetBtn);
+    slot.onclick = () => { pendingUploadTarget = { type, key, tier }; if (fileInput) { fileInput.value = ''; fileInput.click(); } };
+    return slot;
+  }
+
+  function buildAssetModalUI() {
+    const body = document.getElementById('asset-modal-body');
+    if (!body) return;
+    body.innerHTML = '';
+    const t1 = document.createElement('div'); t1.className = 'asset-group-title'; t1.textContent = '공통 에셋 & 신규 5종 몬스터 (images/common/)'; body.appendChild(t1);
+    const commonGrid = document.createElement('div'); commonGrid.className = 'common-asset-grid';
+    [
+      { key: 'bg', label: '전투 배경', img: AJI.Assets.getBg(state.chapter) },
+      { key: 'tile', label: '그리드 발판', img: AJI.Assets.getTile() },
+      { key: 'tile_locked', label: '잠긴 발판', img: getLockedTileImg() },
+      { key: 'aji', label: '아지 본체', img: AJI.Assets.getAji() },
+      { key: 'aji_carriage', label: '마법 마차', img: getCarriageImg() },
+      { key: 'proj_jelly', label: '젤리 발바닥', img: getJellyProjImg() },
+      { key: 'boss', label: '중앙 보스', img: AJI.Assets.getBoss(state.chapter) },
+      { key: 'mob_goblin', label: '태엽 고블린', img: getMobImgSafe('goblin') },
+      { key: 'mob_mouse', label: '증기 폭주쥐', img: getMobImgSafe('mouse') },
+      { key: 'mob_knight', label: '톱니 방패병', img: getMobImgSafe('knight') },
+      { key: 'mob_imp', label: '룬 부유악동', img: getMobImgSafe('imp') },
+      { key: 'mob_golem', label: '용광로 거인', img: getMobImgSafe('golem') }
+    ].forEach(it => commonGrid.appendChild(createUploadSlotEl('common', it.key, 0, it.label, it.img)));
+    body.appendChild(commonGrid);
+
+    const t2 = document.createElement('div'); t2.className = 'asset-group-title'; t2.textContent = '출전 동물 7종 × 진화 1~3단계'; body.appendChild(t2);
+    state.deck.forEach(aid => {
+      const def = AJI.ANIMALS[aid]; if (!def) return;
+      const row = document.createElement('div'); row.className = 'animal-asset-row'; row.innerHTML = `<div class="animal-asset-name">${def.name} (${def.names.join(' → ')})</div>`;
+      const grid = document.createElement('div'); grid.className = 'tier-upload-grid';
+      [1, 2, 3].forEach(tier => grid.appendChild(createUploadSlotEl('animal', aid, tier, `${tier}단 (${def.names[tier - 1]})`, AJI.Assets.getAnimal(aid, tier))));
+      row.appendChild(grid); body.appendChild(row);
+    });
+
+    const sel = document.getElementById('dev-animal-select');
+    if (sel) { sel.innerHTML = ''; state.deck.forEach(aid => { const opt = document.createElement('option'); opt.value = aid; opt.textContent = AJI.ANIMALS[aid]?.name || aid; sel.appendChild(opt); }); }
+  }
+
+  function openAssetModal() {
+    state.modalPaused = true; state.paused = true;
+    document.getElementById('map-overlay')?.classList.remove('visible');
+    buildAssetModalUI(); document.getElementById('asset-modal')?.classList.add('open');
+  }
+
+  function closeAssetModal() {
+    document.getElementById('asset-modal')?.classList.remove('open');
+    state.modalPaused = false;
+    if (!state.gameOver && !state.victory && !state.rlOpen && !state.detailOpen) setPaused(false);
+  }
+
+  function devQuickSpawn(level) {
+    const sel = document.getElementById('dev-animal-select'), aid = sel?.value || state.deck[0] || 'bear';
+    if (!spawnToBench(aid, level)) {
+      const eg = state.grid.findIndex((s, idx) => s === null && !state.lockedCells[idx]);
+      if (eg >= 0) state.grid[eg] = makeUnit(aid, level);
+    }
+    renderBench();
+  }
+
+  // --- 스테이지 시작 · 루프 · 이벤트 ---
+  function startStage(chapter = 1, stage = 1, silent = false) {
+    state.chapter = chapter; state.stage = stage; state.stageCfg = AJI.getStageConfig(chapter, stage);
+    state.deck = [...(AJI.Save.data.deck || AJI.DEFAULT_DECK_7)];
+    const outBonus = AJI.getOutgameBonuses();
+    state.gold = state.stageCfg.startGold + outBonus.startGoldBonus;
+    state.ajiMaxHp = 100 + outBonus.ajiMaxHpBonus; state.ajiHp = state.ajiMaxHp; state.ajiShield = 0;
+    state.buffs.atk.active = 0; state.buffs.atk.cd = 0; state.buffs.spd.active = 0; state.buffs.spd.cd = 0;
+    state.lockedCells.fill(false); state.stageCfg.lockedIndices.forEach(idx => { if (idx >= 0 && idx < 30) state.lockedCells[idx] = true; });
+    state.unlockCount = 0; state.wave = 1; state.maxWaves = state.stageCfg.maxWaves || 30; state.frostTimer = 15;
+    state.paused = false; state.modalPaused = false; state.rlOpen = false; state.detailOpen = false; state.gameOver = false; state.victory = false;
+    state.grid.fill(null); state.bench.fill(null);
+    state.enemies = []; state.spawnQueue = []; state.projectiles = []; state.hazards = [];
+    state.particles = []; state.hitEffects = []; state.floatingTexts = []; state.lightPillars = []; state.shockwaves = [];
+    state.hitstopTimer = 0; state.rlMods = createEmptyRlMods(); state.selected = null;
+    resetDragState();
+
+    state.grid[2] = makeUnit(state.deck[0] || 'bear', 1);
+    state.bench[0] = makeUnit(state.deck[1] || 'rabbit', 1);
+
+    ['map-overlay', 'roguelike-modal', 'unit-detail-modal'].forEach(id => document.getElementById(id)?.classList.remove('visible', 'open'));
+    document.getElementById('screen-battle')?.classList.add('active');
+    document.getElementById('screen-lobby')?.classList.remove('active');
+
+    initCentralBoss(); computeLayout(); triggerBossIntroFX(silent);
+    requestAnimationFrame(() => computeLayout());
+    if (!silent) AJI.Sound?.playBgm?.(state.stageCfg.isBoss ? 'bgm_boss' : 'bgm_battle');
+
+    initBenchDOM(); AJI.Slot?.reset?.(); AJI.Assets?.applyDomIcons?.();
+    startWave(1); renderBench(); updateInspector(); syncSpeedAndSoundUI(); setPaused(false);
+  }
+
+  function gameLoop(ts) {
+    if (!lastTs) lastTs = ts;
+    const dt = Math.min(0.05, (ts - lastTs) / 1000);
+    lastTs = ts;
+    if (document.getElementById('screen-battle')?.classList.contains('active')) {
+      if (!state.paused && !state.gameOver && !state.victory) {
+        if (state.hitstopTimer > 0) state.hitstopTimer = Math.max(0, state.hitstopTimer - dt);
+        else {
+          const steps = (state.speedMult || 1) >= 2 ? 2 : 1;
+          for (let s = 0; s < steps; s++) { updateSimulation(dt); if (state.paused || state.gameOver || state.victory) break; }
+          updateHUD();
+        }
+      }
+      renderBattleCanvas();
+    }
+    requestAnimationFrame(gameLoop);
+  }
+
+  function bindEvents() {
+    document.getElementById('btn-boss-test')?.remove();
+    canvas.addEventListener('pointerdown', (ev) => {
+      if (dragState.activePointerId !== null) return;
+      cacheHitRects();
+      const idx = hitTestGridCached(ev.clientX, ev.clientY);
+      if (idx >= 0) onSlotPointerDown(ev, 'grid', idx);
+      else { state.selected = null; renderBench(); updateInspector(); }
+    });
+    window.addEventListener('pointermove', onPointerMove, { passive: false });
+    window.addEventListener('pointerup', (ev) => finishPointerInteraction(ev, false));
+    window.addEventListener('pointercancel', (ev) => finishPointerInteraction(ev, true));
+
+    const bind = (id, fn) => document.getElementById(id)?.addEventListener('click', fn);
+    bind('btn-buff-atk', () => activateAjiBuff('atk'));
+    bind('btn-buff-spd', () => activateAjiBuff('spd'));
+    bind('btn-pause', () => { if (!state.gameOver && !state.victory && !state.rlOpen && !state.detailOpen) { playSfx('click'); setPaused(!state.paused); } });
+    bind('btn-speed', () => { state.speedMult = (state.speedMult || 1) >= 2 ? 1 : 2; playSfx('click'); syncSpeedAndSoundUI(); showBanner(state.speedMult >= 2 ? '⚡ 2배속 전투 ON!' : '▶ 1배속 전투', 'tier2', 1100); });
+    bind('btn-battle-sound', () => { AJI.Sound?.toggle?.(); syncSpeedAndSoundUI(); });
+    AJI.Sound?.onToggle?.(() => syncSpeedAndSoundUI());
+    bind('btn-skip', () => {
+      if (state.paused || state.wave >= state.maxWaves || state.waveElapsed < SKIP_UNLOCK_SEC) return;
+      const bonus = Math.max(3, Math.round(state.waveTimer * 1.5));
+      state.gold += bonus; playSfx('coin'); addFloatingText(mapW * 0.5, mapH * 0.25, `웨이브 스킵! +${bonus}G`, '#4ade80', 15); startWave(state.wave + 1);
+    });
+    bind('btn-to-lobby', () => { playSfx('click'); state.paused = true; AJI.Lobby?.open?.(); });
+    bind('overlay-action-btn', () => { playSfx('click'); if (state.gameOver || state.victory) startStage(state.chapter, state.stage, false); else setPaused(false); });
+    bind('overlay-lobby-btn', () => { playSfx('click'); state.paused = true; AJI.Lobby?.open?.(); });
+    bind('btn-rl-reroll', rerollRoguelike);
+    bind('btn-custom-img', openAssetModal);
+    bind('btn-modal-x', closeAssetModal);
+    bind('btn-close-resume', closeAssetModal);
+    bind('btn-reset-all-img', () => {
+      ['bg', 'tile', 'tile_locked', 'aji', 'aji_carriage', 'proj_jelly', 'boss', 'mob_goblin', 'mob_mouse', 'mob_knight', 'mob_imp', 'mob_golem'].forEach(k => { AJI.Assets.custom[k] = null; });
+      AJI.Assets.custom.animals = {}; AJI.Assets.notify(); buildAssetModalUI();
+    });
+    bind('dev-spawn-1', () => devQuickSpawn(1));
+    bind('dev-spawn-5', () => devQuickSpawn(5));
+    bind('dev-spawn-8', () => devQuickSpawn(8));
+    bind('dev-add-gold', () => { state.gold += 500; updateHUD(); });
+    bind('dev-open-rl', () => { closeAssetModal(); openRoguelikeModal(Math.max(3, state.wave)); });
+
+    fileInput?.addEventListener('change', (ev) => {
+      const file = ev.target.files?.[0];
+      if (!file || !pendingUploadTarget) return;
+      const img = new Image();
+      img.onload = () => {
+        AJI.Assets.computeTrim(img, !(pendingUploadTarget.type === 'common' && pendingUploadTarget.key === 'bg'));
+        if (pendingUploadTarget.type === 'common') AJI.Assets.custom[pendingUploadTarget.key] = img;
+        else AJI.Assets.custom.animals[`${pendingUploadTarget.key}_t${pendingUploadTarget.tier}`] = img;
+        AJI.Assets.notify(); buildAssetModalUI();
+      };
+      img.src = URL.createObjectURL(file);
+    });
+
+    AJI.Assets.onChange(() => { renderBench(); updateInspector(); });
+    window.addEventListener('resize', () => computeLayout());
+  }
+
+  function init() {
+    injectBattleUiCSS(); relocateBossHudToTopDock();
+    canvas = document.getElementById('battle-canvas'); ctx = canvas ? canvas.getContext('2d') : null;
+    mapContainer = document.getElementById('map-container'); dragGhost = document.getElementById('drag-ghost'); fileInput = document.getElementById('hidden-file-input');
+    bindEvents();
+    startStage(AJI.Save.data.selectedChapter || 1, AJI.Save.data.selectedStage || 1, true);
+    if (!loopStarted) { loopStarted = true; requestAnimationFrame(gameLoop); }
+  }
+
+  AJI.Battle = {
+    state, init, startStage, updateHUD, renderBench, updateInspector, spawnToBench,
+    showBanner, openAssetModal, openRoguelikeModal,
+    isBenchFull: () => state.bench.every(s => s !== null),
+    addBottomFloatText: (msg, color = '#fde047') => addFloatingText(mapW * 0.5, mapH * 0.90, msg, color, 13),
+    setModalPause: (isOpen) => { state.modalPaused = isOpen; if (isOpen) state.paused = true; else if (!state.gameOver && !state.victory && !state.rlOpen && !state.detailOpen) setPaused(false); }
+  };
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => init());
+  else init();
+})();
+// End of battle.js
