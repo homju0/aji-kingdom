@@ -1,1659 +1,1417 @@
-// [Clean Build] 《아지왕국 원정대》 lobby.js
+// [Clean Build] 《아지왕국 원정대》 battle.js
 /* ============================================================================
-   《아지왕국 원정대》 lobby.js (v4 · 가시성 전면 개편 + 경량화 + tuner.js 연동)
-   - [로비 무대]: 커진 출격 버튼(66px)·하단 메뉴(78px)에 맞춰 아지·마차 중앙 최적 배치 & 대비 강화
-   - [편성·아지·앨범·쇼케이스]: 모든 인라인 글씨·아이콘·버튼 크기 상향으로 시인성 극대화
-   - [좌표 미세조정]: tuner.js 연동 (◀▶ 15종 연속 이동 + 9종 테마 실시간 미리보기)
+   《아지왕국 원정대》 battle.js (v4 · 5종 몬스터 + 가시성 개편 + 마차 접지 보정)
    ============================================================================ */
 (() => {
   'use strict';
 
   const AJI = (window.AJI = window.AJI || {});
 
-  const TEST_COIN = 999999;
-  const TEST_GEM = 999999;
-  const TEST_STAMP = 500;
+  const playSfx = (name, opts) => AJI.Sound?.play?.(name, opts);
+  const getLockedTileImg = () => AJI.Assets?.custom?.tile_locked || AJI.Assets?.getCommon?.('tile_locked') || null;
+  const getCarriageImg = () => AJI.Assets?.custom?.aji_carriage || AJI.Assets?.getCommon?.('aji_carriage') || null;
+  const getJellyProjImg = () => AJI.Assets?.custom?.proj_jelly || AJI.Assets?.getCommon?.('proj_jelly') || null;
 
-  const AJI_SPEECHES = [
-    '멍! 오늘도 출격 준비 완료! 🐾',
-    '쓰다듬어줘서 행복해멍! 💕',
-    '무한의 태엽은 내가 지킨다멍! ⚙️',
-    '단풍 낙엽 밟으러 가자멍! 🍁',
-    '밧줄 터그 놀이 한 판 하자멍! 🪢',
-    '간식 챙겼지멍? 뼈다귀 최고! 🦴',
-    '동료들아, 나만 믿고 따라와멍! 👑'
-  ];
-
-  // data.js에 promoteAjiCostume이 누락되어 있어도 안전하게 작동하도록 보강
-  function ensureAjiPromoteHelper() {
-    if (!AJI.Costume || typeof AJI.Costume.promoteAjiCostume === 'function') return;
-    AJI.Costume.promoteAjiCostume = function (theme, rarity) {
-      const d = AJI.Save.data;
-      const meta = this.getRarityMeta(rarity);
-      if (!meta.nextRarity) return { ok: false, reason: '이미 최고 등급(전설)입니다.' };
-      if ((d.ajiCoin || 0) < meta.promoteCost) {
-        return { ok: false, reason: `아지코인이 부족합니다 (🪙${meta.promoteCost.toLocaleString()} 필요).` };
-      }
-      const oldKey = this.makeAjiKey(theme, rarity);
-      const item = d.ownedAjiCostumes[oldKey];
-      if (!item || item.level < 10) return { ok: false, reason: 'Lv.10 달성 후 상위 승급이 가능합니다.' };
-
-      d.ajiCoin -= meta.promoteCost;
-      const leftover = item.extra || 0;
-      if (leftover > 0) {
-        d.ownedAjiCostumes[oldKey] = { level: 1, exp: 0, extra: 0 };
-        if (leftover > 1) this.applyCopies(d.ownedAjiCostumes[oldKey], leftover - 1);
-      } else {
-        delete d.ownedAjiCostumes[oldKey];
-      }
-
-      const nextRarity = meta.nextRarity;
-      const grantRes = this.grantAjiCostume(theme, nextRarity, 1);
-      const eq = d.equippedAjiCostume;
-      if (eq && eq.theme === theme && eq.rarity === rarity) {
-        d.equippedAjiCostume = { theme, rarity: nextRarity };
-      }
-      AJI.Save.save();
-      if (AJI.Assets?.notify) AJI.Assets.notify();
-      return { ok: true, nextRarity, grantRes };
+  function getMobSpecSafe(kind) {
+    if (AJI.getMobTypeSpec) return AJI.getMobTypeSpec(kind);
+    return {
+      id: kind || 'goblin', name: '태엽 고블린', imgKey: 'mob_goblin', fallbackKey: 'mob_normal',
+      hpMult: 1, spdMult: 1, defAdd: 0, ccResist: 0, sizeMult: 1, goldBonus: 0,
+      color: '#4ade80', ringColor: 'rgba(239, 68, 68, 0.8)'
     };
   }
 
-  function playSfx(name, opts) {
-    if (AJI.Sound && typeof AJI.Sound.play === 'function') AJI.Sound.play(name, opts);
+  function getMobImgSafe(kind) {
+    if (AJI.Assets?.getMob) return AJI.Assets.getMob(kind);
+    const spec = getMobSpecSafe(kind);
+    return AJI.Assets?.getCommon?.(spec.imgKey) || AJI.Assets?.getCommon?.(spec.fallbackKey) || null;
   }
 
-  function uiIcon(key, fallbackEmoji, sizePx = 16) {
-    if (AJI.Assets && typeof AJI.Assets.iconHtml === 'function') {
-      return AJI.Assets.iconHtml(key, fallbackEmoji, sizePx);
-    }
-    return fallbackEmoji;
-  }
+  const WAVE_DURATION = 18;
+  const SKIP_UNLOCK_SEC = 5;
+  const RL_REROLL_COST = 20;
+  const DRAG_THRESHOLD_PX = 6;
 
-  function formatShortNum(val) {
-    const n = Math.floor(Number(val) || 0);
-    if (n >= 100000000) {
-      const v = Math.floor(n / 10000000) / 10;
-      return `${v % 1 === 0 ? v.toFixed(0) : v.toFixed(1)}억`;
-    }
-    if (n >= 1000000) return `${Math.floor(n / 10000).toLocaleString()}만`;
-    if (n >= 10000) {
-      const v = Math.floor(n / 1000) / 10;
-      return `${v % 1 === 0 ? v.toFixed(0) : v.toFixed(1)}만`;
-    }
-    return n.toLocaleString();
-  }
+  const PATH_NORM = [
+    { x: 0.085, y: 0.080 },
+    { x: 0.915, y: 0.080 },
+    { x: 0.915, y: 0.500 },
+    { x: 0.085, y: 0.500 },
+    { x: 0.085, y: 0.910 },
+    { x: 0.905, y: 0.910 }
+  ];
 
-  function showToast(msg) {
-    let el = document.getElementById('lobby-toast');
-    if (!el) {
-      const shell = document.getElementById('game-shell') || document.body;
-      el = document.createElement('div');
-      el.id = 'lobby-toast';
-      shell.appendChild(el);
-    }
-    el.textContent = msg;
-    el.classList.add('show');
-    clearTimeout(el._t);
-    el._t = setTimeout(() => el.classList.remove('show'), 2400);
-  }
+  let uidCounter = 1;
 
-  function createAjiPreviewCanvas(px = 104, specificThemeId = null) {
-    if (AJI.Shop && typeof AJI.Shop.createAjiPreviewCanvas === 'function') {
-      return AJI.Shop.createAjiPreviewCanvas(px, specificThemeId);
-    }
-    const dpr = Math.max(window.devicePixelRatio || 1, 2.5);
-    const realPx = Math.min(300, Math.max(160, Math.round(px * dpr)));
-    const c = document.createElement('canvas');
-    c.width = realPx;
-    c.height = realPx;
-    const g = c.getContext('2d');
-    g.imageSmoothingEnabled = true;
-    g.imageSmoothingQuality = 'high';
-
-    let img = null;
-    if (specificThemeId && AJI.Assets?.folder?.ajiCostumes) {
-      img = AJI.Assets.folder.ajiCostumes[specificThemeId] || null;
-    }
-    if (!img && !specificThemeId && AJI.Assets) img = AJI.Assets.getAji();
-
-    if (img && AJI.Sprites?.drawImageFit) {
-      const pad = Math.round(realPx * 0.03);
-      AJI.Sprites.drawImageFit(g, img, pad, pad, realPx - pad * 2, realPx - pad * 2, true);
-      return c;
-    }
-    if (!specificThemeId && AJI.Sprites?.drawDefaultAji) {
-      g.translate(realPx / 2, realPx * 0.92);
-      AJI.Sprites.drawDefaultAji(g, realPx * 0.85);
-      return c;
-    }
-    return null;
-  }
-
-  function ensureTestAccountCurrencies() {
-    if (!AJI.Save || !AJI.Save.data) return;
-    const d = AJI.Save.data;
-    if (!d.testRichGranted) {
-      d.ajiCoin = Math.max(d.ajiCoin || 0, TEST_COIN);
-      d.gem = Math.max(d.gem || 0, TEST_GEM);
-      d.stamp = Math.max(d.stamp || 0, TEST_STAMP);
-      d.testRichGranted = true;
-      AJI.Save.save();
-    }
-  }
-
-  function buildSetSummaryHTML() {
-    const sum = AJI.Costume.getEquippedSetSummary();
-    const topProg = sum.themeProgress.slice(0, 3)
-      .map(p => `${p.icon}${p.name} ${p.count}파츠`)
-      .join(' · ');
-
-    const maxThemeCnt = sum.themeProgress.length > 0 ? sum.themeProgress[0].count : 0;
-    const tierPills = AJI.COSTUME_SET_TIERS.map(t => {
-      const on = maxThemeCnt >= t.count;
-      return `<span class="set-tier-pill${on ? ' on' : ''}">${t.label} (${t.desc})</span>`;
-    }).join('');
-
-    return `
-      <div class="set-summary-box">
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
-          <strong style="color:#9a4a08;">✨ 22파츠 세트 효과 (${sum.totalEquipped}/22)</strong>
-          <strong style="color:#15803d;">공+${Math.round((sum.totalPartsAtkPct + sum.setDmgPct) * 100)}% · 속+${Math.round(sum.setSpdPct * 100)}%</strong>
-        </div>
-        <div style="font-size:12.5px; color:#5c3518;">
-          ${sum.activeSets.length
-            ? `<strong style="color:#15803d;">발동 중:</strong> ${sum.activeSets.join(' / ')}`
-            : (topProg ? `현재 착용: ${topProg} (동일 테마 4파츠부터 발동)` : '착용한 코스튬이 없습니다 (아지 1 + 출전 7×3 = 22파츠)')}
-        </div>
-        <div class="set-tier-pills">${tierPills}</div>
-      </div>
+  function injectBattleUiCSS() {
+    const old = document.getElementById('aji-battle-ui-patch-css');
+    if (old) old.remove();
+    const style = document.createElement('style');
+    style.id = 'aji-battle-ui-patch-css';
+    style.textContent = `
+      #boss-hud.docked-bar{position:static!important;top:auto!important;left:auto!important;transform:none!important;width:100%!important;border-radius:0!important;border:none!important;border-bottom:2.5px solid #f87171!important;background:linear-gradient(180deg,#5c1e24 0%,#3b1216 100%)!important;padding:4px 10px 5px!important;gap:3px!important;flex-shrink:0!important;box-shadow:0 2px 8px rgba(0,0,0,0.45)!important;pointer-events:none!important;z-index:19!important;}
+      #boss-hud.docked-bar.final-boss{border-bottom-color:#facc15!important;background:linear-gradient(180deg,#521f68 0%,#321042 100%)!important;}
+      #boss-hud.docked-bar .boss-hud-top{font-size:12px!important;line-height:1.15!important;}
+      #boss-hud.docked-bar .boss-hp-track{height:15px!important;}
+      .insp-left.clickable{cursor:pointer;border-radius:8px;padding:1px 4px 1px 1px;transition:background 0.12s;}
+      .insp-left.clickable:active{background:rgba(255,224,102,0.18);}
+      .insp-detail-chip{display:inline-flex;align-items:center;justify-content:center;font-size:10.5px;padding:1.5px 7px;border-radius:99px;background:rgba(14,165,233,0.32);color:#bae6fd;border:1.2px solid rgba(125,211,252,0.78);flex-shrink:0;}
+      .insp-compact-stats{font-size:13px;color:#ffefd2;white-space:nowrap;display:flex;align-items:center;gap:9px;}
+      .ud-hero{display:flex;align-items:center;gap:10px;background:rgba(42,22,10,0.78);border:2px solid rgba(250,204,21,0.6);border-radius:14px;padding:11px;}
+      .ud-thumb{width:86px;height:86px;border-radius:12px;background:radial-gradient(circle at 50% 45%,#fff9eb,#e8ca94);border:2.5px solid #ffd85c;display:flex;align-items:center;justify-content:center;flex-shrink:0;overflow:hidden;}
+      .ud-thumb canvas{width:98%;height:98%;object-fit:contain;display:block;}
+      .ud-stat-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:7px;}
+      .ud-stat-box{background:#fff8e8;border:1.5px solid #dba862;border-radius:10px;padding:8px 10px;display:flex;justify-content:space-between;align-items:center;font-size:13px;color:#3b1d0b;}
+      .ud-evo-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;}
+      .ud-evo-item{background:rgba(42,22,10,0.62);border:1.5px solid rgba(240,190,96,0.4);border-radius:10px;padding:7px 4px;text-align:center;font-size:11.5px;color:#f3dcc0;}
+      .ud-evo-item.current{border-color:#fde047;background:rgba(217,119,6,0.4);color:#fff5b8;}
+      .ud-desc-box{background:#fff8e8;border:1.5px solid #dba862;border-left:4px solid #0ea5e9;border-radius:10px;padding:10px 12px;font-size:13px;color:#3b1d0b;line-height:1.48;}
     `;
+    document.head.appendChild(style);
   }
 
-  /* ==========================================================================
-     1. 풀스크린 살아 움직이는 아지 무대 (커진 출격 버튼·하단 메뉴에 맞춘 중앙 배치)
-     ========================================================================== */
-  function drawFourPointStar(g, x, y, r, color, alpha) {
-    g.save();
-    g.globalAlpha = alpha;
-    g.fillStyle = color;
-    g.translate(x, y);
-    g.beginPath();
-    for (let i = 0; i < 8; i++) {
-      const ang = (Math.PI * i) / 4;
-      const rad = i % 2 === 0 ? r : r * 0.34;
-      const px = Math.cos(ang) * rad;
-      const py = Math.sin(ang) * rad;
-      if (i === 0) g.moveTo(px, py);
-      else g.lineTo(px, py);
-    }
-    g.closePath();
-    g.fill();
-    g.restore();
+  function createEmptyRlMods() {
+    return {
+      spinDiscount: 0, allDmgPct: 0, allSpdPct: 0, allRangeAdd: 0, waveGold: 0,
+      killBonusCh: 0, enemySlowPct: 0, ajiGoldCh: 0, enemyDefDown: 0, ajiDmgAdd: 0,
+      ajiDmgMult: 1.0, physPenPct: 0, magicPenPct: 0, sellBonusPct: 0, focusBoost: 0,
+      extraTarget: 0, critChance: 0, synergyPct: 0, enemyHpDown: 0, flexMerge: false,
+      bingoLvUp: 0, executePct: 0, frostWave: false, aceBoost: 0, focusLevels: {}, pickedNames: []
+    };
   }
 
-  const AjiHubStage = {
-    rafId: null,
-    canvas: null,
-    ctx: null,
-    lastTs: 0,
-    time: 0,
-    xNorm: 0.42,
-    targetXNorm: 0.42,
-    facing: 1,
-    action: 'idle',
-    actionTimer: 2.2,
-    actionDur: 2.2,
-    particles: [],
-    ambientPetals: [],
-    auraSparks: [],
-    speechIdx: 0,
+  function makeUnit(animalId, level = 1) {
+    return {
+      uid: uidCounter++, animalId, level: Math.min(10, Math.max(1, level)),
+      cooldown: 0, recoil: 0, lungeX: 0, lungeY: 0, popAnim: 1.0,
+      stunTimer: 0, frenzyTimer: 0, bobOffset: Math.random() * Math.PI * 2
+    };
+  }
 
-    initAmbient() {
-      this.ambientPetals = [];
-      for (let i = 0; i < 16; i++) {
-        this.ambientPetals.push({
-          x: Math.random(), y: Math.random(), r: 2.5 + Math.random() * 3.5,
-          spdY: 0.025 + Math.random() * 0.035, phase: Math.random() * Math.PI * 2,
-          color: i % 3 === 0 ? '#ffe066' : (i % 3 === 1 ? '#ffb3d9' : '#ffffff')
-        });
-      }
-      this.auraSparks = [];
-      for (let i = 0; i < 12; i++) {
-        this.auraSparks.push({
-          phase: (Math.PI * 2 * i) / 12, radius: 0.32 + (i % 3) * 0.12,
-          heightOff: Math.random(), speed: 0.65 + (i % 4) * 0.22, size: 4.5 + (i % 3) * 2.2
-        });
-      }
+  const state = {
+    chapter: 1, stage: 1, stageCfg: null,
+    deck: [...(AJI.DEFAULT_DECK_7 || ['bear', 'rabbit', 'fox', 'snake', 'cat', 'hedgehog', 'eagle'])],
+    gold: 120, ajiHp: 100, ajiMaxHp: 100, ajiShield: 0, ajiCooldown: 0, ajiRecoil: 0, portalPulse: 0,
+    buffs: {
+      atk: { cost: 30, dur: 8, maxCd: 20, active: 0, cd: 0 },
+      spd: { cost: 30, dur: 8, maxCd: 20, active: 0, cd: 0 }
     },
-
-    spawnTapParticles(px, py) {
-      const icons = ['💕', '🐾', '✨', '⭐'];
-      for (let i = 0; i < 7; i++) {
-        const ang = -Math.PI * 0.15 - Math.random() * Math.PI * 0.7;
-        const spd = 54 + Math.random() * 72;
-        this.particles.push({
-          x: px + (Math.random() - 0.5) * 40, y: py - 28 + (Math.random() - 0.5) * 24,
-          vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 22,
-          icon: icons[i % icons.length], size: 18 + Math.random() * 8, life: 1.0, maxLife: 1.0
-        });
-      }
-    },
-
-    triggerPetReaction() {
-      const reacts = ['hop', 'spin', 'wiggle'];
-      const pick = reacts[Math.floor(Math.random() * reacts.length)];
-      this.action = pick;
-      this.actionDur = pick === 'spin' ? 0.75 : (pick === 'hop' ? 0.92 : 1.05);
-      this.actionTimer = this.actionDur;
-      playSfx(pick === 'spin' ? 'upgrade' : 'jelly');
-
-      if (this.canvas) {
-        const rect = this.canvas.getBoundingClientRect();
-        this.spawnTapParticles(rect.width * this.xNorm, rect.height * 0.56);
-      }
-      const spEl = document.getElementById('hub-aji-speech');
-      if (spEl) {
-        spEl.textContent = AJI_SPEECHES[this.speechIdx % AJI_SPEECHES.length];
-        this.speechIdx++;
-        spEl.classList.add('show');
-        clearTimeout(spEl._t);
-        spEl._t = setTimeout(() => spEl.classList.remove('show'), 2300);
-      }
-    },
-
-    pickNextAutoAction() {
-      const r = Math.random();
-      if (r < 0.45) {
-        this.action = 'walk';
-        this.targetXNorm = 0.24 + Math.random() * 0.38;
-        if (Math.abs(this.targetXNorm - this.xNorm) < 0.11) {
-          this.targetXNorm = this.xNorm < 0.43 ? 0.58 : 0.26;
-        }
-        this.facing = this.targetXNorm >= this.xNorm ? 1 : -1;
-        this.actionDur = 2.6;
-        this.actionTimer = 2.6;
-      } else if (r < 0.65) {
-        this.action = 'hop'; this.actionDur = 0.95; this.actionTimer = 0.95;
-      } else if (r < 0.80) {
-        this.action = 'wiggle'; this.actionDur = 1.1; this.actionTimer = 1.1;
-      } else {
-        this.action = 'idle'; this.actionDur = 2.4 + Math.random() * 1.4; this.actionTimer = this.actionDur;
-      }
-    },
-
-    start(canvasEl) {
-      this.stop();
-      this.canvas = canvasEl;
-      this.ctx = canvasEl ? canvasEl.getContext('2d') : null;
-      if (!this.canvas || !this.ctx) return;
-      if (this.ambientPetals.length === 0) this.initAmbient();
-      this.lastTs = 0;
-
-      const tick = (ts) => {
-        if (!this.canvas || !document.body.contains(this.canvas)) { this.stop(); return; }
-        if (!this.lastTs) this.lastTs = ts;
-        const dt = Math.min(0.05, (ts - this.lastTs) / 1000);
-        this.lastTs = ts;
-        this.update(dt);
-        this.render();
-        this.rafId = requestAnimationFrame(tick);
-      };
-      this.rafId = requestAnimationFrame(tick);
-    },
-
-    stop() {
-      if (this.rafId) { cancelAnimationFrame(this.rafId); this.rafId = null; }
-    },
-
-    update(dt) {
-      this.time += dt;
-      this.actionTimer -= dt;
-      if (this.action === 'walk') {
-        const dx = this.targetXNorm - this.xNorm;
-        const step = 0.20 * dt;
-        if (Math.abs(dx) <= step) {
-          this.xNorm = this.targetXNorm;
-          this.action = 'idle'; this.actionDur = 2.0; this.actionTimer = 2.0;
-        } else {
-          this.xNorm += Math.sign(dx) * step;
-          this.facing = dx >= 0 ? 1 : -1;
-        }
-      } else if (this.actionTimer <= 0) {
-        this.pickNextAutoAction();
-      }
-
-      for (const p of this.ambientPetals) {
-        p.y += p.spdY * dt;
-        if (p.y > 1.05) { p.y = -0.05; p.x = Math.random(); }
-      }
-      for (let i = this.particles.length - 1; i >= 0; i--) {
-        const pt = this.particles[i];
-        pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vy += 42 * dt; pt.life -= dt;
-        if (pt.life <= 0) this.particles.splice(i, 1);
-      }
-    },
-
-    drawAjiRarityBackAura(g, ax, centerY, ajiSz, ajiInfo) {
-      if (!ajiInfo || ajiInfo.rarity === 'common') return;
-      const rar = ajiInfo.rarity;
-      const pulse = 0.5 + 0.5 * Math.sin(this.time * 3.4);
-
-      if (rar === 'legendary') {
-        const glowR = ajiSz * (0.76 + pulse * 0.08);
-        const grad = g.createRadialGradient(ax, centerY, ajiSz * 0.12, ax, centerY, glowR);
-        grad.addColorStop(0, 'rgba(255, 250, 200, 0.72)');
-        grad.addColorStop(0.45, 'rgba(250, 204, 21, 0.42)');
-        grad.addColorStop(1, 'rgba(250, 204, 21, 0)');
-        g.fillStyle = grad;
-        g.beginPath(); g.arc(ax, centerY, glowR, 0, Math.PI * 2); g.fill();
-
-        g.save();
-        g.translate(ax, centerY);
-        g.rotate(this.time * 0.45);
-        for (let i = 0; i < 8; i++) {
-          g.rotate(Math.PI / 4);
-          g.fillStyle = 'rgba(255, 245, 175, 0.22)';
-          g.beginPath(); g.moveTo(0, 0);
-          g.lineTo(-ajiSz * 0.07, -glowR * 0.95);
-          g.lineTo(ajiSz * 0.07, -glowR * 0.95);
-          g.closePath(); g.fill();
-        }
-        g.restore();
-      } else if (rar === 'epic') {
-        const glowR = ajiSz * (0.68 + pulse * 0.07);
-        const grad = g.createRadialGradient(ax, centerY, ajiSz * 0.1, ax, centerY, glowR);
-        grad.addColorStop(0, 'rgba(245, 208, 254, 0.62)');
-        grad.addColorStop(0.5, 'rgba(168, 85, 247, 0.34)');
-        grad.addColorStop(1, 'rgba(168, 85, 247, 0)');
-        g.fillStyle = grad;
-        g.beginPath(); g.arc(ax, centerY, glowR, 0, Math.PI * 2); g.fill();
-      } else if (rar === 'rare') {
-        const glowR = ajiSz * (0.58 + pulse * 0.05);
-        const grad = g.createRadialGradient(ax, centerY, ajiSz * 0.1, ax, centerY, glowR);
-        grad.addColorStop(0, 'rgba(186, 230, 253, 0.42)');
-        grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
-        g.fillStyle = grad;
-        g.beginPath(); g.arc(ax, centerY, glowR, 0, Math.PI * 2); g.fill();
-      }
-    },
-
-    drawAjiRarityFrontSparks(g, ax, baseFootY, ajiSz, ajiInfo) {
-      if (!ajiInfo || (ajiInfo.rarity !== 'epic' && ajiInfo.rarity !== 'legendary')) return;
-      const isLeg = ajiInfo.rarity === 'legendary';
-      const count = isLeg ? 10 : 6;
-      for (let i = 0; i < count; i++) {
-        const sp = this.auraSparks[i];
-        const prog = (this.time * sp.speed * 0.45 + sp.heightOff) % 1;
-        const ang = sp.phase + this.time * (isLeg ? 1.25 : 0.9);
-        const sx = ax + Math.cos(ang) * ajiSz * sp.radius;
-        const sy = baseFootY - ajiSz * 0.10 - prog * ajiSz * 0.92;
-        const alpha = Math.sin(prog * Math.PI) * (isLeg ? 0.95 : 0.8);
-        const col = isLeg ? (i % 2 === 0 ? '#fef08a' : '#ffffff') : (i % 2 === 0 ? '#e879f9' : '#f5d0fe');
-        drawFourPointStar(g, sx, sy, sp.size * (isLeg ? 1.15 : 0.92), col, alpha);
-      }
-    },
-
-    render() {
-      const c = this.canvas;
-      const g = this.ctx;
-      const rect = c.getBoundingClientRect();
-      if (rect.width < 20 || rect.height < 20) return;
-
-      const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-      const w = rect.width;
-      const h = rect.height;
-      const rw = Math.round(w * dpr);
-      const rh = Math.round(h * dpr);
-      if (c.width !== rw || c.height !== rh) { c.width = rw; c.height = rh; }
-
-      g.save();
-      g.scale(dpr, dpr);
-      g.imageSmoothingEnabled = true;
-      g.imageSmoothingQuality = 'high';
-
-      const ch = AJI.Save.data.selectedChapter || 1;
-      const bgImg = AJI.Assets?.getBg?.(ch);
-      if (bgImg) {
-        const sc = Math.max(w / (bgImg.naturalWidth || w), h / (bgImg.naturalHeight || h));
-        const dw = (bgImg.naturalWidth || w) * sc;
-        const dh = (bgImg.naturalHeight || h) * sc;
-        g.drawImage(bgImg, (w - dw) * 0.5, (h - dh) * 0.5, dw, dh);
-      } else {
-        const chData = AJI.CHAPTERS[ch - 1];
-        const cols = (chData && chData.bgColor) || ['#2d5236', '#1d3626'];
-        const bgGrad = g.createLinearGradient(0, 0, 0, h);
-        bgGrad.addColorStop(0, cols[0]); bgGrad.addColorStop(1, cols[1]);
-        g.fillStyle = bgGrad; g.fillRect(0, 0, w, h);
-      }
-
-      // 상단 타이틀·하단 출격 버튼 뒤 대비를 눌러주는 비네팅
-      const veil = g.createLinearGradient(0, 0, 0, h);
-      veil.addColorStop(0.00, 'rgba(22, 14, 8, 0.70)');
-      veil.addColorStop(0.25, 'rgba(26, 18, 10, 0.28)');
-      veil.addColorStop(0.52, 'rgba(255, 248, 220, 0.04)');
-      veil.addColorStop(0.74, 'rgba(24, 14, 8, 0.30)');
-      veil.addColorStop(1.00, 'rgba(18, 9, 4, 0.80)');
-      g.fillStyle = veil; g.fillRect(0, 0, w, h);
-
-      // 중앙 아지 스포트라이트 햇살
-      const spot = g.createRadialGradient(w * 0.5, h * 0.51, 16, w * 0.5, h * 0.53, w * 0.60);
-      spot.addColorStop(0, 'rgba(255, 248, 206, 0.36)');
-      spot.addColorStop(1, 'rgba(255, 248, 206, 0)');
-      g.fillStyle = spot; g.fillRect(0, 0, w, h);
-
-      // 커진 하단 출격 도크(66px 버튼 + 요약 바)에 가리지 않도록 지면선을 h * 0.695로 최적화
-      const groundY = h * 0.695;
-      const stageGrad = g.createRadialGradient(w * 0.5, groundY, 10, w * 0.5, groundY, w * 0.46);
-      stageGrad.addColorStop(0, 'rgba(255, 247, 214, 0.48)');
-      stageGrad.addColorStop(0.7, 'rgba(255, 236, 178, 0.24)');
-      stageGrad.addColorStop(1, 'rgba(255, 236, 178, 0)');
-      g.fillStyle = stageGrad;
-      g.beginPath(); g.ellipse(w * 0.5, groundY, w * 0.46, h * 0.08, 0, 0, Math.PI * 2); g.fill();
-
-      // 마법 마차 (우측 뒤편)
-      const carriageImg = AJI.Assets?.getCommon?.('aji_carriage');
-      if (carriageImg) {
-        const cSz = Math.min(w * 0.43, h * 0.32);
-        const cx = w * 0.76;
-        const cy = groundY - 4;
-        const cBob = Math.sin(this.time * 2.6) * 2;
-        g.fillStyle = 'rgba(20, 8, 2, 0.44)';
-        g.beginPath(); g.ellipse(cx, cy + 2, cSz * 0.42, 11, 0, 0, Math.PI * 2); g.fill();
-        if (AJI.Sprites?.drawImageFit) {
-          AJI.Sprites.drawImageFit(g, carriageImg, cx - cSz / 2, cy - cSz + cBob, cSz, cSz, true);
-        }
-      }
-
-      // 아지 대장 본체 + 등급별 오라 이펙트
-      const ajiInfo = AJI.Costume?.getEquippedAjiInfo?.() || null;
-      const ajiImg = AJI.Assets?.getAji?.();
-      const ajiSz = Math.min(w * 0.49, h * 0.37);
-      const ax = w * this.xNorm;
-      const baseFootY = groundY + 6;
-
-      let hopY = 0, scaleX = 1, scaleY = 1, rot = 0;
-      const prog = this.actionDur > 0 ? Math.max(0, Math.min(1, 1 - this.actionTimer / this.actionDur)) : 0;
-
-      if (this.action === 'walk') {
-        const s = Math.sin(this.time * 11);
-        hopY = Math.abs(s) * 11; rot = s * 0.08;
-        scaleX = 1 - Math.abs(s) * 0.04; scaleY = 1 + Math.abs(s) * 0.05;
-      } else if (this.action === 'hop') {
-        const jump = Math.abs(Math.sin(prog * Math.PI * 2));
-        hopY = jump * 28; scaleX = 1 - jump * 0.07; scaleY = 1 + jump * 0.09;
-      } else if (this.action === 'spin') {
-        hopY = Math.sin(prog * Math.PI) * 22;
-        scaleX = Math.cos(prog * Math.PI * 2);
-        if (Math.abs(scaleX) < 0.12) scaleX = scaleX >= 0 ? 0.12 : -0.12;
-        scaleY = 1 + Math.sin(prog * Math.PI) * 0.08;
-      } else if (this.action === 'wiggle') {
-        rot = Math.sin(prog * Math.PI * 6) * 0.15;
-        scaleX = 1 + Math.sin(prog * Math.PI * 6) * 0.05;
-        scaleY = 1 - Math.sin(prog * Math.PI * 6) * 0.04;
-      } else {
-        const br = Math.sin(this.time * 3.8);
-        scaleX = 1 - br * 0.032; scaleY = 1 + br * 0.038;
-        rot = Math.sin(this.time * 1.9) * 0.025;
-      }
-
-      this.drawAjiRarityBackAura(g, ax, baseFootY - hopY - ajiSz * 0.48, ajiSz, ajiInfo);
-
-      // 고대비 접지 그림자 & 바닥 링
-      const shadowScale = Math.max(0.62, 1 - hopY / 95);
-      g.fillStyle = 'rgba(20, 8, 2, 0.50)';
-      g.beginPath(); g.ellipse(ax, baseFootY, ajiSz * 0.32 * shadowScale, 11 * shadowScale, 0, 0, Math.PI * 2); g.fill();
-      g.strokeStyle = 'rgba(255, 224, 102, 0.62)';
-      g.lineWidth = 2;
-      g.beginPath(); g.ellipse(ax, baseFootY, ajiSz * 0.35 * shadowScale, 12.5 * shadowScale, 0, 0, Math.PI * 2); g.stroke();
-
-      g.save();
-      g.translate(ax, baseFootY - hopY);
-      g.rotate(rot);
-      g.scale(scaleX * this.facing, scaleY);
-      if (ajiImg && AJI.Sprites?.drawImageFit) {
-        AJI.Sprites.drawImageFit(g, ajiImg, -ajiSz / 2, -ajiSz, ajiSz, ajiSz, true);
-      } else if (AJI.Sprites?.drawDefaultAji) {
-        AJI.Sprites.drawDefaultAji(g, ajiSz * 0.85);
-      }
-      g.restore();
-
-      this.drawAjiRarityFrontSparks(g, ax, baseFootY - hopY, ajiSz, ajiInfo);
-
-      for (const p of this.ambientPetals) {
-        const px = p.x * w + Math.sin(this.time * 1.8 + p.phase) * 14;
-        const py = p.y * h;
-        g.save(); g.globalAlpha = 0.62; g.fillStyle = p.color;
-        g.beginPath(); g.arc(px, py, p.r, 0, Math.PI * 2); g.fill(); g.restore();
-      }
-      for (const pt of this.particles) {
-        const a = Math.max(0, pt.life / pt.maxLife);
-        g.save(); g.globalAlpha = a; g.font = `${Math.round(pt.size)}px sans-serif`;
-        g.textAlign = 'center'; g.fillText(pt.icon, pt.x, pt.y); g.restore();
-      }
-      g.restore();
-    }
+    lockedCells: new Array(30).fill(false), unlockCount: 0,
+    wave: 1, maxWaves: 30, waveTimer: WAVE_DURATION, waveElapsed: 0, frostTimer: 15, speedMult: 1,
+    paused: false, modalPaused: false, rlOpen: false, detailOpen: false, gameOver: false, victory: false,
+    time: 0, shakeTime: 0, shakeMag: 0, hitstopTimer: 0,
+    grid: new Array(30).fill(null), bench: new Array(8).fill(null),
+    enemies: [], spawnQueue: [], projectiles: [], hazards: [],
+    particles: [], hitEffects: [], floatingTexts: [], lightPillars: [], shockwaves: [],
+    boss: null, rlMods: createEmptyRlMods(), rlCurrentRarity: 'common', rlCurrentChoices: [],
+    selected: null
   };
 
-  /* ==========================================================================
-     2. LOBBY 메인 컨트롤러
-     ========================================================================== */
-  const Lobby = {
-    currentTab: 'stage',
-    teamListTab: 'animals',
-    teamEditMode: false,
-    selectedDeckSlot: 0,
+  let canvas = null, ctx = null, mapContainer = null, dragGhost = null, fileInput = null;
+  let mapW = 360, mapH = 380, dpr = 1;
+  let cellRects = [], pathPoints = [], pathSegments = [], totalPathLen = 1;
+  let ajiPos = { x: 0, y: 0 }, bossPos = { x: 180, y: 190 };
+  const benchSlotEls = [];
+  let pendingUploadTarget = null, loopStarted = false, lastTs = 0;
 
-    detailAnimalId: null,
-    detailTab: 'info',
-    detailPart: 'head',
-    detailTier: 1,
+  const dragState = {
+    pressing: false, active: false, activePointerId: null, pointerType: 'mouse',
+    sourceZone: null, sourceIndex: -1, lockedTapIndex: -1, unit: null,
+    startX: 0, startY: 0, hoverZone: null, hoverIndex: -1,
+    cachedCanvasRect: null, cachedBenchRects: []
+  };
 
-    tunerOpen: false,
-    tunerTheme: 'suit',
-    tunerMode: 'animal',
+  // --- 레이아웃 & 마차 지면 접지 계산 ---
+  function relocateBossHudToTopDock() {
+    const topHud = document.getElementById('top-hud');
+    const bossHud = document.getElementById('boss-hud');
+    if (topHud && bossHud && bossHud.parentElement !== topHud.parentElement) {
+      topHud.insertAdjacentElement('afterend', bossHud);
+    }
+    if (bossHud) bossHud.classList.add('docked-bar');
+  }
 
-    stageModalCh: 1,
+  function computeLayout() {
+    if (!mapContainer || !canvas) return;
+    const rect = mapContainer.getBoundingClientRect();
+    if (rect.width < 10 || rect.height < 10) return;
 
-    showToast,
+    dpr = Math.min(window.devicePixelRatio || 1, 3);
+    mapW = rect.width; mapH = rect.height;
+    canvas.width = Math.round(mapW * dpr); canvas.height = Math.round(mapH * dpr);
 
-    isVisible() {
-      const sl = document.getElementById('screen-lobby');
-      return Boolean(sl && sl.classList.contains('active'));
-    },
+    pathPoints = PATH_NORM.map(p => ({ x: p.x * mapW, y: p.y * mapH }));
+    pathSegments = []; totalPathLen = 0;
+    for (let i = 0; i < pathPoints.length - 1; i++) {
+      const a = pathPoints[i], b = pathPoints[i + 1];
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      pathSegments.push({ a, b, len, startDist: totalPathLen });
+      totalPathLen += len;
+    }
 
-    updateCurrencies() {
-      const d = AJI.Save.data;
-      const coinVal = Math.floor(d.ajiCoin || 0);
-      const gemVal = Math.floor(d.gem || 0);
-      const coinEl = document.getElementById('lobby-aji-coin');
-      const gemEl = document.getElementById('lobby-gem');
-      if (coinEl) {
-        coinEl.textContent = formatShortNum(coinVal);
-        coinEl.parentElement.title = `아지코인: ${coinVal.toLocaleString()}`;
+    ajiPos = { x: pathPoints[pathPoints.length - 1].x, y: pathPoints[pathPoints.length - 1].y };
+    bossPos = { x: mapW * 0.50, y: mapH * 0.50 };
+
+    cellRects = [];
+    const cellW = (0.78 * mapW) / 5;
+    const cellH = (0.305 * mapH) / 3;
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 5; c++) {
+        const x = 0.085 * mapW + c * cellW, y = 0.142 * mapH + r * cellH;
+        cellRects.push({ x, y, w: cellW, h: cellH, cx: x + cellW / 2, cy: y + cellH / 2 });
       }
-      if (gemEl) {
-        gemEl.textContent = formatShortNum(gemVal);
-        gemEl.parentElement.title = `보석: ${gemVal.toLocaleString()}`;
+    }
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 5; c++) {
+        const x = 0.135 * mapW + c * cellW, y = 0.548 * mapH + r * cellH;
+        cellRects.push({ x, y, w: cellW, h: cellH, cx: x + cellW / 2, cy: y + cellH / 2 });
       }
-    },
+    }
+  }
 
-    syncSoundButton() {
-      const btn = document.getElementById('btn-lobby-sound');
-      if (!btn || !AJI.Sound) return;
-      const on = AJI.Sound.enabled;
-      btn.textContent = on ? '🔊' : '🔇';
-      btn.classList.toggle('muted', !on);
-    },
-
-    open(tabName = null) {
-      if (tabName) this.currentTab = tabName;
-      this.closeHeroDetail(true);
-      this.closeStageSelectModal(true);
-
-      const sb = document.getElementById('screen-battle');
-      const sl = document.getElementById('screen-lobby');
-      if (sb) sb.classList.remove('active');
-      if (sl) sl.classList.add('active');
-
-      const overlay = document.getElementById('map-overlay');
-      if (overlay) overlay.classList.remove('visible');
-
-      if (AJI.Battle && AJI.Battle.state) AJI.Battle.state.paused = true;
-      if (AJI.Sound && typeof AJI.Sound.playBgm === 'function') AJI.Sound.playBgm('bgm_lobby');
-
-      document.querySelectorAll('.lobby-tab').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.tab === this.currentTab);
-      });
-
-      this.syncSoundButton();
-      this.updateCurrencies();
-      this.renderTab();
-    },
-
-    launchStage(chapter, stage) {
-      AjiHubStage.stop();
-      this.closeHeroDetail(true);
-      this.closeStageSelectModal(true);
-      if (!AJI.Battle || typeof AJI.Battle.startStage !== 'function') return;
-      playSfx('upgrade');
-      AJI.Battle.startStage(chapter, stage);
-      requestAnimationFrame(() => {
-        window.dispatchEvent(new Event('resize'));
-        if (AJI.Battle.renderBench) AJI.Battle.renderBench();
-        setTimeout(() => window.dispatchEvent(new Event('resize')), 60);
-      });
-    },
-
-    renderTab() {
-      AjiHubStage.stop();
-      this.updateCurrencies();
-      const box = document.getElementById('lobby-content');
-      if (!box) return;
-      box.innerHTML = '';
-      box.classList.toggle('hub-fullbleed', this.currentTab === 'stage');
-
-      if (this.currentTab === 'stage') this.renderStageHubTab(box);
-      else if (this.currentTab === 'team') this.renderTeamTab(box);
-      else if (this.currentTab === 'aji') this.renderAjiTab(box);
-      else if (this.currentTab === 'album') this.renderAlbumTab(box);
-      else if (this.currentTab === 'shop') {
-        if (AJI.Shop && typeof AJI.Shop.renderShopTab === 'function') {
-          AJI.Shop.renderShopTab(box);
-        } else {
-          box.innerHTML = '<div class="lobby-card">상점 모듈(shop.js)을 불러오는 중입니다...</div>';
-        }
+  function getPointOnPath(dist) {
+    const clamped = Math.max(0, Math.min(totalPathLen, dist));
+    for (let i = 0; i < pathSegments.length; i++) {
+      const seg = pathSegments[i];
+      if (clamped <= seg.startDist + seg.len || i === pathSegments.length - 1) {
+        const t = seg.len > 0 ? (clamped - seg.startDist) / seg.len : 0;
+        return { x: seg.a.x + (seg.b.x - seg.a.x) * t, y: seg.a.y + (seg.b.y - seg.a.y) * t };
       }
-    },
+    }
+    return pathPoints[0] || { x: 0, y: 0 };
+  }
 
-    /* ---- TAB 1: 풀스크린 로비 무대 ---- */
-    renderStageHubTab(box) {
-      const d = AJI.Save.data;
-      const ch = d.selectedChapter || 1;
-      const st = d.selectedStage || 1;
-      const chInfo = AJI.CHAPTERS[ch - 1];
-      const stCfg = AJI.getStageConfig(ch, st);
-      const outB = AJI.getOutgameBonuses();
-      const ajiInfo = AJI.Costume?.getEquippedAjiInfo?.() || null;
+  const getCellUnitSize = () => (cellRects.length ? Math.min(cellRects[0].w, cellRects[0].h) : 38);
+  const getRangeUnitPx = () => (cellRects.length ? (cellRects[0].w + cellRects[0].h) * 0.5 : 48);
+  const getTowerRangePx = (aid, lv) => ((AJI.ANIMALS[aid] || AJI.ANIMALS.bear).range[AJI.getTier(lv) - 1] + (state.rlMods.allRangeAdd || 0)) * getRangeUnitPx();
+  const getCellUnlockCost = () => (state.stageCfg ? state.stageCfg.baseUnlockCost : 30) + state.unlockCount * (state.stageCfg ? state.stageCfg.unlockStepCost : 15);
 
-      let dotsHtml = '';
-      for (let s = 1; s <= 8; s++) {
-        const code = `${ch}-${s}`;
-        const cls = 'hub-stage-dot'
-          + (s === st ? ' current' : (d.clearedStages[code] ? ' cleared' : ((s === 4 || s === 8) ? ' boss' : '')));
-        dotsHtml += `<span class="${cls}" title="${code}"></span>`;
-      }
+  function getAjiAndCarriageLayout() {
+    const unitSz = getCellUnitSize();
+    const roadHalfW = Math.max(17, mapW * 0.058) * 0.5;
+    const roadGroundY = Math.min(mapH - 12, ajiPos.y + roadHalfW * 0.96);
+    const ajiSize = Math.max(58, unitSz * 1.76);
+    const hasCarriage = Boolean(getCarriageImg());
 
-      const stageBadgeText = st === 8
-        ? `👑 STAGE ${stCfg.stageCode} · 최종보스`
-        : (st === 4 ? `👹 STAGE ${stCfg.stageCode} · 중간보스` : `⚔️ STAGE ${stCfg.stageCode} · 일반 30W`);
-
-      const ajiCosBadge = ajiInfo
-        ? `<span class="hub-rarity-pill ${ajiInfo.rarity}">${ajiInfo.rarityIcon} ${ajiInfo.rarityLabel} ${ajiInfo.themeName} (+${Math.round(ajiInfo.atkPct * 100)}%)</span>`
-        : `<span class="hub-rarity-pill common">👑 기본 왕실 망토</span>`;
-
-      const fullStage = document.createElement('div');
-      fullStage.className = 'hub-full-stage';
-      fullStage.innerHTML = `
-        <canvas id="hub-aji-canvas"></canvas>
-        <div class="hub-hero-header">
-          <span class="hub-stage-code-chip${stCfg.isBoss ? ' boss' : ''}">${stageBadgeText}</span>
-          <div class="hub-stage-big-title">${ch}. ${chInfo.title}</div>
-          <div class="hub-stage-dots-row">${dotsHtml}</div>
-          <button type="button" class="hub-stage-change-btn" id="btn-hub-change-stage">🗺️ 스테이지 변경 ▾</button>
-        </div>
-        <div class="hub-aji-speech" id="hub-aji-speech">멍! 오늘도 출격 준비 완료! 🐾</div>
-        <div class="hub-bottom-dock" id="hub-bottom-dock">
-          <div class="hub-buff-summary-strip">
-            ${ajiCosBadge}
-            <span>⚔️+${Math.round(outB.allDmgPct * 100)}%</span>
-            <span>⚡+${Math.round(outB.allSpdPct * 100)}%</span>
-          </div>
-          <button type="button" class="lobby-btn-big" id="btn-start-expedition">🚀 ${stCfg.stageCode} 원정 출격하기!</button>
-        </div>
-      `;
-
-      fullStage.querySelector('#btn-hub-change-stage').addEventListener('click', (e) => {
-        e.stopPropagation(); playSfx('click'); this.openStageSelectModal();
-      });
-      fullStage.querySelector('#hub-bottom-dock').addEventListener('click', (e) => e.stopPropagation());
-      fullStage.querySelector('#btn-start-expedition').addEventListener('click', (e) => {
-        e.stopPropagation(); this.launchStage(d.selectedChapter, d.selectedStage);
-      });
-      fullStage.addEventListener('click', () => AjiHubStage.triggerPetReaction());
-
-      box.appendChild(fullStage);
-      const hubCanvas = fullStage.querySelector('#hub-aji-canvas');
-      requestAnimationFrame(() => AjiHubStage.start(hubCanvas));
-    },
-
-    ensureStageSelectModalDOM() {
-      let modal = document.getElementById('stage-select-modal');
-      if (modal) return modal;
-      const shell = document.getElementById('game-shell') || document.body;
-      modal = document.createElement('div');
-      modal.id = 'stage-select-modal';
-      modal.className = 'modal-backdrop';
-      modal.innerHTML = `
-        <div class="modal-card" style="max-height:84%;">
-          <div class="modal-head">
-            <h3>🗺️ 원정 스테이지 선택</h3>
-            <button class="modal-close-x" id="btn-st-modal-x">✕</button>
-          </div>
-          <div class="modal-body" id="st-modal-body"></div>
-          <div class="modal-footer">
-            <div class="slot-modal-actions">
-              <button class="dev-btn primary" id="btn-st-modal-apply" style="flex:1; height:48px; font-size:15.5px;">✅ 선택 완료</button>
-              <button class="dev-btn gold" id="btn-st-modal-go" style="flex:1.25; height:48px; font-size:15.5px;">🚀 바로 출격!</button>
-            </div>
-          </div>
-        </div>
-      `;
-      shell.appendChild(modal);
-      modal.querySelector('#btn-st-modal-x').onclick = () => this.closeStageSelectModal();
-      modal.querySelector('#btn-st-modal-apply').onclick = () => this.closeStageSelectModal();
-      modal.querySelector('#btn-st-modal-go').onclick = () => {
-        this.launchStage(AJI.Save.data.selectedChapter || 1, AJI.Save.data.selectedStage || 1);
+    if (!hasCarriage) {
+      return {
+        hasCarriage: false, ajiSize, ajiX: ajiPos.x - 4, ajiFootY: roadGroundY,
+        carriageSize: 0, carriageX: ajiPos.x, carriageFootY: roadGroundY,
+        hpBarX: ajiPos.x - 4, hpBarY: Math.min(mapH - 7, roadGroundY + 3)
       };
-      modal.addEventListener('click', (e) => { if (e.target === modal) this.closeStageSelectModal(); });
-      return modal;
-    },
+    }
 
-    openStageSelectModal() {
-      const modal = this.ensureStageSelectModalDOM();
-      this.stageModalCh = AJI.Save.data.selectedChapter || 1;
-      this.renderStageSelectModal();
-      modal.classList.add('open');
-    },
+    const carriageSize = Math.max(70, unitSz * 2.08);
+    const carriageX = Math.min(mapW - carriageSize * 0.46 - 2, ajiPos.x + 6);
+    const carriageFootY = roadGroundY;
+    const ajiX = Math.max(mapW * 0.58, carriageX - carriageSize * 0.44);
+    const ajiFootY = roadGroundY + 1;
+    return {
+      hasCarriage: true, ajiSize, ajiX, ajiFootY, carriageSize, carriageX, carriageFootY,
+      hpBarX: (ajiX + carriageX) * 0.5, hpBarY: Math.min(mapH - 7, roadGroundY + 3)
+    };
+  }
 
-    closeStageSelectModal(silent = false) {
-      const modal = document.getElementById('stage-select-modal');
-      if (modal && modal.classList.contains('open')) {
-        if (!silent) playSfx('click');
-        modal.classList.remove('open');
-        if (!silent && this.currentTab === 'stage') this.renderTab();
+  // --- 오라 버프 & 스탯 계산 ---
+  function getGridRowCol(idx) {
+    const local = idx % 15;
+    return { block: idx < 15 ? 0 : 1, r: Math.floor(local / 5), c: local % 5 };
+  }
+
+  function getAdjacentAuraBonuses(idx) {
+    let atkPct = 0, spdPct = 0;
+    const me = getGridRowCol(idx), synMult = 1 + (state.rlMods.synergyPct || 0);
+    for (let j = 0; j < 30; j++) {
+      if (j === idx || !state.grid[j]) continue;
+      const o = state.grid[j];
+      if (o.animalId !== 'lion' && o.animalId !== 'cheetah') continue;
+      const pos = getGridRowCol(j);
+      if (pos.block === me.block && Math.abs(pos.r - me.r) <= 1 && Math.abs(pos.c - me.c) <= 1) {
+        const t = AJI.getTier(o.level);
+        if (o.animalId === 'lion') atkPct += (0.12 + t * 0.08) * synMult;
+        if (o.animalId === 'cheetah') spdPct += (0.12 + t * 0.08) * synMult;
       }
-    },
+    }
+    return { atkPct, spdPct };
+  }
 
-    renderStageSelectModal() {
-      const body = document.getElementById('st-modal-body');
-      if (!body) return;
-      const d = AJI.Save.data;
-      const ch = this.stageModalCh;
-      const chInfo = AJI.CHAPTERS[ch - 1];
-      const selCh = d.selectedChapter || 1;
-      const selSt = d.selectedStage || 1;
-      const stCfg = AJI.getStageConfig(selCh, selSt);
-      const outB = AJI.getOutgameBonuses();
+  function getHighestGridUnitUid() {
+    let bestUid = -1, bestLv = -1;
+    for (let i = 0; i < 30; i++) {
+      const u = state.grid[i];
+      if (u && u.level > bestLv) { bestLv = u.level; bestUid = u.uid; }
+    }
+    return bestUid;
+  }
 
-      body.innerHTML = `
-        <div class="ch-nav-row">
-          <button class="ch-arrow-btn" id="st-ch-prev" ${ch <= 1 ? 'disabled' : ''}>◀</button>
-          <div style="text-align:center;">
-            <div style="font-size:19.5px; color:#fff2a6; text-shadow:var(--outline-sm);">Ch.${ch} ${chInfo.title}</div>
-            <div style="font-size:13.5px; color:#fecdd3; text-shadow:var(--outline-sm);">👹 보스: ${chInfo.bossName}</div>
-          </div>
-          <button class="ch-arrow-btn" id="st-ch-next" ${ch >= 10 ? 'disabled' : ''}>▶</button>
-        </div>
-        <div class="lobby-grid-4" id="st-modal-grid"></div>
-        <div class="stage-info-parchment">
-          <div style="font-size:14.5px;">
-            <strong>선택됨: ${stCfg.stageCode}</strong>
-            ${stCfg.isBoss ? `<span style="color:#be123c;"> (👹 중앙 보스 · 📸 앨범 #${stCfg.albumPhotoNum})</span>` : ' (일반 30웨이브)'}
-          </div>
-          <div style="margin-top:4px; color:#5c3518; font-size:13.5px;">
-            🔒 잠금 ${stCfg.lockedIndices.length}칸 · 💰 시작 ${stCfg.startGold + outB.startGoldBonus}G · 보상 ${uiIcon('icon_ajicoin', '🪙', 15)} ${stCfg.clearAjiCoin}
-          </div>
-        </div>
-      `;
+  function getUnitCombatStats(unit, gridIdx = -1) {
+    const def = AJI.ANIMALS[unit.animalId] || AJI.ANIMALS.bear;
+    const outBonus = AJI.getOutgameBonuses();
+    const mods = state.rlMods;
+    const fStep = mods.focusLevels[unit.animalId] || 0;
+    let extraDmgPct = mods.allDmgPct, extraSpdPct = outBonus.allSpdPct + mods.allSpdPct;
 
-      const grid = body.querySelector('#st-modal-grid');
-      for (let s = 1; s <= 8; s++) {
-        const isBoss = s === 4 || s === 8;
-        const code = `${ch}-${s}`;
+    if (fStep >= 1) extraDmgPct += 0.15;
+    if (fStep >= 2) extraSpdPct += 0.20;
+    if (fStep >= 3) { extraDmgPct += 0.50; extraSpdPct += 0.15; }
+    if (state.buffs.atk.active > 0) extraDmgPct += (0.40 + outBonus.ajiBuffBonus);
+    if (state.buffs.spd.active > 0) extraSpdPct += (0.50 + outBonus.ajiBuffBonus);
+
+    const aura = gridIdx >= 0 ? getAdjacentAuraBonuses(gridIdx) : { atkPct: 0, spdPct: 0 };
+    extraDmgPct += aura.atkPct; extraSpdPct += aura.spdPct;
+
+    const isAce = Boolean(mods.aceBoost > 0 && gridIdx >= 0 && unit.uid === getHighestGridUnitUid());
+    if (isAce) { extraDmgPct += mods.aceBoost; extraSpdPct += mods.aceBoost; }
+    if (unit.frenzyTimer > 0) extraSpdPct += 1.5;
+
+    return {
+      atk: AJI.calcAttack(unit.animalId, unit.level, extraDmgPct),
+      spd: Math.max(0.2, def.spd * (1 + extraSpdPct)),
+      critChance: (mods.critChance || 0) + (unit.animalId === 'wolf' ? 0.25 : 0),
+      focusStep: fStep, aura, isAce
+    };
+  }
+
+  // --- VFX · 5종 몬스터 스폰 · 데미지 ---
+  function showBanner(text, cls = 'tier2', ms = 1900) {
+    const banner = document.getElementById('evo-banner');
+    if (!banner) return;
+    banner.className = `${cls} show`; banner.textContent = text;
+    clearTimeout(banner._t);
+    banner._t = setTimeout(() => banner.classList.remove('show'), ms);
+  }
+
+  function addFloatingText(x, y, text, color = '#fde047', size = 13, style = 'normal') {
+    if (state.floatingTexts.length > 34) state.floatingTexts.shift();
+    const isBouncy = style === 'crit' || style === 'dmg' || style === 'true';
+    const maxLife = style === 'dmg' ? 0.58 : (style === 'crit' ? 0.85 : 0.92);
+    state.floatingTexts.push({
+      x, y, text, color, size, style, life: maxLife, maxLife,
+      vx: isBouncy ? (Math.random() - 0.5) * 36 : 0,
+      vy: style === 'crit' ? -68 : (isBouncy ? -52 : -26),
+      gravity: isBouncy ? 145 : 0
+    });
+  }
+
+  function triggerMicroShake(mag = 2.0, dur = 0.08) {
+    if (state.shakeMag < mag || state.shakeTime < dur * 0.5) {
+      state.shakeMag = Math.max(state.shakeMag, mag);
+      state.shakeTime = Math.max(state.shakeTime, dur);
+    }
+  }
+
+  function spawnParticles(x, y, color, count = 8, speed = 70, opts = null) {
+    if (state.particles.length > 220) state.particles.splice(0, Math.min(40, state.particles.length - 180));
+    const shape = opts?.shape || 'circle', gravity = opts?.gravity || 0, sizeMult = opts?.sizeMult || 1.0;
+    for (let i = 0; i < count; i++) {
+      const ang = Math.random() * Math.PI * 2, spd = (0.35 + Math.random() * 0.85) * speed, life = 0.30 + Math.random() * 0.34;
+      state.particles.push({
+        x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - (gravity > 0 ? 22 : 0),
+        r: (2 + Math.random() * 2.5) * sizeMult, color, shape, gravity,
+        rot: Math.random() * Math.PI * 2, vrot: (Math.random() - 0.5) * 14, life, maxLife: life
+      });
+    }
+  }
+
+  function spawnHitEffect(type, x, y, color, scale = 1.0, angle = 0) {
+    if (state.hitEffects.length > 48) state.hitEffects.shift();
+    const life = type === 'crack' ? 0.30 : (type === 'slash' ? 0.19 : (type === 'ring' ? 0.21 : 0.14));
+    state.hitEffects.push({ type, x, y, color, scale, angle, life, maxLife: life });
+  }
+
+  function spawnDeathDebris(x, y, kind = 'goblin') {
+    const isBoss = kind === 'boss', isHeavy = kind === 'golem' || kind === 'knight' || kind === 'tank';
+    spawnParticles(x, y, '#fbbf24', isBoss ? 14 : (isHeavy ? 6 : 3), isBoss ? 145 : 88, { shape: 'gear', gravity: 185, sizeMult: isBoss ? 1.5 : 1.05 });
+    spawnParticles(x, y, kind === 'imp' ? '#c084fc' : '#fef08a', isBoss ? 16 : 5, isBoss ? 135 : 80, { shape: 'spark', sizeMult: isBoss ? 1.3 : 1.0 });
+    spawnParticles(x, y, '#cbd5e1', isBoss ? 12 : 4, isBoss ? 95 : 52, { shape: 'circle', sizeMult: isBoss ? 1.4 : 1.0 });
+    spawnHitEffect('ring', x, y, isBoss ? '#facc15' : (kind === 'golem' ? '#f97316' : '#fde68a'), isBoss ? 2.4 : (isHeavy ? 1.35 : 0.9));
+  }
+
+  function getHitSfxName(sourceUnit, element) {
+    if (!sourceUnit) return element === 'TrueDamage' ? 'hitMagic' : 'hit';
+    const aid = sourceUnit.animalId;
+    if (aid === 'bear' || aid === 'lion' || aid === 'monkey' || aid === 'turtle') return 'hitHeavy';
+    if (aid === 'wolf' || aid === 'hyena' || aid === 'cheetah' || aid === 'rabbit') return 'hitSharp';
+    if (aid === 'fox' || aid === 'snake' || aid === 'eagle' || aid === 'otter') return 'hitMagic';
+    return 'hit';
+  }
+
+  function initCentralBoss() {
+    const cfg = state.stageCfg, hud = document.getElementById('boss-hud');
+    if (!cfg || !cfg.isBoss) { state.boss = null; hud?.classList.remove('visible', 'final-boss'); return; }
+    const isFinal = Boolean(cfg.isFinalBoss);
+    state.boss = {
+      name: cfg.bossName, isFinalBoss: isFinal, hp: cfg.bossHp, maxHp: cfg.bossHp, defense: cfg.bossDef,
+      jumpInterval: cfg.bossJumpInterval || 15, jumpTimer: cfg.bossJumpInterval || 15,
+      telegraphTimer: 0, jumpAnim: 0, introTimer: 0.55, auraParticleTimer: 0,
+      hitFlash: 0, hitSquash: 0, stunSec: cfg.bossStunSec || 1.5, dead: false
+    };
+    if (hud) { hud.classList.add('visible'); hud.classList.toggle('final-boss', isFinal); }
+    updateBossHUD();
+  }
+
+  function triggerBossIntroFX(silent = false) {
+    if (!state.boss || state.boss.dead) return;
+    const isFinal = state.boss.isFinalBoss;
+    state.shakeTime = isFinal ? 0.45 : 0.32; state.shakeMag = isFinal ? 7 : 5;
+    state.shockwaves.push({ x: bossPos.x, y: bossPos.y, r: 12, maxR: Math.max(mapW, mapH) * 0.85, color: isFinal ? '192, 132, 252' : '239, 68, 68', life: 0.65, maxLife: 0.65 });
+    if (isFinal) state.shockwaves.push({ x: bossPos.x, y: bossPos.y, r: 6, maxR: Math.max(mapW, mapH) * 0.62, color: '250, 204, 21', life: 0.55, maxLife: 0.55 });
+    spawnParticles(bossPos.x, bossPos.y, isFinal ? '#facc15' : '#ef4444', isFinal ? 26 : 18, 125);
+    if (!silent) playSfx('bossSlam');
+    showBanner(isFinal ? `👑 최종보스 각성 강림! [${state.boss.name}]` : `🔥 중간보스 출현! [${state.boss.name}]`, isFinal ? 'tier3' : 'warn', 2400);
+  }
+
+  function updateBossHUD() {
+    const hud = document.getElementById('boss-hud');
+    if (!hud) return;
+    if (!state.boss || state.boss.dead) { hud.classList.remove('visible', 'final-boss'); return; }
+    hud.classList.add('visible'); hud.classList.toggle('final-boss', state.boss.isFinalBoss);
+    const nameEl = document.getElementById('boss-name'), skillEl = document.getElementById('boss-skill-tag');
+    const fillEl = document.getElementById('boss-hp-fill'), textEl = document.getElementById('boss-hp-text');
+    if (nameEl) nameEl.textContent = state.boss.isFinalBoss ? `👑 [최종] ${state.boss.name}` : `🔥 [중간] ${state.boss.name}`;
+    if (skillEl) skillEl.textContent = state.boss.telegraphTimer > 0 ? '⚠️ 점프 임박!' : `점프 스턴 ${Math.ceil(state.boss.jumpTimer)}s`;
+    if (fillEl) {
+      fillEl.style.width = `${Math.max(0, Math.min(100, (state.boss.hp / state.boss.maxHp) * 100))}%`;
+      fillEl.style.background = state.boss.isFinalBoss ? 'linear-gradient(90deg,#7e22ce,#c026d3,#facc15)' : 'linear-gradient(90deg,#b91c1c,#ef4444,#f97316)';
+    }
+    if (textEl) textEl.textContent = `${Math.ceil(state.boss.hp).toLocaleString()} / ${state.boss.maxHp.toLocaleString()}`;
+  }
+
+  function startWave(waveNum) {
+    if (waveNum > state.maxWaves) return;
+    if (waveNum > 1) {
+      if (state.rlMods.waveGold > 0) {
+        state.gold += state.rlMods.waveGold;
+        addFloatingText(mapW * 0.5, mapH * 0.18, `이자 +${state.rlMods.waveGold}G`, '#fde047', 13);
+      }
+      let deerHeal = 0;
+      for (let i = 0; i < 30; i++) if (state.grid[i]?.animalId === 'deer') deerHeal += 4 + AJI.getTier(state.grid[i].level) * 4;
+      if (deerHeal > 0) {
+        const healAmt = Math.min(state.ajiMaxHp - state.ajiHp, deerHeal);
+        state.ajiHp += healAmt; state.ajiShield = Math.min(50, state.ajiShield + Math.max(0, deerHeal - healAmt));
+        const lay = getAjiAndCarriageLayout();
+        addFloatingText(lay.ajiX - 8, lay.ajiFootY - 32, `🦌 회복 +${deerHeal}`, '#f472b6', 12);
+      }
+    }
+
+    state.wave = waveNum; state.waveTimer = WAVE_DURATION; state.waveElapsed = 0;
+    const diffMult = (state.stageCfg ? state.stageCfg.diffMult : 1.0) * (1 - Math.min(0.45, state.rlMods.enemyHpDown));
+    const count = 8 + Math.floor(waveNum * 0.85);
+    const baseHp = Math.round(32 * Math.pow(1.22, waveNum - 1) * diffMult);
+    const baseDef = Math.max(0, Math.floor((waveNum - 1) * 2.4) - (state.rlMods.enemyDefDown || 0));
+    const baseSpeed = 38 + Math.min(28, waveNum * 0.9);
+    const goldReward = 2 + Math.floor(waveNum / 6);
+
+    for (let i = 0; i < count; i++) {
+      const kind = typeof AJI.pickWaveMobType === 'function'
+        ? AJI.pickWaveMobType(waveNum, i)
+        : (waveNum >= 5 && i % 6 === 5 ? 'golem' : (waveNum >= 3 && i % 5 === 4 ? 'mouse' : 'goblin'));
+      const spec = getMobSpecSafe(kind);
+      const hpVal = Math.max(8, Math.round(baseHp * (spec.hpMult || 1.0)));
+      state.spawnQueue.push({
+        delay: i * 0.68, kind: spec.id, hp: hpVal, maxHp: hpVal,
+        defense: Math.max(0, baseDef + (spec.defAdd || 0)),
+        speed: baseSpeed * (spec.spdMult || 1.0),
+        gold: goldReward + (spec.goldBonus || 0)
+      });
+    }
+
+    if (waveNum % 5 === 0) showBanner(`🔥 W${waveNum} 정예 [용광로 거인] 출현!`, 'warn', 1800);
+    updateHUD();
+    if (waveNum > 1 && (waveNum - 1) % 3 === 0) openRoguelikeModal(waveNum - 1);
+  }
+
+  function spawnEnemyFromQueue(spec) {
+    const start = getPointOnPath(0), mobDef = getMobSpecSafe(spec.kind);
+    state.portalPulse = 1.0;
+    state.enemies.push({
+      id: uidCounter++, kind: mobDef.id, dist: 0, x: start.x, y: start.y,
+      hp: spec.hp, maxHp: spec.maxHp, defense: spec.defense || 0, speed: spec.speed, gold: spec.gold,
+      ccResist: mobDef.ccResist || 0, isFloating: Boolean(mobDef.isFloating),
+      overheated: false, fxTimer: 0, stunTimer: 0, slowTimer: 0, burnTimer: 0, burnDps: 0,
+      armorShred: 0, magicAmp: 0, hitFlash: 0, hitSquash: 0, wobble: Math.random() * Math.PI * 2
+    });
+  }
+
+  function applyEnemyStun(enemy, sec) {
+    if (!enemy || enemy === state.boss) return;
+    const eff = sec * (1 - (enemy.ccResist || 0));
+    if (eff > 0.08) enemy.stunTimer = Math.max(enemy.stunTimer, eff);
+  }
+
+  function applyEnemyKnockback(enemy, distPx) {
+    if (!enemy || enemy === state.boss) return;
+    const eff = distPx * (1 - (enemy.ccResist || 0));
+    if (eff > 1) enemy.dist = Math.max(0, enemy.dist - eff);
+  }
+
+  function damageTarget(target, rawDmg, element, sourceUnit = null, critChance = 0, hitOpts = null) {
+    if (!target) return;
+    const isBoss = Boolean(target === state.boss);
+    if ((isBoss && (target.dead || target.hp <= 0)) || (!isBoss && target.hp <= 0)) return;
+
+    const isDot = Boolean(hitOpts?.isDot);
+    const tier = sourceUnit ? AJI.getTier(sourceUnit.level) : 1;
+    const mods = state.rlMods;
+    const isCrit = !isDot && critChance > 0 && Math.random() < critChance;
+    let dmgIn = rawDmg * (isCrit ? (sourceUnit?.animalId === 'wolf' && tier === 3 ? 2.6 : 2.0) : 1.0);
+
+    const def = Math.max(0, (target.defense || 0) - (!isBoss ? (target.armorShred || 0) : 0));
+    let pen = 0;
+    if (element === 'Magic') { pen = mods.magicPenPct || 0; if (!isBoss && target.magicAmp > 0) dmgIn *= (1 + target.magicAmp); }
+    else if (element === 'Physical') pen = mods.physPenPct || 0;
+
+    const dmg = Math.max(1, AJI.calcActualDamage(dmgIn, def, element, pen));
+    target.hp -= dmg;
+    target.hitFlash = isDot ? Math.max(target.hitFlash || 0, 0.06) : 0.13;
+    if (!isDot) target.hitSquash = Math.max(target.hitSquash || 0, isBoss ? 0.55 : 1.0);
+
+    if (!isBoss && target.kind === 'golem' && !target.overheated && target.hp > 0) {
+      const mDef = getMobSpecSafe('golem');
+      if (target.hp / target.maxHp <= (mDef.overheatHpPct || 0.30)) {
+        target.overheated = true;
+        spawnParticles(target.x, target.y - 8, '#f97316', 10, 75, { shape: 'spark' });
+        addFloatingText(target.x, target.y - 24, '🔥 화로 과열!', '#fb923c', 12, 'crit');
+      }
+    }
+
+    const tx = isBoss ? bossPos.x + (Math.random() - 0.5) * 34 : target.x;
+    const ty = isBoss ? bossPos.y - 24 : target.y - 10;
+
+    if (isCrit) {
+      playSfx('crit', { tier }); spawnHitEffect('star', tx, ty + 4, '#fde047', 1.15 + tier * 0.2);
+      if (tier >= 2) triggerMicroShake(tier === 3 ? 2.8 : 1.7, 0.08);
+      addFloatingText(tx, ty - 8, `💥${Math.round(dmg)}`, '#fde047', tier === 3 ? 14.5 : 12.5, 'crit');
+    } else if (!isDot) {
+      playSfx(getHitSfxName(sourceUnit, element), { tier });
+      if (state.floatingTexts.length < 22) {
+        const numCol = element === 'TrueDamage' ? '#ff9ec9' : (element === 'Magic' ? '#c4b5fd' : '#f8fafc');
+        addFloatingText(tx + (Math.random() - 0.5) * 12, ty - 4, `${element === 'TrueDamage' ? '✦' : ''}${Math.round(dmg)}`, numCol, tier === 3 ? 11.5 : (tier === 2 ? 10.5 : 9.5), element === 'TrueDamage' ? 'true' : 'dmg');
+      }
+    }
+
+    if (!isBoss && mods.executePct > 0 && target.hp > 0 && target.hp / target.maxHp <= mods.executePct) {
+      target.hp = 0; spawnHitEffect('slash', target.x, target.y, '#f87171', 1.35, -0.6);
+      addFloatingText(target.x, target.y - 18, '☠️ 처형!', '#f87171', 11.5, 'crit');
+    }
+
+    if (sourceUnit?.animalId === 'cat' && !isDot) {
+      const gain = tier === 3 ? 4 : (tier === 2 ? 2 : 1);
+      state.gold += gain;
+      const gx = isBoss ? bossPos.x : target.x, gy = isBoss ? bossPos.y - 26 : target.y - 14;
+      addFloatingText(gx, gy, `+${gain}G`, '#fde047', 11); playSfx('coin');
+      if (tier === 3 && Math.random() < 0.04) { AJI.Save.data.ajiCoin += 1; AJI.Save.save(); addFloatingText(gx, gy - 12, '+1 아지코인!', '#7dd3fc', 11); }
+    }
+
+    if (!sourceUnit && element === 'TrueDamage' && mods.ajiGoldCh > 0 && Math.random() < mods.ajiGoldCh) {
+      state.gold += 1;
+      addFloatingText(isBoss ? bossPos.x : target.x, (isBoss ? bossPos.y : target.y) - 10, '+1G', '#fde047', 11);
+    }
+
+    if (isBoss) {
+      if (target.hp <= 0) {
+        target.hp = 0; target.dead = true;
+        state.hitstopTimer = 0.09; state.shakeTime = 0.55; state.shakeMag = 9;
+        spawnDeathDebris(bossPos.x, bossPos.y, 'boss');
+        spawnParticles(bossPos.x, bossPos.y, target.isFinalBoss ? '#c084fc' : '#ef4444', 28, 130);
+        updateBossHUD(); triggerEndGame(true);
+      }
+    } else if (target.hp <= 0) {
+      const g = target.gold + (mods.killBonusCh > 0 && Math.random() < mods.killBonusCh ? 1 : 0);
+      state.gold += g; playSfx('killPop'); spawnDeathDebris(target.x, target.y, target.kind);
+      addFloatingText(target.x, target.y - 8, `+${g}G`, '#fbbf24', 11);
+      if (sourceUnit?.animalId === 'hyena' && tier === 3) sourceUnit.frenzyTimer = 3.0;
+    }
+  }
+
+  // --- 로그라이크 3택 모달 ---
+  function getEligibleTraitPool(rarity) {
+    const commonPool = AJI.RL_COMMON_TRAITS.filter(t => {
+      if (t.rarity !== rarity) return false;
+      if (t.type === 'freeSlotUp' && AJI.Slot && AJI.Slot.level >= 10) return false;
+      if (t.type === 'freeUnlock' && !state.lockedCells.some(Boolean)) return false;
+      if (t.type === 'flexMerge' && state.rlMods.flexMerge) return false;
+      if (t.type === 'frostWave' && state.rlMods.frostWave) return false;
+      return true;
+    });
+    return [...AJI.buildFocusTraits(state.deck, state.rlMods.focusLevels).filter(t => t.rarity === rarity), ...commonPool];
+  }
+
+  function roll3ChoicesOfRarity(rarity) {
+    const pool = getEligibleTraitPool(rarity), shuffle = arr => [...arr].sort(() => Math.random() - 0.5);
+    const sFocus = shuffle(pool.filter(t => t.isFocus)), sGen = shuffle(pool.filter(t => !t.isFocus)), picks = [];
+    if (sFocus.length > 0 && Math.random() < 0.72) picks.push(sFocus.shift());
+    const combined = shuffle([...sFocus, ...sGen]);
+    while (picks.length < 3 && combined.length > 0) {
+      const next = combined.shift();
+      if (!picks.some(p => p.id === next.id)) picks.push(next);
+    }
+    return picks;
+  }
+
+  function openRoguelikeModal(clearedWave = state.wave) {
+    if (state.gameOver || state.victory) return;
+    state.rlOpen = true; state.modalPaused = true; state.paused = true;
+    state.rlCurrentRarity = AJI.rollRoguelikeRarity(clearedWave);
+    state.rlCurrentChoices = roll3ChoicesOfRarity(state.rlCurrentRarity);
+    const wt = document.getElementById('rl-wave-tag');
+    if (wt) wt.textContent = `W${clearedWave} 돌파`;
+    renderRoguelikeModal();
+    document.getElementById('roguelike-modal')?.classList.add('open');
+  }
+
+  function renderRoguelikeModal() {
+    const rarity = state.rlCurrentRarity, meta = AJI.RL_RARITY_META[rarity] || AJI.RL_RARITY_META.common;
+    const badge = document.getElementById('rl-rarity-badge');
+    if (badge) { badge.className = `rarity-badge ${rarity}`; badge.textContent = `${meta.icon} ${meta.label}`; }
+    const sub = document.getElementById('rl-subtitle');
+    if (sub) sub.textContent = `[${meta.label}] 등급 특성 3개 중 1개를 선택하세요! (보유 ${Math.floor(state.gold)}G)`;
+
+    const listEl = document.getElementById('rl-cards');
+    if (listEl) {
+      listEl.innerHTML = '';
+      state.rlCurrentChoices.forEach((tr, idx) => {
         const btn = document.createElement('button');
-        btn.className = 'stage-pill-btn'
-          + (isBoss ? ' boss' : '')
-          + (ch === selCh && s === selSt ? ' selected' : '')
-          + (d.clearedStages[code] ? ' cleared' : '');
-        btn.innerHTML = `<span>${code}</span><span style="font-size:11.5px; opacity:0.92;">${s === 8 ? '최종보스' : (s === 4 ? '중간보스' : '일반')}</span>`;
-        btn.onclick = () => {
-          playSfx('click'); d.selectedChapter = ch; d.selectedStage = s;
-          AJI.Save.save(); this.renderStageSelectModal();
-        };
-        grid.appendChild(btn);
-      }
-
-      body.querySelector('#st-ch-prev').onclick = () => {
-        if (this.stageModalCh > 1) { playSfx('click'); this.stageModalCh--; this.renderStageSelectModal(); }
-      };
-      body.querySelector('#st-ch-next').onclick = () => {
-        if (this.stageModalCh < 10) { playSfx('click'); this.stageModalCh++; this.renderStageSelectModal(); }
-      };
-    },
-
-    /* ---- TAB 2: 대형 편성 & 유물 도감 ---- */
-    makeHeroCardEl(aid, opts = {}) {
-      const d = AJI.Save.data;
-      const def = AJI.ANIMALS[aid] || AJI.ANIMALS.bear;
-      const own = d.ownedAnimals[aid];
-      const inDeckIdx = d.deck.indexOf(aid);
-      const eqCnt = own ? ['head', 'face', 'back'].filter(p => AJI.Costume.getEquippedAnimalPart(aid, p)).length : 0;
-      const promoReady = own && AJI.Costume.canAnyAnimalPartPromote(aid);
-
-      const card = document.createElement('div');
-      card.className = 'hero-card'
-        + (inDeckIdx >= 0 && !opts.isDeckCard ? ' in-deck' : '')
-        + (opts.isEditSelected ? ' edit-selected' : '')
-        + (!own ? ' locked' : '');
-
-      const art = document.createElement('div');
-      art.className = 'hero-card-art';
-      art.appendChild(AJI.Sprites.createSymbolCanvas(aid, 1, opts.isDeckCard ? 92 : 112, Boolean(own)));
-
-      const lvTag = document.createElement('span');
-      lvTag.className = 'hero-card-lv';
-      lvTag.textContent = own ? `Lv.${own.level}` : '🔒';
-      art.appendChild(lvTag);
-
-      const tr = document.createElement('div');
-      tr.className = 'hero-card-tr';
-      if (own && eqCnt > 0) {
-        const acc = document.createElement('span');
-        acc.className = 'hero-card-acc'; acc.textContent = `${eqCnt}/3`; tr.appendChild(acc);
-      }
-      if (!opts.isDeckCard && inDeckIdx >= 0) {
-        const dt = document.createElement('span');
-        dt.className = 'hero-card-deck-tag'; dt.textContent = `출전${inDeckIdx + 1}`; tr.appendChild(dt);
-      }
-      if (promoReady) {
-        const pd = document.createElement('span'); pd.className = 'promo-dot'; tr.appendChild(pd);
-      }
-      art.appendChild(tr);
-
-      const nm = document.createElement('div');
-      nm.className = 'hero-card-name'; nm.textContent = def.name; art.appendChild(nm);
-      card.appendChild(art);
-
-      const gauge = document.createElement('div');
-      gauge.className = 'hero-card-gauge';
-      if (own) {
-        const need = AJI.getAnimalCardLevelUpNeed(own.level);
-        const pct = Math.min(100, Math.round((own.cards / need) * 100));
-        gauge.innerHTML = `<div class="hero-card-gauge-fill${own.cards >= need ? ' ready' : ''}" style="width:${pct}%"></div><span class="hero-card-gauge-txt">${own.cards}/${need}</span>`;
-      } else {
-        gauge.innerHTML = `<span class="hero-card-gauge-txt" style="color:#cbd5e1;">미보유</span>`;
-      }
-      card.appendChild(gauge);
-      card.onclick = opts.onClick;
-      return card;
-    },
-
-    renderTeamTab(box) {
-      const d = AJI.Save.data;
-
-      const head1 = document.createElement('div');
-      head1.className = 'tm-section-head';
-      head1.innerHTML = `
-        <span>⚔️ 출전 원정대 (7마리)</span>
-        <button class="mini-action-btn ${this.teamEditMode ? 'green' : 'blue'}" id="btn-toggle-team-edit">
-          ${this.teamEditMode ? '✅ 편성 완료' : '🔄 팀 편성'}
-        </button>
-      `;
-      head1.querySelector('#btn-toggle-team-edit').onclick = () => {
-        playSfx('click');
-        this.teamEditMode = !this.teamEditMode;
-        if (this.teamEditMode) this.teamListTab = 'animals';
-        this.renderTab();
-      };
-      box.appendChild(head1);
-
-      if (this.teamEditMode) {
-        const hint = document.createElement('div');
-        hint.className = 'tm-edit-banner';
-        hint.textContent = `🔄 [${this.selectedDeckSlot + 1}번 칸] 선택됨 — 아래 보유 동물을 탭하면 즉시 교체됩니다!`;
-        box.appendChild(hint);
-      }
-
-      const deckWrap = document.createElement('div');
-      deckWrap.className = 'tm-deck-wrap';
-      const row4 = document.createElement('div'); row4.className = 'tm-deck-row-4';
-      const row3 = document.createElement('div'); row3.className = 'tm-deck-row-3';
-
-      d.deck.forEach((aid, idx) => {
-        const card = this.makeHeroCardEl(aid, {
-          isDeckCard: true,
-          isEditSelected: this.teamEditMode && this.selectedDeckSlot === idx,
-          onClick: () => {
-            playSfx('click');
-            if (this.teamEditMode) { this.selectedDeckSlot = idx; this.renderTab(); }
-            else this.openHeroDetail(aid);
-          }
-        });
-        if (idx < 4) row4.appendChild(card); else row3.appendChild(card);
+        btn.className = `rl-choice-card ${tr.rarity}`;
+        const tag = tr.isFocus ? `<span class="rl-choice-tag">🎯 집중 육성 ${tr.step}단계</span>` : `<span class="rl-choice-tag">${meta.label} 일반</span>`;
+        btn.innerHTML = `<div class="rl-choice-top"><span class="rl-choice-name">${tr.name}</span>${tag}</div><div class="rl-choice-desc">${tr.desc}</div>`;
+        btn.addEventListener('click', () => applyRoguelikeChoice(idx));
+        listEl.appendChild(btn);
       });
-      deckWrap.appendChild(row4); deckWrap.appendChild(row3);
-      box.appendChild(deckWrap);
-
-      const ownedAnimalCnt = Object.keys(d.ownedAnimals || {}).length;
-      const ownedTrCnt = Object.keys(d.ownedTreasures || {}).length;
-      const subBar = document.createElement('div');
-      subBar.className = 'tm-sub-switch';
-      subBar.innerHTML = `
-        <button class="tm-sub-btn${this.teamListTab === 'animals' ? ' active' : ''}" id="tm-tab-animals">🐾 동물 동료 (${ownedAnimalCnt}/15)</button>
-        <button class="tm-sub-btn${this.teamListTab === 'treasures' ? ' active' : ''}" id="tm-tab-treasures">🧸 애착 유물 (${ownedTrCnt}/${AJI.TREASURES.length})</button>
-      `;
-      subBar.querySelector('#tm-tab-animals').onclick = () => { playSfx('click'); this.teamListTab = 'animals'; this.renderTab(); };
-      subBar.querySelector('#tm-tab-treasures').onclick = () => { playSfx('click'); this.teamListTab = 'treasures'; this.teamEditMode = false; this.renderTab(); };
-      box.appendChild(subBar);
-
-      if (this.teamListTab === 'animals') {
-        const head2 = document.createElement('div');
-        head2.style.cssText = 'font-size:13.5px; color:#3b1d0b; padding:0 4px; display:flex; justify-content:space-between;';
-        head2.innerHTML = `
-          <span>${this.teamEditMode ? '👆 교체할 동물을 탭하세요' : '👆 동물을 탭하면 상세·악세사리 설정'}</span>
-          <strong>22파츠 세트 ${AJI.Costume.getEquippedSetSummary().totalEquipped}/22</strong>
-        `;
-        box.appendChild(head2);
-
-        const grid3 = document.createElement('div');
-        grid3.className = 'tm-roster-grid-3';
-        const sortedIds = [...AJI.ANIMAL_IDS].sort((a, b) => (d.ownedAnimals[b] ? 1 : 0) - (d.ownedAnimals[a] ? 1 : 0));
-
-        sortedIds.forEach(aid => {
-          const own = d.ownedAnimals[aid];
-          grid3.appendChild(this.makeHeroCardEl(aid, {
-            isDeckCard: false,
-            onClick: () => {
-              playSfx('click');
-              if (this.teamEditMode) {
-                if (!own) { showToast('🔒 미보유 동물은 상점에서 먼저 해금해 주세요!'); return; }
-                const existingIdx = d.deck.indexOf(aid);
-                if (existingIdx >= 0) {
-                  const tmp = d.deck[this.selectedDeckSlot];
-                  d.deck[this.selectedDeckSlot] = aid;
-                  d.deck[existingIdx] = tmp;
-                } else {
-                  d.deck[this.selectedDeckSlot] = aid;
-                }
-                AJI.Save.save();
-                showToast(`✅ ${AJI.ANIMALS[aid].name}을(를) ${this.selectedDeckSlot + 1}번 칸에 편성했습니다!`);
-                this.renderTab();
-              } else {
-                this.openHeroDetail(aid);
-              }
-            }
-          }));
-        });
-        box.appendChild(grid3);
-      } else {
-        const trGrid = document.createElement('div');
-        trGrid.className = 'tr-grid-2';
-        AJI.TREASURES.forEach(tr => {
-          const own = d.ownedTreasures[tr.id];
-          const rMeta = AJI.Costume.getRarityMeta(tr.rarity);
-          const curVal = own ? tr.base + (own.level - 1) * tr.step : tr.base;
-          const valStr = (tr.stat === 'startGold' || tr.stat === 'ajiMaxHp') ? `+${Math.round(curVal)}` : `+${(curVal * 100).toFixed(1)}%`;
-
-          const card = document.createElement('div');
-          card.className = `tr-card rarity-${tr.rarity}` + (!own ? ' locked' : '');
-          const art = document.createElement('div');
-          art.className = 'tr-art';
-          const trImg = AJI.Assets?.getTreasureImg?.(tr.id);
-          if (trImg) { const im = document.createElement('img'); im.src = trImg.src; art.appendChild(im); }
-          else art.textContent = tr.icon;
-          card.appendChild(art);
-
-          const txt = document.createElement('div');
-          txt.style.cssText = 'display:flex; flex-direction:column; gap:3px; width:100%;';
-          txt.innerHTML = `
-            <div style="font-size:14.5px; color:#3b1d0b;">${rMeta.icon} ${tr.name}</div>
-            <div style="font-size:13px; color:${own ? '#15803d' : '#7a5230'};">${own ? `Lv.${own.level} · 효과 ${valStr}` : `🔒 미보유 (${valStr})`}</div>
-            <div style="font-size:11.5px; color:#5c3518; line-height:1.35;">${tr.desc}</div>
-          `;
-          card.appendChild(txt);
-          trGrid.appendChild(card);
-        });
-        box.appendChild(trGrid);
-      }
-    },
-
-    /* ---- 풀스크린 캐릭터 쇼케이스 (tuner.js 연동) ---- */
-    ensureHeroDetailDOM() {
-      let ov = document.getElementById('hero-detail-overlay');
-      if (ov) return ov;
-      const shell = document.getElementById('game-shell') || document.body;
-      ov = document.createElement('div');
-      ov.id = 'hero-detail-overlay';
-      shell.appendChild(ov);
-      return ov;
-    },
-
-    openHeroDetail(animalId) {
-      this.detailAnimalId = animalId;
-      this.detailTier = 1;
-      this.tunerOpen = false;
-      const ov = this.ensureHeroDetailDOM();
-      this.renderHeroDetail();
-      ov.classList.add('open');
-    },
-
-    stepHeroDetail(delta) {
-      if (!this.detailAnimalId) return;
-      const ids = AJI.ANIMAL_IDS;
-      const idx = ids.indexOf(this.detailAnimalId);
-      this.detailAnimalId = ids[(idx + delta + ids.length) % ids.length];
-      playSfx('click');
-      this.renderHeroDetail();
-    },
-
-    closeHeroDetail(silent = false) {
-      const ov = document.getElementById('hero-detail-overlay');
-      if (ov && ov.classList.contains('open')) {
-        if (!silent) playSfx('click');
-        ov.classList.remove('open');
-        this.detailAnimalId = null;
-        this.tunerOpen = false;
-        if (!silent && this.isVisible()) this.renderTab();
-      }
-    },
-
-    refreshHeroGiantCanvas() {
-      const wrap = document.getElementById('hs-giant-slot');
-      if (!wrap || !this.detailAnimalId) return;
-      const oldCv = wrap.querySelector('canvas');
-      if (oldCv) oldCv.remove();
-      const cv = (this.tunerOpen && AJI.Tuner && typeof AJI.Tuner.createPreviewCanvas === 'function')
-        ? AJI.Tuner.createPreviewCanvas(this.detailAnimalId, this.detailTier, 212, this.tunerTheme)
-        : AJI.Sprites.createSymbolCanvas(
-            this.detailAnimalId, this.detailTier, 212,
-            Boolean(AJI.Save.data.ownedAnimals[this.detailAnimalId])
-          );
-      wrap.appendChild(cv);
-    },
-
-    renderHeroDetail() {
-      const ov = document.getElementById('hero-detail-overlay');
-      if (!ov || !this.detailAnimalId) return;
-
-      const d = AJI.Save.data;
-      const aid = this.detailAnimalId;
-      const def = AJI.ANIMALS[aid] || AJI.ANIMALS.bear;
-      const own = d.ownedAnimals[aid];
-      const tier = this.detailTier;
-      const cardLv = own ? own.level : 1;
-      const cardBonus = (cardLv - 1) * 2;
-      const inDeckIdx = d.deck.indexOf(aid);
-      const animalIdx = AJI.ANIMAL_IDS.indexOf(aid) + 1;
-      const elemClass = def.element === 'Magic' ? 'elem-magic' : (def.element === 'Utility' ? 'elem-util' : 'elem-phys');
-      const rngStr = def.range[0] === def.range[2] ? `${def.range[0]}칸` : `${def.range[0]}~${def.range[2]}칸`;
-      const eqCnt = own ? ['head', 'face', 'back'].filter(p => AJI.Costume.getEquippedAnimalPart(aid, p)).length : 0;
-      const anyPromo = own && AJI.Costume.canAnyAnimalPartPromote(aid);
-      const curAtk = def.dmg[tier - 1] > 0 ? Math.round(AJI.calcAttack(aid, 1, 0)) : 0;
-
-      const previewBadge = this.tunerOpen
-        ? (this.tunerTheme === 'equipped'
-            ? '<span class="tag-chip">미리보기: 착용중</span>'
-            : `<span class="tag-chip gold">미리보기: ${AJI.Costume.getTheme(this.tunerTheme).icon}${AJI.Costume.getTheme(this.tunerTheme).name}</span>`)
-        : '';
-
-      ov.innerHTML = `
-        <div class="hs-stage">
-          <div class="hs-stage-top">
-            <div class="hs-title-block">
-              <div class="hs-name-line">
-                <span>${def.names[tier - 1]}</span>
-                ${own ? `<span style="font-size:16px; color:#86efac;">Lv.${own.level}</span>` : '<span style="font-size:15px; color:#fca5a5;">🔒미보유</span>'}
-              </div>
-              <div class="hs-badges-line">
-                <span class="elem-badge ${elemClass}">${def.elementKo}</span>
-                <span class="tag-chip">${animalIdx}/15 ${def.name}</span>
-                ${inDeckIdx >= 0 && !this.tunerOpen ? `<span class="tag-chip gold">출전 ${inDeckIdx + 1}번</span>` : ''}
-                ${previewBadge}
-              </div>
-            </div>
-            <div class="hs-right-block">
-              <div class="hs-cur-row">
-                <span class="hs-cur-pill">${uiIcon('icon_ajicoin', '🪙', 16)} ${formatShortNum(d.ajiCoin || 0)}</span>
-                <span class="hs-cur-pill gem">${uiIcon('icon_gem', '💎', 16)} ${formatShortNum(d.gem || 0)}</span>
-              </div>
-              <div class="hs-stat-mini">
-                <span>⚔️ ${curAtk > 0 ? curAtk : '지원'}</span>
-                <span>⚡ ${def.spd.toFixed(1)}</span>
-                <span>🎯 ${rngStr}</span>
-              </div>
-            </div>
-          </div>
-
-          <button type="button" class="hs-nav-arrow prev" id="btn-hs-prev" title="이전 동물">◀</button>
-          <button type="button" class="hs-nav-arrow next" id="btn-hs-next" title="다음 동물">▶</button>
-
-          <div class="hs-giant-canvas-wrap" id="hs-giant-slot">
-            <div class="hs-giant-glow"></div>
-          </div>
-
-          <div class="hs-stage-controls">
-            <div class="hs-tier-pills">
-              <button class="hs-tier-btn${tier === 1 ? ' active' : ''}" data-t="1">1단</button>
-              <button class="hs-tier-btn${tier === 2 ? ' active' : ''}" data-t="2">2단</button>
-              <button class="hs-tier-btn${tier === 3 ? ' active' : ''}" data-t="3">3단</button>
-            </div>
-            <button class="hs-tuner-toggle${this.tunerOpen ? ' on' : ''}" id="btn-hs-tuner">
-              ${this.tunerOpen ? '✅ 좌표 조절중' : '🎯 좌표 미세조정'}
-            </button>
-          </div>
-        </div>
-
-        <div class="hs-lower">
-          <div class="hs-tabs">
-            <button class="hs-tab-btn${!this.tunerOpen && this.detailTab === 'info' ? ' active' : ''}" id="hs-tab-info">📋 정보 &amp; 강화</button>
-            <button class="hs-tab-btn${!this.tunerOpen && this.detailTab === 'accessory' ? ' active' : ''}" id="hs-tab-acc">
-              👗 악세사리 (${eqCnt}/3) ${anyPromo ? '<span class="promo-dot"></span>' : ''}
-            </button>
-          </div>
-          <div class="hs-body" id="hs-body"></div>
-        </div>
-
-        <div class="hs-footer" id="hs-footer"></div>
-      `;
-
-      this.refreshHeroGiantCanvas();
-
-      ov.querySelector('#btn-hs-prev').onclick = () => this.stepHeroDetail(-1);
-      ov.querySelector('#btn-hs-next').onclick = () => this.stepHeroDetail(1);
-      ov.querySelectorAll('.hs-tier-btn').forEach(btn => {
-        btn.onclick = () => { playSfx('click'); this.detailTier = parseInt(btn.dataset.t, 10) || 1; this.renderHeroDetail(); };
-      });
-      ov.querySelector('#btn-hs-tuner').onclick = () => {
-        playSfx('click');
-        this.tunerOpen = !this.tunerOpen;
-        if (this.tunerOpen && !this.tunerTheme) this.tunerTheme = 'suit';
-        this.renderHeroDetail();
-      };
-      ov.querySelector('#hs-tab-info').onclick = () => { playSfx('click'); this.tunerOpen = false; this.detailTab = 'info'; this.renderHeroDetail(); };
-      ov.querySelector('#hs-tab-acc').onclick = () => { playSfx('click'); this.tunerOpen = false; this.detailTab = 'accessory'; this.renderHeroDetail(); };
-
-      const body = ov.querySelector('#hs-body');
-      if (this.tunerOpen) {
-        if (AJI.Tuner && typeof AJI.Tuner.renderPanel === 'function') {
-          AJI.Tuner.renderPanel(body, aid, this);
-        } else {
-          body.innerHTML = '<div style="text-align:center; padding:20px; font-size:14px; color:#7c4a1d;">tuner.js가 연결되지 않았습니다.<br>index.html에 &lt;script src="tuner.js"&gt;&lt;/script&gt; 1줄을 추가해 주세요!</div>';
-        }
-      } else if (this.detailTab === 'accessory') {
-        this.renderHeroAccessoryPanel(body, aid);
-      } else {
-        this.renderHeroInfoPanel(body, aid, cardBonus);
-      }
-
-      this.renderHeroFooter(ov.querySelector('#hs-footer'), aid);
-    },
-
-    renderHeroInfoPanel(body, aid, cardBonus) {
-      const def = AJI.ANIMALS[aid];
-      const own = AJI.Save.data.ownedAnimals[aid];
-      body.innerHTML = `
-        <div class="team-skill-box"><strong style="color:#0369a1;">✨ 고유 전투 스킬</strong><br>${def.desc}</div>
-        <div class="team-evo-grid">
-          ${[0, 1, 2].map(idx => {
-            const dmgVal = def.dmg[idx] > 0 ? `${def.dmg[idx] + cardBonus}` : '오라/지원';
-            return `
-              <div class="team-evo-box${this.detailTier === idx + 1 ? ' active-preview' : ''}" data-t="${idx + 1}">
-                <div style="font-size:11.5px; color:#8c5527;">${idx + 1}단 (${idx === 0 ? 'Lv.1~4' : (idx === 1 ? 'Lv.5~7' : 'Lv.8~10')})</div>
-                <div style="font-size:14px; color:#3b1d0b; margin:2px 0;">${def.names[idx]}</div>
-                <div style="font-size:12.5px; color:#b45309;">⚔️ ${dmgVal}</div>
-              </div>
-            `;
-          }).join('')}
-        </div>
-        ${own ? `
-          <div style="background:#fffdf5; border:2px solid #d49e58; border-radius:11px; padding:10px 12px; font-size:13.5px; display:flex; justify-content:space-between; align-items:center;">
-            <span>🃏 카드 강화 (Lv.${own.level} → Lv.${own.level + 1})</span>
-            <strong style="color:#15803d;">기본 공격력 +${cardBonus} → +${cardBonus + 2}</strong>
-          </div>
-        ` : ''}
-        ${buildSetSummaryHTML()}
-      `;
-      body.querySelectorAll('.team-evo-box').forEach(el => {
-        el.onclick = () => { playSfx('click'); this.detailTier = parseInt(el.dataset.t, 10) || 1; this.renderHeroDetail(); };
-      });
-    },
-
-    renderHeroAccessoryPanel(body, aid) {
-      const d = AJI.Save.data;
-      const def = AJI.ANIMALS[aid];
-      const own = d.ownedAnimals[aid];
-      if (!own) {
-        body.innerHTML = `
-          <div style="text-align:center; padding:24px 10px; font-size:14.5px; color:#6b4423;">
-            🔒 ${def.name}을(를) 먼저 해금해야 악세사리를 장착할 수 있습니다!<br>
-            <span style="font-size:13px; color:#9a4a08;">(※ 위 [🎯 좌표 미세조정]에서는 미보유 상태에서도 전 테마 미리보기가 가능합니다!)</span>
-          </div>
-        `;
-        return;
-      }
-
-      const partRow = document.createElement('div');
-      partRow.className = 'hs-part-row';
-      AJI.COSTUME_PARTS.forEach(pMeta => {
-        const eq = AJI.Costume.getEquippedAnimalPart(aid, pMeta.id);
-        const promoReady = AJI.Costume.canPartPromote(aid, pMeta.id);
-        const card = document.createElement('div');
-        card.className = 'hs-part-card' + (this.detailPart === pMeta.id ? ' selected' : '') + (eq ? ` equipped rarity-${eq.rarity}` : '');
-
-        if (promoReady) {
-          const pd = document.createElement('span');
-          pd.className = 'promo-dot'; pd.style.cssText = 'position:absolute; top:5px; right:5px;';
-          card.appendChild(pd);
-        }
-        const thumb = document.createElement('div');
-        thumb.className = 'hs-part-thumb';
-        if (eq) {
-          const pCv = AJI.Sprites?.createPartPreviewCanvas?.(aid, eq.theme, pMeta.id, 68);
-          if (pCv) thumb.appendChild(pCv); else thumb.textContent = eq.themeIcon;
-        } else {
-          thumb.style.opacity = '0.45'; thumb.textContent = pMeta.icon;
-        }
-        card.appendChild(thumb);
-
-        const lbl = document.createElement('div');
-        lbl.style.cssText = 'font-size:12.5px; text-align:center; line-height:1.2;';
-        lbl.innerHTML = eq
-          ? `<strong>${eq.themeName} ${pMeta.shortName}</strong><br><span style="font-size:11.5px; color:#b45309;">Lv.${eq.level}</span>`
-          : `<span>${pMeta.name}</span><br><span style="font-size:11.5px; color:#8c5527;">비어있음</span>`;
-        card.appendChild(lbl);
-
-        card.onclick = () => { playSfx('click'); this.detailPart = pMeta.id; this.renderHeroDetail(); };
-        partRow.appendChild(card);
-      });
-      body.appendChild(partRow);
-
-      const curMeta = AJI.Costume.getPart(this.detailPart);
-      const ownedList = AJI.Costume.getOwnedAnimalParts(aid, this.detailPart);
-      const curEq = AJI.Costume.getEquippedAnimalPart(aid, this.detailPart);
-
-      const bar = document.createElement('div');
-      bar.style.cssText = 'display:flex; align-items:center; justify-content:space-between; font-size:14.5px; color:#3b1d0b; padding:2px 2px 0;';
-      bar.innerHTML = `
-        <strong>${curMeta.icon} ${def.name} · ${curMeta.name} (${ownedList.length}종)</strong>
-        ${curEq ? '<button class="mini-action-btn red" id="hs-unequip-btn" style="padding:4px 11px; font-size:12.5px;">해제</button>' : ''}
-      `;
-      const unBtn = bar.querySelector('#hs-unequip-btn');
-      if (unBtn) {
-        unBtn.onclick = () => { playSfx('click'); AJI.Costume.equipAnimalPart(aid, this.detailPart, null, null); this.renderHeroDetail(); };
-      }
-      body.appendChild(bar);
-
-      if (ownedList.length === 0) {
-        const empty = document.createElement('div');
-        empty.style.cssText = 'text-align:center; padding:18px 8px; background:#fffdf5; border-radius:12px; border:2px dashed #cfa05d; display:flex; flex-direction:column; gap:8px; align-items:center; font-size:14px;';
-        empty.innerHTML = `<div>보유한 ${def.name} ${curMeta.name}이(가) 없습니다.</div><button class="mini-action-btn" id="hs-go-shop-acc">🎁 상점 [동물 악세사리 뽑기]</button>`;
-        empty.querySelector('#hs-go-shop-acc').onclick = () => { playSfx('click'); this.closeHeroDetail(true); this.open('shop'); };
-        body.appendChild(empty);
-      } else {
-        const listEl = document.createElement('div');
-        listEl.className = 'cos-inv-list';
-        ownedList.forEach(item => {
-          const isMax = item.level >= 10;
-          const pct = isMax ? 100 : Math.min(100, Math.round((item.exp / item.expNeed) * 100));
-          const expLabel = isMax ? 'Lv.10 MAX' : `Lv.${item.level} (${item.exp}/${item.expNeed})`;
-
-          const row = document.createElement('div');
-          row.className = `cos-inv-card rarity-${item.rarity}` + (item.isEquipped ? ' is-equipped' : '');
-
-          const ico = document.createElement('div');
-          ico.className = 'cos-inv-icon';
-          const pCv = AJI.Sprites?.createPartPreviewCanvas?.(aid, item.theme, item.part, 64);
-          if (pCv) ico.appendChild(pCv); else ico.textContent = item.themeIcon;
-
-          const info = document.createElement('div');
-          info.className = 'cos-inv-body';
-          info.innerHTML = `
-            <div style="font-size:14.5px; display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
-              <span>${item.rarityIcon}${item.rarityLabel}</span>
-              <strong style="color:#9a4a08;">${item.themeName} ${curMeta.shortName}</strong>
-              ${item.isEquipped ? '<span class="tag-chip gold">착용중</span>' : ''}
-            </div>
-            <div style="font-size:12.5px; color:#15803d;">공격력 +${(item.atkPct * 100).toFixed(1)}% · <span style="color:#5c3518;">${expLabel}</span></div>
-            <div class="cos-exp-track"><div class="cos-exp-fill${isMax ? ' max' : ''}" style="width:${pct}%"></div></div>
-          `;
-
-          const acts = document.createElement('div');
-          acts.className = 'cos-inv-actions';
-
-          const eqBtn = document.createElement('button');
-          eqBtn.className = item.isEquipped ? 'mini-action-btn red' : 'mini-action-btn blue';
-          eqBtn.textContent = item.isEquipped ? '해제' : '장착';
-          eqBtn.onclick = () => {
-            playSfx('click');
-            if (item.isEquipped) AJI.Costume.equipAnimalPart(aid, item.part, null, null);
-            else AJI.Costume.equipAnimalPart(aid, item.part, item.theme, item.rarity);
-            this.renderHeroDetail();
-          };
-          acts.appendChild(eqBtn);
-
-          if (item.canPromote) {
-            const nextMeta = AJI.Costume.getRarityMeta(item.nextRarity);
-            const pBtn = document.createElement('button');
-            pBtn.className = 'promo-btn';
-            pBtn.disabled = (d.ajiCoin || 0) < item.promoteCost;
-            pBtn.textContent = `⬆️ ${nextMeta.label} 승급`;
-            pBtn.onclick = () => {
-              const res = AJI.Costume.promoteAnimalCostume(aid, item.part, item.theme, item.rarity);
-              if (!res.ok) { playSfx('error'); showToast(res.reason); return; }
-              playSfx('upgrade');
-              showToast(`✨ ${def.name} ${item.themeName} ${curMeta.shortName} → ${nextMeta.label} 승급!`);
-              this.renderHeroDetail();
-            };
-            acts.appendChild(pBtn);
-          }
-
-          row.appendChild(ico); row.appendChild(info); row.appendChild(acts);
-          listEl.appendChild(row);
-        });
-        body.appendChild(listEl);
-      }
-    },
-
-    renderHeroFooter(foot, aid) {
-      const d = AJI.Save.data;
-      const own = d.ownedAnimals[aid];
-      const inDeckIdx = d.deck.indexOf(aid);
-      foot.innerHTML = '';
-
-      const backBtn = document.createElement('button');
-      backBtn.className = 'hs-back-btn';
-      backBtn.textContent = '⬅';
-      backBtn.onclick = () => this.closeHeroDetail();
-      foot.appendChild(backBtn);
-
-      if (this.tunerOpen) {
-        const prevBtn = document.createElement('button');
-        prevBtn.className = 'hs-main-cta blue';
-        prevBtn.innerHTML = '<span>◀ 이전 동물</span>';
-        prevBtn.onclick = () => this.stepHeroDetail(-1);
-        foot.appendChild(prevBtn);
-
-        const nextBtn = document.createElement('button');
-        nextBtn.className = 'hs-main-cta green';
-        nextBtn.innerHTML = '<span>다음 동물 ▶</span>';
-        nextBtn.onclick = () => this.stepHeroDetail(1);
-        foot.appendChild(nextBtn);
-        return;
-      }
-
-      if (!own) {
-        const goShop = document.createElement('button');
-        goShop.className = 'hs-main-cta';
-        goShop.innerHTML = '<span>🎁 상점에서 동료 모집하기</span>';
-        goShop.onclick = () => { playSfx('click'); this.closeHeroDetail(true); this.open('shop'); };
-        foot.appendChild(goShop);
-        return;
-      }
-
-      const need = AJI.getAnimalCardLevelUpNeed(own.level);
-      const cost = AJI.getAnimalCardLevelUpCost(own.level);
-      const canUp = own.cards >= need && (d.ajiCoin || 0) >= cost;
-
-      const upBtn = document.createElement('button');
-      upBtn.className = 'hs-main-cta' + (canUp ? ' green' : '');
-      upBtn.disabled = !canUp;
-      upBtn.innerHTML = `<span>⬆️ 레벨업 (Lv.${own.level} → Lv.${own.level + 1})</span><span style="font-size:12.5px; opacity:0.95;">🃏 ${own.cards}/${need} · 🪙 ${cost.toLocaleString()}</span>`;
-      upBtn.onclick = () => {
-        if (!canUp) return;
-        own.cards -= need; d.ajiCoin -= cost; own.level++;
-        AJI.Save.save(); playSfx('upgrade');
-        showToast(`⬆️ ${AJI.ANIMALS[aid].name} Lv.${own.level} 달성!`);
-        this.updateCurrencies(); this.renderHeroDetail();
-      };
-      foot.appendChild(upBtn);
-
-      if (inDeckIdx < 0) {
-        const putBtn = document.createElement('button');
-        putBtn.className = 'hs-main-cta blue';
-        putBtn.style.flex = '0.72';
-        putBtn.innerHTML = `<span>✅ 출전 편성</span><span style="font-size:12px;">${this.selectedDeckSlot + 1}번 칸</span>`;
-        putBtn.onclick = () => {
-          d.deck[this.selectedDeckSlot] = aid;
-          AJI.Save.save(); playSfx('click');
-          showToast(`✅ ${AJI.ANIMALS[aid].name} 출전팀 합류!`);
-          this.renderHeroDetail();
-        };
-        foot.appendChild(putBtn);
-      }
-    },
-
-    /* ---- TAB 3: 아지 본체 강화 & 옷장 ---- */
-    renderAjiTab(box) {
-      const d = AJI.Save.data;
-      const outB = AJI.getOutgameBonuses();
-      const ajiInfo = AJI.Costume?.getEquippedAjiInfo?.() || null;
-
-      const hero = document.createElement('div');
-      hero.className = 'lobby-hero-box';
-      const frame = document.createElement('div');
-      frame.className = 'lobby-aji-frame' + (ajiInfo ? ` rarity-${ajiInfo.rarity}` : '');
-      const ajiCv = createAjiPreviewCanvas(110);
-      if (ajiCv) frame.appendChild(ajiCv);
-
-      const eqStr = ajiInfo
-        ? `${ajiInfo.rarityIcon}${ajiInfo.rarityLabel} ${ajiInfo.themeName} Lv.${ajiInfo.level} (공+${(ajiInfo.atkPct * 100).toFixed(1)}%)`
-        : '👑 기본 왕실 망토';
-
-      const info = document.createElement('div');
-      info.style.cssText = 'flex:1; display:flex; flex-direction:column; gap:5px;';
-      info.innerHTML = `
-        <div style="font-size:19.5px; color:#fff2a6; text-shadow:var(--outline-sm);">👑 강아지 대장 아지</div>
-        <div style="font-size:14px; color:#93e5ff; text-shadow:var(--outline-sm);">착용: ${eqStr}</div>
-        <div style="font-size:13.5px; color:#fff7e6; text-shadow:var(--outline-sm);">❤️ 체력 <strong style="color:#ff9ec2;">${100 + outB.ajiMaxHpBonus}</strong> · 🐾 젤리 <strong style="color:#ffe066;">+${outB.ajiDmgBonus}</strong></div>
-        <div style="font-size:13.5px; color:#bbf7d0; text-shadow:var(--outline-sm);">🔥 버프 효율 <strong>+${Math.round(outB.ajiBuffBonus * 100)}%</strong></div>
-      `;
-      hero.appendChild(frame); hero.appendChild(info);
-      box.appendChild(hero);
-
-      const upCard = document.createElement('div');
-      upCard.className = 'lobby-card';
-      upCard.innerHTML = '<div class="lobby-card-title"><span>⚡ 아지 본체 영구 강화</span></div>';
-      [
-        { key: 'ajiHpLv',   label: '❤️ 최대 체력',      valStr: `+${(d.ajiHpLv - 1) * 15} → +${d.ajiHpLv * 15}` },
-        { key: 'ajiDmgLv',  label: '🐾 젤리 고정 피해', valStr: `+${(d.ajiDmgLv - 1) * 4} → +${d.ajiDmgLv * 4}` },
-        { key: 'ajiBuffLv', label: '🔥 버프 효율',      valStr: `+${(d.ajiBuffLv - 1) * 5}% → +${d.ajiBuffLv * 5}%` }
-      ].forEach(sp => {
-        const lv = d[sp.key] || 1;
-        const cost = lv * 100;
-        const row = document.createElement('div');
-        row.className = 'aji-up-row';
-        row.innerHTML = `
-          <div>
-            <div style="font-size:15px; color:#3b1d0b;">${sp.label} <strong style="color:#b45309;">Lv.${lv}</strong></div>
-            <div style="font-size:13px; color:#7c4a1d;">${sp.valStr}</div>
-          </div>
-          <button class="mini-action-btn green" ${d.ajiCoin >= cost ? '' : 'disabled'}>강화 🪙${cost.toLocaleString()}</button>
-        `;
-        row.querySelector('button').onclick = () => {
-          if (d.ajiCoin < cost) return;
-          d.ajiCoin -= cost; d[sp.key] = lv + 1;
-          AJI.Save.save(); playSfx('upgrade'); this.renderTab();
-        };
-        upCard.appendChild(row);
-      });
-      box.appendChild(upCard);
-
-      const ownedAjiList = AJI.Costume.getOwnedAjiList();
-      const cosCard = document.createElement('div');
-      cosCard.className = 'lobby-card';
-      cosCard.innerHTML = `
-        <div class="lobby-card-title">
-          <span>👗 아지 전신 코스튬 옷장 (${ownedAjiList.length}종)</span>
-          ${ajiInfo ? '<button class="mini-action-btn red" id="btn-aji-default">기본 복장</button>' : '<span class="tag-chip gold">세트 1파츠</span>'}
-        </div>
-        ${buildSetSummaryHTML()}
-      `;
-      const defBtn = cosCard.querySelector('#btn-aji-default');
-      if (defBtn) defBtn.onclick = () => { playSfx('click'); AJI.Costume.equipAjiCostume(null, null); this.renderTab(); };
-
-      if (ownedAjiList.length === 0) {
-        const empty = document.createElement('div');
-        empty.style.cssText = 'text-align:center; padding:16px 8px; font-size:14px; color:#ffefd2; display:flex; flex-direction:column; gap:8px; align-items:center;';
-        empty.innerHTML = '<div>아직 보유한 아지 전용 코스튬이 없습니다.</div><button class="mini-action-btn" id="btn-aji-go-shop">🎁 상점 [아지 코스튬 뽑기] 가기</button>';
-        empty.querySelector('#btn-aji-go-shop').onclick = () => { playSfx('click'); this.open('shop'); };
-        cosCard.appendChild(empty);
-      } else {
-        const listEl = document.createElement('div');
-        listEl.className = 'cos-inv-list';
-        ownedAjiList.forEach(item => {
-          const isMax = item.level >= 10;
-          const pct = isMax ? 100 : Math.min(100, Math.round((item.exp / item.expNeed) * 100));
-          const expLabel = isMax ? 'Lv.10 MAX' : `Lv.${item.level} (${item.exp}/${item.expNeed})`;
-
-          const row = document.createElement('div');
-          row.className = `cos-inv-card rarity-${item.rarity}` + (item.isEquipped ? ' is-equipped' : '');
-
-          const iconWrap = document.createElement('div');
-          iconWrap.className = 'cos-inv-icon';
-          const prevCv = createAjiPreviewCanvas(62, item.theme);
-          if (prevCv) iconWrap.appendChild(prevCv); else iconWrap.textContent = item.themeIcon;
-
-          const bodyDiv = document.createElement('div');
-          bodyDiv.className = 'cos-inv-body';
-          bodyDiv.innerHTML = `
-            <div style="font-size:14.5px; color:#3b1d0b; display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
-              <span>${item.rarityIcon}${item.rarityLabel}</span>
-              <strong style="color:#9a4a08;">${item.themeName} 아지</strong>
-              ${item.isEquipped ? '<span class="tag-chip gold">착용중</span>' : ''}
-            </div>
-            <div style="font-size:13px; color:#15803d;">전체 공격력 +${(item.atkPct * 100).toFixed(1)}% · <span style="color:#5c3518;">${expLabel}</span></div>
-            <div class="cos-exp-track"><div class="cos-exp-fill${isMax ? ' max' : ''}" style="width:${pct}%"></div></div>
-          `;
-
-          const actBox = document.createElement('div');
-          actBox.className = 'cos-inv-actions';
-
-          const eqBtn = document.createElement('button');
-          eqBtn.className = item.isEquipped ? 'mini-action-btn red' : 'mini-action-btn blue';
-          eqBtn.textContent = item.isEquipped ? '해제' : '착용';
-          eqBtn.onclick = () => {
-            playSfx('click');
-            if (item.isEquipped) AJI.Costume.equipAjiCostume(null, null);
-            else AJI.Costume.equipAjiCostume(item.theme, item.rarity);
-            this.renderTab();
-          };
-          actBox.appendChild(eqBtn);
-
-          if (item.canPromote) {
-            const nextMeta = AJI.Costume.getRarityMeta(item.nextRarity);
-            const pBtn = document.createElement('button');
-            pBtn.className = 'promo-btn';
-            pBtn.disabled = (d.ajiCoin || 0) < item.promoteCost;
-            pBtn.textContent = `⬆️ ${nextMeta.label} 승급`;
-            pBtn.onclick = () => {
-              const res = AJI.Costume.promoteAjiCostume(item.theme, item.rarity);
-              if (!res.ok) { playSfx('error'); showToast(res.reason); return; }
-              this.updateCurrencies(); playSfx('upgrade');
-              showToast(`👑 ${item.themeName} 아지 → ${nextMeta.label} 승급 완료!`);
-              this.renderTab();
-            };
-            actBox.appendChild(pBtn);
-          }
-
-          row.appendChild(iconWrap); row.appendChild(bodyDiv); row.appendChild(actBox);
-          listEl.appendChild(row);
-        });
-        cosCard.appendChild(listEl);
-      }
-      box.appendChild(cosCard);
-    },
-
-    /* ---- TAB 4: 강아지 앨범 20장 ---- */
-    renderAlbumTab(box) {
-      const d = AJI.Save.data;
-      const unlockedCnt = Object.keys(d.unlockedAlbums || {}).length;
-      const card = document.createElement('div');
-      card.className = 'lobby-card';
-      card.innerHTML = `
-        <div class="lobby-card-title">
-          <span>📸 아지 추억 앨범 (${unlockedCnt}/20장)</span>
-          <button class="mini-action-btn blue" id="btn-test-unlock-album">🧪 테스트 1장 해금</button>
-        </div>
-        <div class="stage-info-parchment" style="font-size:13px;">
-          각 챕터 <strong>x-4(중간보스)</strong>, <strong>x-8(최종보스)</strong> 클리어 시 실제 강아지 사진이 해금됩니다!
-        </div>
-        <div class="lobby-grid-4" id="album-grid"></div>
-      `;
-
-      card.querySelector('#btn-test-unlock-album').onclick = () => {
-        const locked = AJI.ALBUM_PHOTOS.find(p => !d.unlockedAlbums[p.num]);
-        if (locked) { d.unlockedAlbums[locked.num] = true; AJI.Save.save(); playSfx('unlock'); this.renderTab(); }
-      };
-
-      const ag = card.querySelector('#album-grid');
-      AJI.ALBUM_PHOTOS.forEach(photo => {
-        const unlocked = Boolean(d.unlockedAlbums[photo.num]);
-        const item = document.createElement('div');
-        item.className = 'album-card' + (unlocked ? '' : ' locked');
-        item.innerHTML = `
-          <div class="album-thumb">
-            ${unlocked ? `<img src="${photo.file}" alt="${photo.title}" onerror="this.style.display='none'; this.parentElement.textContent='🐶'">` : '🔒'}
-          </div>
-          <div style="font-size:12px; color:${unlocked ? '#3b1d0b' : '#8c5527'}; line-height:1.25;">#${photo.num} ${photo.chapter}-${photo.stage}</div>
-        `;
-        item.onclick = () => { if (unlocked) { playSfx('click'); this.openAlbumViewer(photo); } };
-        ag.appendChild(item);
-      });
-      box.appendChild(card);
-    },
-
-    openAlbumViewer(photo) {
-      const modal = document.getElementById('album-viewer-modal');
-      const title = document.getElementById('album-viewer-title');
-      const body = document.getElementById('album-viewer-body');
-      if (!modal || !body) return;
-      if (title) title.textContent = `📸 #${photo.num} ${photo.title}`;
-      body.innerHTML = `
-        <img src="${photo.file}" alt="${photo.title}"
-          style="max-width:100%; max-height:360px; border-radius:14px; border:3px solid #ffe066; object-fit:contain;"
-          onerror="this.outerHTML='<div style=\\'padding:26px; text-align:center; color:#fff2a6; font-size:15px;\\'>🐶 아직 ${photo.file} 파일이 올라가지 않았습니다.<br><span style=\\'font-size:13px; color:#f3dcc0;\\'>images/album/ 폴더에 사진을 넣으면 바로 보입니다!</span></div>'">
-        <div style="font-size:14.5px; color:#fff7e6; margin-top:6px;">Ch.${photo.chapter}-${photo.stage} 보스 클리어 기념 사진</div>
-      `;
-      modal.classList.add('open');
-    },
-
-    /* ---- 초기화 ---- */
-    init() {
-      ensureAjiPromoteHelper();
-      if (AJI.Tuner && typeof AJI.Tuner.init === 'function') AJI.Tuner.init();
-      ensureTestAccountCurrencies();
-
-      document.querySelectorAll('.lobby-tab').forEach(btn => {
-        btn.addEventListener('click', () => { playSfx('click'); this.open(btn.dataset.tab); });
-      });
-
-      const soundBtn = document.getElementById('btn-lobby-sound');
-      if (soundBtn) {
-        soundBtn.addEventListener('click', () => {
-          if (AJI.Sound) AJI.Sound.toggle();
-          this.syncSoundButton();
-        });
-      }
-      if (AJI.Sound && typeof AJI.Sound.onToggle === 'function') {
-        AJI.Sound.onToggle(() => this.syncSoundButton());
-      }
-
-      const imgBtn = document.getElementById('btn-lobby-img');
-      if (imgBtn) {
-        imgBtn.addEventListener('click', () => {
-          playSfx('click');
-          if (AJI.Battle && typeof AJI.Battle.openAssetModal === 'function') AJI.Battle.openAssetModal();
-        });
-      }
-
-      const closeAlbum = () => {
-        playSfx('click');
-        const modal = document.getElementById('album-viewer-modal');
-        if (modal) modal.classList.remove('open');
-      };
-      const ax = document.getElementById('btn-album-viewer-x');
-      const ac = document.getElementById('btn-album-viewer-close');
-      if (ax) ax.addEventListener('click', closeAlbum);
-      if (ac) ac.addEventListener('click', closeAlbum);
-
-      if (AJI.Assets && typeof AJI.Assets.onChange === 'function') {
-        AJI.Assets.onChange(() => {
-          if (this.detailAnimalId) this.refreshHeroGiantCanvas();
-          else if (this.isVisible() && this.currentTab !== 'stage') this.renderTab();
-        });
-      }
-
-      this.open('stage');
     }
-  };
-
-  AJI.Lobby = Lobby;
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => Lobby.init());
-  } else {
-    Lobby.init();
+    const ownedEl = document.getElementById('rl-owned-summary');
+    if (ownedEl) {
+      const recent = state.rlMods.pickedNames.slice(-5);
+      ownedEl.textContent = recent.length ? `보유 특성(${state.rlMods.pickedNames.length}개): ${recent.join(' · ')}` : '아직 획득한 특성이 없습니다.';
+    }
+    const rerollBtn = document.getElementById('btn-rl-reroll');
+    if (rerollBtn) { rerollBtn.textContent = `🎲 동일 등급(${meta.label}) 리롤 (${RL_REROLL_COST}G)`; rerollBtn.disabled = state.gold < RL_REROLL_COST; }
   }
-})();
-// End of lobby.js
+
+  function rerollRoguelike() {
+    if (!state.rlOpen || state.gold < RL_REROLL_COST) { playSfx('error'); return; }
+    state.gold -= RL_REROLL_COST; playSfx('click');
+    state.rlCurrentChoices = roll3ChoicesOfRarity(state.rlCurrentRarity);
+    renderRoguelikeModal(); updateHUD();
+  }
+
+  function applyRoguelikeChoice(index) {
+    const tr = state.rlCurrentChoices[index];
+    if (!tr) return;
+    const m = state.rlMods; m.pickedNames.push(tr.name);
+    switch (tr.type) {
+      case 'focusTree': m.focusLevels[tr.animalId] = Math.max(m.focusLevels[tr.animalId] || 0, tr.step); if (AJI.Slot) AJI.Slot.focusAnimalId = tr.animalId; break;
+      case 'spinDiscount': m.spinDiscount += tr.val; break;
+      case 'ajiMaxHp': state.ajiMaxHp += tr.val; state.ajiHp = Math.min(state.ajiMaxHp, state.ajiHp + tr.val); break;
+      case 'allDmgPct': m.allDmgPct += tr.val; break;
+      case 'allSpdPct': m.allSpdPct += tr.val; break;
+      case 'allRangeAdd': m.allRangeAdd += tr.val; break;
+      case 'waveGold': m.waveGold += tr.val; break;
+      case 'killBonusCh': m.killBonusCh += tr.val; break;
+      case 'enemySlowPct': m.enemySlowPct = Math.min(0.45, m.enemySlowPct + tr.val); break;
+      case 'ajiGoldCh': m.ajiGoldCh += tr.val; break;
+      case 'enemyDefDown': m.enemyDefDown += tr.val; break;
+      case 'ajiDmgAdd': m.ajiDmgAdd += tr.val; break;
+      case 'ajiDmgMult': m.ajiDmgMult *= tr.val; break;
+      case 'physPenPct': m.physPenPct += tr.val; break;
+      case 'magicPenPct': m.magicPenPct += tr.val; break;
+      case 'sellBonusPct': m.sellBonusPct += tr.val; break;
+      case 'focusBoost': m.focusBoost += tr.val; break;
+      case 'extraTarget': m.extraTarget += tr.val; break;
+      case 'critChance': m.critChance += tr.val; break;
+      case 'synergyPct': m.synergyPct += tr.val; break;
+      case 'enemyHpDown': m.enemyHpDown += tr.val; break;
+      case 'flexMerge': m.flexMerge = true; break;
+      case 'bingoLvUp': m.bingoLvUp += tr.val; break;
+      case 'executePct': m.executePct = Math.max(m.executePct, tr.val); break;
+      case 'frostWave': m.frostWave = true; state.frostTimer = 5; break;
+      case 'aceBoost': m.aceBoost += tr.val; break;
+      case 'freeSlotUp': AJI.Slot?.upgrade?.(true); break;
+      case 'freeUnlock': {
+        const li = state.lockedCells.findIndex(Boolean);
+        if (li >= 0) { state.lockedCells[li] = false; const r = cellRects[li]; if (r) { spawnParticles(r.cx, r.cy, '#4ade80', 16, 95); addFloatingText(r.cx, r.cy, '🔓 무료 해금!', '#4ade80', 14); } }
+        break;
+      }
+      case 'cloneBench': {
+        const cand = state.bench.find(u => u && u.level >= tr.val && u.level <= tr.val2) || state.grid.find(u => u && u.level >= tr.val && u.level <= tr.val2);
+        spawnToBench(cand ? cand.animalId : state.deck[Math.floor(Math.random() * state.deck.length)], cand ? cand.level : tr.val);
+        break;
+      }
+      case 'spawnRandom': spawnToBench(state.deck[Math.floor(Math.random() * state.deck.length)], tr.val); break;
+      case 'forceEvo5': {
+        const cands = []; for (let i = 0; i < 30; i++) if (state.grid[i] && state.grid[i].level < 5) cands.push(i);
+        if (cands.length) {
+          const pi = cands[Math.floor(Math.random() * cands.length)]; state.grid[pi].level = 5; state.grid[pi].popAnim = 1.0;
+          const r = cellRects[pi]; if (r) { state.lightPillars.push({ x: r.cx, y: r.cy, width: 42, rgb: '56, 189, 248', life: 0.75, maxLife: 0.75 }); spawnParticles(r.cx, r.cy, '#38bdf8', 22, 115); }
+        }
+        break;
+      }
+    }
+    document.getElementById('roguelike-modal')?.classList.remove('open');
+    state.rlOpen = false; state.modalPaused = false; setPaused(false);
+    playSfx(tr.rarity === 'legendary' ? 'jackpot' : 'upgrade');
+    renderBench(); updateInspector(); updateHUD();
+    showBanner(`✨ 특성 획득: [${tr.name}]`, tr.rarity === 'legendary' ? 'tier3' : 'tier2', 1800);
+  }
+
+  // --- 전투 시뮬레이션 ---
+  function activateAjiBuff(type) {
+    if (state.paused || state.gameOver || state.victory) return;
+    const b = state.buffs[type];
+    if (b.cd > 0) return;
+    if (state.gold < b.cost) { playSfx('error'); showBanner(`골드 부족! (${b.cost}G 필요)`, 'warn', 1400); return; }
+    state.gold -= b.cost; b.active = b.dur; b.cd = b.maxCd; state.ajiRecoil = 1.0; playSfx('buff');
+    const lay = getAjiAndCarriageLayout(), isAtk = type === 'atk', pct = Math.round(((isAtk ? 0.40 : 0.50) + AJI.getOutgameBonuses().ajiBuffBonus) * 100);
+    state.shockwaves.push({ x: lay.ajiX, y: lay.ajiFootY - 18, r: 12, maxR: Math.max(mapW, mapH) * 1.15, color: isAtk ? '239, 68, 68' : '56, 189, 248', life: 0.65, maxLife: 0.65 });
+    spawnParticles(lay.ajiX, lay.ajiFootY - 18, isAtk ? '#f87171' : '#38bdf8', 16, 110);
+    addFloatingText(lay.ajiX - 10, lay.ajiFootY - 36, isAtk ? `⚔️ 공+${pct}%!` : `⚡ 공속+${pct}%!`, isAtk ? '#fca5a5' : '#7dd3fc', 14);
+    updateHUD();
+  }
+
+  function updateSimulation(dt) {
+    state.time += dt;
+    if (state.shakeTime > 0) state.shakeTime = Math.max(0, state.shakeTime - dt);
+    if (state.portalPulse > 0) state.portalPulse = Math.max(0, state.portalPulse - dt * 2.8);
+
+    ['atk', 'spd'].forEach(k => {
+      if (state.buffs[k].active > 0) state.buffs[k].active = Math.max(0, state.buffs[k].active - dt);
+      if (state.buffs[k].cd > 0) state.buffs[k].cd = Math.max(0, state.buffs[k].cd - dt);
+    });
+
+    if (state.rlMods.frostWave) {
+      state.frostTimer -= dt;
+      if (state.frostTimer <= 0) {
+        state.frostTimer = 15;
+        state.enemies.forEach(e => applyEnemyStun(e, 1.5));
+        state.shockwaves.push({ x: mapW * 0.5, y: mapH * 0.5, r: 10, maxR: Math.max(mapW, mapH) * 0.9, color: '125, 211, 252', life: 0.55, maxLife: 0.55 });
+        addFloatingText(mapW * 0.5, mapH * 0.32, '❄️ 한파 주의보! 전체 기절', '#7dd3fc', 14);
+      }
+    }
+
+    if (state.wave <= state.maxWaves) {
+      state.waveElapsed += dt; state.waveTimer -= dt;
+      if (state.waveTimer <= 0) {
+        if (state.wave < state.maxWaves) startWave(state.wave + 1);
+        else if (state.boss && !state.boss.dead) { triggerEndGame(false, '⏱️ 30웨이브 타임오버! 보스를 제한 시간 내에 처치하지 못했습니다.'); return; }
+        else if (state.enemies.length === 0 && state.spawnQueue.length === 0) { triggerEndGame(true); return; }
+      }
+    }
+
+    if (state.boss && !state.boss.dead) {
+      const b = state.boss;
+      if (b.hitFlash > 0) b.hitFlash -= dt;
+      if (b.hitSquash > 0) b.hitSquash = Math.max(0, b.hitSquash - dt * 6);
+      if (b.introTimer > 0) b.introTimer = Math.max(0, b.introTimer - dt);
+      if (b.jumpAnim > 0) b.jumpAnim = Math.max(0, b.jumpAnim - dt * 2.2);
+
+      b.auraParticleTimer -= dt;
+      if (b.auraParticleTimer <= 0) {
+        b.auraParticleTimer = b.isFinalBoss ? 0.13 : 0.22;
+        const spread = b.isFinalBoss ? 44 : 34;
+        state.particles.push({
+          x: bossPos.x + (Math.random() - 0.5) * spread * 2, y: bossPos.y + 14 + (Math.random() - 0.5) * 16,
+          vx: (Math.random() - 0.5) * 14, vy: -(28 + Math.random() * 34),
+          r: b.isFinalBoss ? (2.2 + Math.random() * 2.2) : (1.8 + Math.random() * 1.8),
+          color: b.isFinalBoss ? (Math.random() < 0.5 ? '#facc15' : '#c084fc') : (Math.random() < 0.5 ? '#fb923c' : '#ef4444'),
+          life: 0.55 + Math.random() * 0.35, maxLife: 0.9
+        });
+      }
+
+      if (b.telegraphTimer > 0) {
+        b.telegraphTimer -= dt;
+        if (b.telegraphTimer <= 0) {
+          b.jumpAnim = 1.0; b.jumpTimer = b.jumpInterval;
+          state.shakeTime = 0.45; state.shakeMag = b.isFinalBoss ? 8 : 6.5;
+          state.shockwaves.push({ x: bossPos.x, y: bossPos.y, r: 16, maxR: Math.max(mapW, mapH) * 0.98, color: b.isFinalBoss ? '192, 132, 252' : '239, 68, 68', life: 0.58, maxLife: 0.58 });
+          state.shockwaves.push({ x: bossPos.x, y: bossPos.y, r: 8, maxR: Math.max(mapW, mapH) * 0.65, color: b.isFinalBoss ? '250, 204, 21' : '251, 146, 60', life: 0.45, maxLife: 0.45 });
+          spawnParticles(bossPos.x, bossPos.y, b.isFinalBoss ? '#facc15' : '#ef4444', 24, 135);
+          playSfx('bossSlam');
+          addFloatingText(bossPos.x, bossPos.y - 44, `💥 보스 점프! 전체 타워 ${b.stunSec}s 스턴!`, '#fca5a5', 13);
+          for (let i = 0; i < 30; i++) if (state.grid[i]) state.grid[i].stunTimer = Math.max(state.grid[i].stunTimer, b.stunSec);
+        }
+      } else {
+        b.jumpTimer -= dt;
+        if (b.jumpTimer <= 0) { b.telegraphTimer = 1.15; playSfx('bossWarn'); showBanner('⚠️ 보스 점프 예고! 곧 충격파가 발생합니다!', 'warn', 1100); }
+      }
+      updateBossHUD();
+    }
+
+    for (let i = state.spawnQueue.length - 1; i >= 0; i--) {
+      state.spawnQueue[i].delay -= dt;
+      if (state.spawnQueue[i].delay <= 0) { spawnEnemyFromQueue(state.spawnQueue[i]); state.spawnQueue.splice(i, 1); }
+    }
+
+    const auras = [], synMult = 1 + (state.rlMods.synergyPct || 0);
+    for (let i = 0; i < 30; i++) {
+      const u = state.grid[i];
+      if (!u || u.stunTimer > 0) continue;
+      if (u.animalId === 'turtle' || u.animalId === 'otter') {
+        const r = cellRects[i];
+        if (r) auras.push({ type: u.animalId, x: r.cx, y: r.cy, range: getTowerRangePx(u.animalId, u.level), tier: AJI.getTier(u.level) });
+      }
+    }
+
+    const globalSlow = state.rlMods.enemySlowPct || 0;
+    const lay = getAjiAndCarriageLayout();
+    const reachCutDist = lay.hasCarriage ? Math.max(8, ajiPos.x - lay.ajiX + 10) : 8;
+
+    for (let i = state.enemies.length - 1; i >= 0; i--) {
+      const e = state.enemies[i];
+      if (e.hp <= 0) { state.enemies.splice(i, 1); continue; }
+      if (e.hitFlash > 0) e.hitFlash -= dt;
+      if (e.hitSquash > 0) e.hitSquash = Math.max(0, e.hitSquash - dt * 7);
+
+      e.fxTimer -= dt;
+      if (e.fxTimer <= 0) {
+        if (e.kind === 'mouse') { e.fxTimer = 0.24; spawnParticles(e.x, e.y - 8, 'rgba(241, 245, 249, 0.85)', 1, 18, { sizeMult: 0.75 }); }
+        else if (e.kind === 'golem' && e.overheated) { e.fxTimer = 0.14; spawnParticles(e.x, e.y - 12, '#fb923c', 1, 32, { shape: 'spark', sizeMult: 0.85 }); }
+        else e.fxTimer = 0.5;
+      }
+
+      e.armorShred = 0; e.magicAmp = 0;
+      let auraSlow = 0;
+      for (const a of auras) {
+        if (Math.hypot(e.x - a.x, e.y - a.y) <= a.range) {
+          if (a.type === 'turtle') e.armorShred = Math.max(e.armorShred, (8 + a.tier * 6) * synMult);
+          if (a.type === 'otter') { e.magicAmp = Math.max(e.magicAmp, (0.15 + a.tier * 0.10) * synMult); auraSlow = Math.max(auraSlow, 0.22 * synMult); }
+        }
+      }
+
+      if (e.burnTimer > 0) {
+        e.burnTimer -= dt;
+        damageTarget(e, e.burnDps * dt, 'Magic', null, 0, { isDot: true });
+        if (e.hp <= 0) { state.enemies.splice(i, 1); continue; }
+      }
+
+      if (e.stunTimer > 0) e.stunTimer -= dt;
+      else {
+        const slowMult = Math.max(0.32, (e.slowTimer > 0 ? 0.58 : 1.0) - auraSlow - globalSlow);
+        if (e.slowTimer > 0) e.slowTimer -= dt;
+        const heatMult = e.overheated ? (getMobSpecSafe('golem').overheatSpdMult || 1.45) : 1.0;
+        e.dist += e.speed * slowMult * heatMult * dt;
+        const pt = getPointOnPath(e.dist); e.x = pt.x; e.y = pt.y;
+      }
+
+      if (e.dist >= totalPathLen - reachCutDist) {
+        let dmgToAji = e.kind === 'golem' ? 12 : (e.kind === 'knight' ? 7 : 5);
+        if (state.ajiShield > 0) { const ab = Math.min(state.ajiShield, dmgToAji); state.ajiShield -= ab; dmgToAji -= ab; }
+        state.ajiHp = Math.max(0, state.ajiHp - dmgToAji);
+        state.shakeTime = 0.18; state.shakeMag = 4;
+        spawnParticles(lay.ajiX, lay.ajiFootY - 16, '#ff7eb6', 10, 80);
+        addFloatingText(lay.ajiX - 8, lay.ajiFootY - 32, `-${dmgToAji} ❤️`, '#f87171', 13);
+        state.enemies.splice(i, 1);
+        if (state.ajiHp <= 0) triggerEndGame(false);
+      }
+    }
+
+    state.ajiCooldown -= dt;
+    if (state.ajiRecoil > 0) state.ajiRecoil = Math.max(0, state.ajiRecoil - dt * 5);
+    if (state.ajiCooldown <= 0) {
+      let best = null, bestDist = -1;
+      const ajiRange = Math.max(mapW, mapH) * 0.68;
+      for (const e of state.enemies) if (e.hp > 0 && Math.hypot(e.x - lay.ajiX, e.y - lay.ajiFootY) <= ajiRange && e.dist > bestDist) { bestDist = e.dist; best = e; }
+      if (!best && state.boss && !state.boss.dead) best = state.boss;
+      if (best) {
+        const outB = AJI.getOutgameBonuses();
+        const ajiDmg = (14 + state.wave * 2 + outB.ajiDmgBonus + state.rlMods.ajiDmgAdd) * (1 + outB.ajiDmgPct) * state.rlMods.ajiDmgMult;
+        state.ajiCooldown = 0.85; state.ajiRecoil = 1.0; playSfx('jelly');
+        const sx = lay.ajiX, sy = lay.ajiFootY - lay.ajiSize * 0.45;
+        const btx = best === state.boss ? bossPos.x : best.x, bty = best === state.boss ? bossPos.y : best.y;
+        state.projectiles.push({
+          type: 'jelly', x: sx, y: sy, prevX: sx, prevY: sy, angle: Math.atan2(bty - sy, btx - sx), tier: 2, spin: 0,
+          target: best, isBossTarget: best === state.boss, speed: 350, dmg: ajiDmg, element: 'TrueDamage', color: '#ff7eb6', critChance: state.rlMods.critChance
+        });
+      }
+    }
+
+    const rangeUnit = getRangeUnitPx(), extraT = state.rlMods.extraTarget || 0;
+    for (let i = 0; i < 30; i++) {
+      const u = state.grid[i];
+      if (!u) continue;
+      if (u.recoil > 0) u.recoil = Math.max(0, u.recoil - dt * 5);
+      if (u.lungeX || u.lungeY) {
+        const d = Math.max(0, 1 - dt * 11); u.lungeX *= d; u.lungeY *= d;
+        if (Math.abs(u.lungeX) < 0.08) u.lungeX = 0; if (Math.abs(u.lungeY) < 0.08) u.lungeY = 0;
+      }
+      if (u.popAnim > 0) u.popAnim = Math.max(0, u.popAnim - dt * 3.2);
+      if (u.frenzyTimer > 0) u.frenzyTimer = Math.max(0, u.frenzyTimer - dt);
+      if (u.stunTimer > 0) { u.stunTimer = Math.max(0, u.stunTimer - dt); continue; }
+
+      const tier = AJI.getTier(u.level), stats = getUnitCombatStats(u, i);
+      if (stats.atk <= 0) continue;
+      u.cooldown -= dt;
+      if (u.cooldown > 0) continue;
+
+      const rect = cellRects[i];
+      if (!rect) continue;
+      const rangePx = getTowerRangePx(u.animalId, u.level);
+      const inRange = state.enemies.filter(e => e.hp > 0 && Math.hypot(e.x - rect.cx, e.y - rect.cy) <= rangePx);
+      const bossInRange = state.boss && !state.boss.dead && Math.hypot(bossPos.x - rect.cx, bossPos.y - rect.cy) <= rangePx + (state.boss.isFinalBoss ? 50 : 44);
+      if (inRange.length === 0 && !bossInRange) continue;
+
+      if (u.animalId === 'hyena') inRange.sort((a, b) => (a.hp / a.maxHp) - (b.hp / b.maxHp));
+      else inRange.sort((a, b) => b.dist - a.dist);
+
+      const targets = [...inRange];
+      if (bossInRange) { if (u.animalId === 'wolf') targets.unshift(state.boss); else targets.push(state.boss); }
+
+      const dmg = stats.atk;
+      u.cooldown = 1 / stats.spd; u.recoil = 1.0;
+
+      const leadT = targets[0], ltx = leadT === state.boss ? bossPos.x : leadT.x, lty = leadT === state.boss ? bossPos.y : leadT.y;
+      const lDist = Math.max(1, Math.hypot(ltx - rect.cx, lty - rect.cy)), lungeDist = tier === 3 ? 6.5 : (tier === 2 ? 5.0 : 3.8);
+      u.lungeX = ((ltx - rect.cx) / lDist) * lungeDist; u.lungeY = ((lty - rect.cy) / lDist) * lungeDist;
+
+      const pushProj = (type, tgt, speed, pDmg, elem, color, extra = {}) => {
+        const ptx = tgt === state.boss ? bossPos.x : tgt.x, pty = tgt === state.boss ? bossPos.y : tgt.y;
+        state.projectiles.push(Object.assign({
+          type, x: rect.cx, y: rect.cy, prevX: rect.cx, prevY: rect.cy, angle: Math.atan2(pty - rect.cy, ptx - rect.cx),
+          tier, spin: 0, target: tgt, isBossTarget: tgt === state.boss, speed, dmg: pDmg, element: elem, color, sourceUnit: u, critChance: stats.critChance
+        }, extra));
+      };
+
+      if (u.animalId === 'bear' || u.animalId === 'lion') {
+        const stunCh = tier === 3 ? 0.25 : (tier === 2 ? 0.20 : 0.10);
+        state.shockwaves.push({ x: rect.cx, y: rect.cy, r: 8, maxR: rangePx, color: tier === 3 ? '253, 224, 71' : '245, 158, 11', life: 0.24, maxLife: 0.24 });
+        if (tier >= 2) state.shockwaves.push({ x: rect.cx, y: rect.cy, r: 4, maxR: rangePx * 0.65, color: '255, 255, 255', life: 0.18, maxLife: 0.18 });
+        spawnHitEffect('crack', rect.cx, rect.cy + 4, tier === 3 ? '#fde047' : '#f59e0b', 0.85 + tier * 0.22);
+        spawnParticles(rect.cx, rect.cy, '#fbbf24', 6 + tier * 3, 65 + tier * 15, { shape: 'spark' });
+        triggerMicroShake(tier === 3 ? 3.2 : (tier === 2 ? 1.8 : 1.0), 0.08);
+        for (const t of targets) {
+          damageTarget(t, dmg, 'Physical', u, stats.critChance);
+          spawnHitEffect('star', t === state.boss ? bossPos.x : t.x, t === state.boss ? bossPos.y : t.y, '#fde047', 0.8 + tier * 0.16);
+          if (t !== state.boss && Math.random() < stunCh) applyEnemyStun(t, 0.8);
+        }
+      } else if (u.animalId === 'rabbit') {
+        const shots = (tier === 3 ? 3 : (tier === 2 ? 2 : 1)) + extraT;
+        for (let s = 0; s < shots; s++) pushProj('arrow', targets[s % targets.length], 410, dmg * (shots > 1 ? 0.68 : 1), 'Physical', '#f472b6');
+      } else if (u.animalId === 'fox') {
+        for (const tgt of targets.slice(0, (tier === 3 ? 5 : (tier === 2 ? 3 : 2)) + extraT)) pushProj('fire', tgt, 305, dmg, 'Magic', '#fb923c', { burnDps: dmg * 0.35 });
+      } else if (u.animalId === 'snake') {
+        const f = targets[0], hx = f === state.boss ? bossPos.x : f.x, hy = f === state.boss ? bossPos.y : f.y;
+        playSfx('hitMagic', { tier }); spawnHitEffect('ring', hx, hy, '#4ade80', 0.9 + tier * 0.2);
+        state.hazards.push({ type: 'poison', x: hx, y: hy, radius: rangeUnit * (tier === 3 ? 1.55 : 0.95) * (1 + state.rlMods.synergyPct * 0.5), life: 2.2, tick: 0, dmg: dmg * 0.55, root: tier === 3, sourceUnit: u, critChance: stats.critChance });
+      } else if (u.animalId === 'cat' || u.animalId === 'wolf' || u.animalId === 'hyena' || u.animalId === 'cheetah') {
+        const col = u.animalId === 'cat' ? '#fde047' : (u.animalId === 'wolf' ? '#e2e8f0' : '#f59e0b');
+        for (let s = 0; s < Math.min(1 + extraT, targets.length); s++) pushProj(u.animalId === 'cat' ? 'coin' : 'slash', targets[s], 385, dmg, 'Physical', col);
+      } else if (u.animalId === 'hedgehog') {
+        const f = targets[0], hx = f === state.boss ? bossPos.x : f.x, hy = f === state.boss ? bossPos.y : f.y;
+        playSfx('hitSharp', { tier }); spawnHitEffect('ring', hx, hy, '#818cf8', 0.85 + tier * 0.18);
+        state.hazards.push({ type: 'spikes', x: hx, y: hy, radius: rangeUnit * 0.92, life: 2.6, tick: 0, dmg: dmg * 0.52, explode: tier === 3, explodeDmg: dmg * 1.6, sourceUnit: u, critChance: stats.critChance });
+      } else if (u.animalId === 'eagle') {
+        for (const tgt of [...targets].sort(() => Math.random() - 0.5).slice(0, (tier === 3 ? 8 : (tier === 2 ? 4 : 2)) + extraT)) pushProj('wind', tgt, 360, dmg, 'Magic', '#7dd3fc', { knockback: 14 });
+      } else if (u.animalId === 'monkey' || u.animalId === 'turtle' || u.animalId === 'otter') {
+        pushProj('orb', targets[0], 310, dmg, u.animalId === 'turtle' ? 'Physical' : 'Magic', u.animalId === 'monkey' ? '#f59e0b' : (u.animalId === 'turtle' ? '#2dd4bf' : '#38bdf8'), { splashRadius: rangeUnit * 1.15 });
+      }
+    }
+
+    for (let i = state.projectiles.length - 1; i >= 0; i--) {
+      const p = state.projectiles[i];
+      if (!p.target || (p.isBossTarget ? p.target.dead : p.target.hp <= 0)) { state.projectiles.splice(i, 1); continue; }
+      const tx = p.isBossTarget ? bossPos.x : p.target.x, ty = p.isBossTarget ? bossPos.y : p.target.y;
+      const dx = tx - p.x, dy = ty - p.y, dist = Math.hypot(dx, dy);
+      p.angle = Math.atan2(dy, dx); p.spin = (p.spin || 0) + dt * 16;
+
+      if (dist <= p.speed * dt + 8) {
+        const pTier = p.tier || 1;
+        if (p.splashRadius) {
+          const rgb = p.color === '#f59e0b' ? '245, 158, 11' : (p.color === '#2dd4bf' ? '45, 212, 191' : '56, 189, 248');
+          state.shockwaves.push({ x: tx, y: ty, r: 6, maxR: p.splashRadius, color: rgb, life: 0.24, maxLife: 0.24 });
+          spawnHitEffect('ring', tx, ty, p.color, 1.05 + pTier * 0.22); spawnHitEffect('star', tx, ty, '#ffffff', 0.9 + pTier * 0.16);
+          spawnParticles(tx, ty, p.color, 10 + pTier * 2, 85, { shape: 'spark' }); playSfx('hazardBurst');
+          if (pTier >= 2) triggerMicroShake(pTier === 3 ? 2.6 : 1.5, 0.08);
+          state.enemies.forEach(e => { if (e.hp > 0 && Math.hypot(e.x - tx, e.y - ty) <= p.splashRadius) damageTarget(e, p.dmg, p.element, p.sourceUnit, p.critChance); });
+          if (state.boss && !state.boss.dead && Math.hypot(bossPos.x - tx, bossPos.y - ty) <= p.splashRadius + 42) damageTarget(state.boss, p.dmg, p.element, p.sourceUnit, p.critChance);
+        } else {
+          damageTarget(p.target, p.dmg, p.element, p.sourceUnit, p.critChance);
+          if (p.type === 'slash') { spawnHitEffect('slash', tx, ty, p.color, 0.9 + pTier * 0.24, p.angle + 0.55); if (pTier >= 3) { spawnHitEffect('slash', tx, ty, '#fde047', 1.15, p.angle - 0.55); triggerMicroShake(1.6, 0.06); } }
+          else if (p.type === 'fire') { spawnHitEffect('ring', tx, ty, '#fb923c', 0.8 + pTier * 0.2); spawnHitEffect('star', tx, ty, '#fef08a', 0.75 + pTier * 0.15); }
+          else if (p.type === 'jelly') { spawnHitEffect('ring', tx, ty, '#ff7eb6', 0.95); spawnHitEffect('star', tx, ty, '#ffffff', 0.85); }
+          else spawnHitEffect('star', tx, ty, p.color, 0.75 + pTier * 0.16, p.angle);
+        }
+        if (!p.isBossTarget) {
+          if (p.burnDps) { p.target.burnTimer = 2.5; p.target.burnDps = Math.max(p.target.burnDps, p.burnDps); }
+          if (p.knockback) applyEnemyKnockback(p.target, p.knockback);
+        }
+        spawnParticles(tx, ty, p.color, p.type === 'jelly' ? 8 : (3 + pTier), 60, { shape: p.type === 'arrow' || p.type === 'slash' ? 'spark' : 'circle' });
+        state.projectiles.splice(i, 1);
+      } else {
+        p.prevX = p.x; p.prevY = p.y; p.x += (dx / dist) * p.speed * dt; p.y += (dy / dist) * p.speed * dt;
+        if (p.type === 'fire' && Math.random() < 0.35) spawnParticles(p.x, p.y, '#fde047', 1, 20, { sizeMult: 0.65 });
+      }
+    }
+
+    for (let i = state.hazards.length - 1; i >= 0; i--) {
+      const h = state.hazards[i];
+      h.life -= dt; h.tick -= dt;
+      if (h.tick <= 0) {
+        h.tick = 0.5;
+        for (const e of state.enemies) {
+          if (e.hp > 0 && Math.hypot(e.x - h.x, e.y - h.y) <= h.radius) {
+            damageTarget(e, h.dmg, h.type === 'poison' ? 'Magic' : 'Physical', h.sourceUnit, h.critChance, { isDot: true });
+            if (h.type === 'spikes') e.slowTimer = Math.max(e.slowTimer, 0.7);
+            if (h.root) applyEnemyStun(e, 0.5);
+          }
+        }
+        if (state.boss && !state.boss.dead && Math.hypot(bossPos.x - h.x, bossPos.y - h.y) <= h.radius + 42) {
+          damageTarget(state.boss, h.dmg, h.type === 'poison' ? 'Magic' : 'Physical', h.sourceUnit, h.critChance, { isDot: true });
+        }
+      }
+      if (h.life <= 0) {
+        if (h.explode) {
+          playSfx('hazardBurst'); triggerMicroShake(2.8, 0.1);
+          state.shockwaves.push({ x: h.x, y: h.y, r: 8, maxR: h.radius * 1.45, color: '129, 140, 248', life: 0.28, maxLife: 0.28 });
+          spawnHitEffect('ring', h.x, h.y, '#a5b4fc', 1.45); spawnParticles(h.x, h.y, '#818cf8', 16, 105, { shape: 'spark' });
+          state.enemies.forEach(e => { if (e.hp > 0 && Math.hypot(e.x - h.x, e.y - h.y) <= h.radius * 1.4) damageTarget(e, h.explodeDmg, 'Physical', h.sourceUnit, h.critChance); });
+          if (state.boss && !state.boss.dead && Math.hypot(bossPos.x - h.x, bossPos.y - h.y) <= h.radius * 1.4 + 42) damageTarget(state.boss, h.explodeDmg, 'Physical', h.sourceUnit, h.critChance);
+        }
+        state.hazards.splice(i, 1);
+      }
+    }
+
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const pt = state.particles[i];
+      if (pt.gravity) pt.vy += pt.gravity * dt;
+      pt.x += pt.vx * dt; pt.y += pt.vy * dt; if (pt.vrot) pt.rot += pt.vrot * dt; pt.life -= dt;
+      if (pt.life <= 0) state.particles.splice(i, 1);
+    }
+    for (let i = state.hitEffects.length - 1; i >= 0; i--) { state.hitEffects[i].life -= dt; if (state.hitEffects[i].life <= 0) state.hitEffects.splice(i, 1); }
+    for (let i = state.lightPillars.length - 1; i >= 0; i--) { state.lightPillars[i].life -= dt; if (state.lightPillars[i].life <= 0) state.lightPillars.splice(i, 1); }
+    for (let i = state.shockwaves.length - 1; i >= 0; i--) { const sw = state.shockwaves[i]; sw.life -= dt; sw.r = sw.maxR * (1 - sw.life / sw.maxLife); if (sw.life <= 0) state.shockwaves.splice(i, 1); }
+    for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
+      const ft = state.floatingTexts[i];
+      if (ft.gravity) ft.vy += ft.gravity * dt;
+      ft.x += (ft.vx || 0) * dt; ft.y += ft.vy * dt; ft.life -= dt;
+      if (ft.life <= 0) state.floatingTexts.splice(i, 1);
+    }
+  }
+
+  // --- 보스 오라 & HD 고시인성 전장 렌더링 ---
+  function drawBossGroundAura(b, bossSize) {
+    const isFinal = b.isFinalBoss, pulse = 0.5 + 0.5 * Math.sin(state.time * (isFinal ? 5.2 : 3.6));
+    const rx = bossSize * (isFinal ? 0.72 : 0.62), ry = bossSize * (isFinal ? 0.34 : 0.28);
+    ctx.save(); ctx.translate(bossPos.x, bossPos.y + 18);
+    const glowR = rx * (1.15 + pulse * 0.14), grad = ctx.createRadialGradient(0, 0, rx * 0.15, 0, 0, glowR);
+    if (isFinal) { grad.addColorStop(0, `rgba(250,204,21,${0.42 + pulse * 0.2})`); grad.addColorStop(0.5, `rgba(168,85,247,${0.34 + pulse * 0.18})`); grad.addColorStop(1, 'rgba(88,28,135,0)'); }
+    else { grad.addColorStop(0, `rgba(251,146,60,${0.38 + pulse * 0.18})`); grad.addColorStop(0.55, `rgba(220,38,38,${0.28 + pulse * 0.16})`); grad.addColorStop(1, 'rgba(127,29,29,0)'); }
+    ctx.save(); ctx.scale(1, ry / rx); ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(0, 0, glowR, 0, Math.PI * 2); ctx.fill();
+    ctx.save(); ctx.rotate(state.time * (isFinal ? 1.15 : 0.7));
+    ctx.strokeStyle = isFinal ? 'rgba(250,204,21,0.85)' : 'rgba(248,113,113,0.78)'; ctx.lineWidth = isFinal ? 3.2 : 2.5;
+    ctx.setLineDash(isFinal ? [10, 6] : [8, 7]); ctx.beginPath(); ctx.arc(0, 0, rx * 0.88, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = isFinal ? '#fef08a' : '#fca5a5';
+    for (let m = 0; m < (isFinal ? 8 : 4); m++) { const a = (Math.PI * 2 * m) / (isFinal ? 8 : 4); ctx.beginPath(); ctx.arc(Math.cos(a) * rx * 0.88, Math.sin(a) * rx * 0.88, isFinal ? 4.2 : 3.2, 0, Math.PI * 2); ctx.fill(); }
+    ctx.restore();
+    if (isFinal) {
+      ctx.save(); ctx.rotate(-state.time * 1.65); ctx.strokeStyle = 'rgba(216,180,254,0.9)'; ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.arc(0, 0, rx * 0.62, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = 'rgba(250,204,21,0.55)'; ctx.lineWidth = 1.6;
+      for (let t = 0; t < 2; t++) { ctx.beginPath(); for (let k = 0; k < 3; k++) { const ang = (Math.PI * 2 * k) / 3 + t * Math.PI; if (k === 0) ctx.moveTo(Math.cos(ang) * rx * 0.60, Math.sin(ang) * rx * 0.60); else ctx.lineTo(Math.cos(ang) * rx * 0.60, Math.sin(ang) * rx * 0.60); } ctx.closePath(); ctx.stroke(); }
+      ctx.restore();
+    }
+    ctx.restore(); ctx.restore();
+  }
+
+  function drawBossForegroundFX(b, bossSize, centerY) {
+    const isFinal = b.isFinalBoss;
+    if (isFinal) {
+      const boltTick = Math.floor(state.time * 12);
+      ctx.save();
+      for (let i = 0; i < 3; i++) {
+        const seed = (boltTick * 17 + i * 31) % 360, ang1 = (seed * Math.PI) / 180, ang2 = ang1 + 0.9 + ((seed % 7) * 0.08);
+        const x1 = bossPos.x + Math.cos(ang1) * bossSize * 0.44, y1 = centerY + Math.sin(ang1) * bossSize * 0.34;
+        const x2 = bossPos.x + Math.cos(ang2) * bossSize * 0.48, y2 = centerY + Math.sin(ang2) * bossSize * 0.37;
+        ctx.strokeStyle = i % 2 === 0 ? 'rgba(254,240,138,0.92)' : 'rgba(216,180,254,0.92)'; ctx.lineWidth = 2.0;
+        ctx.shadowColor = i % 2 === 0 ? '#facc15' : '#a855f7'; ctx.shadowBlur = 8;
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo((x1 + x2) * 0.5 + Math.cos(seed) * 10, (y1 + y2) * 0.5 + Math.sin(seed) * 10); ctx.lineTo(x2, y2); ctx.stroke();
+      }
+      ctx.restore();
+    }
+    ctx.save();
+    const badgeText = isFinal ? '👑 각성 BOSS' : '🔥 BOSS', badgeY = centerY - bossSize * 0.52;
+    ctx.font = '900 11px sans-serif'; const tw = ctx.measureText(badgeText).width + 14;
+    ctx.fillStyle = isFinal ? 'rgba(88,28,135,0.92)' : 'rgba(127,29,29,0.92)'; ctx.strokeStyle = isFinal ? '#fde047' : '#fca5a5'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.roundRect(bossPos.x - tw / 2, badgeY - 13, tw, 17, 99); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = isFinal ? '#fef08a' : '#fecaca'; ctx.textAlign = 'center'; ctx.fillText(badgeText, bossPos.x, badgeY - 1);
+    ctx.restore();
+  }
+
+  function canUnitsMerge(u1, u2) {
+    if (!u1 || !u2 || u1.animalId !== u2.animalId || u1.level >= 10 || u2.level >= 10) return false;
+    return u1.level === u2.level || (state.rlMods.flexMerge && Math.abs(u1.level - u2.level) === 1);
+  }
+
+  function renderBattleCanvas() {
+    if (!ctx) return;
+    ctx.save(); ctx.scale(dpr, dpr); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    if (state.shakeTime > 0) ctx.translate((Math.random() - 0.5) * 2 * state.shakeMag, (Math.random() - 0.5) * 2 * state.shakeMag);
+
+    const bgImg = AJI.Assets.getBg(state.chapter);
+    if (bgImg) ctx.drawImage(bgImg, 0, 0, mapW, mapH);
+    else {
+      const cols = state.stageCfg?.bgColors || ['#2d5236', '#1d3626'], bgGrad = ctx.createLinearGradient(0, 0, 0, mapH);
+      bgGrad.addColorStop(0, cols[0]); bgGrad.addColorStop(1, cols[1]); ctx.fillStyle = bgGrad; ctx.fillRect(0, 0, mapW, mapH);
+    }
+
+    // 'ㄹ'자 돌길
+    ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath(); pathPoints.forEach((p, idx) => idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+    ctx.strokeStyle = '#6b4c1f'; ctx.lineWidth = Math.max(17, mapW * 0.058); ctx.stroke();
+    ctx.strokeStyle = '#cbbba2'; ctx.lineWidth = Math.max(13, mapW * 0.044); ctx.stroke();
+    ctx.setLineDash([6, 8]); ctx.strokeStyle = 'rgba(107,76,31,0.45)'; ctx.lineWidth = 2; ctx.stroke(); ctx.restore();
+
+    if (pathPoints.length > 0 && AJI.Sprites?.drawMonsterPortalGate) AJI.Sprites.drawMonsterPortalGate(ctx, pathPoints[0].x, pathPoints[0].y, state.time, state.portalPulse);
+
+    // 30칸 듀얼 그리드 & 잠금 칸
+    const selUnit = getSelectedUnit(), unlockCost = getCellUnlockCost(), tileImg = AJI.Assets.getTile(), lockedTileImg = getLockedTileImg();
+    for (let i = 0; i < 30; i++) {
+      const r = cellRects[i]; if (!r) continue;
+      const pad = 2, u = state.grid[i];
+      if (state.lockedCells[i]) {
+        const isDragHover = dragState.active && dragState.hoverZone === 'grid' && dragState.hoverIndex === i;
+        ctx.save();
+        if (lockedTileImg) {
+          const lt = lockedTileImg._trim || { sx: 0, sy: 0, sw: lockedTileImg.naturalWidth, sh: lockedTileImg.naturalHeight };
+          ctx.drawImage(lockedTileImg, lt.sx, lt.sy, lt.sw, lt.sh, r.x + pad, r.y + pad, r.w - pad * 2, r.h - pad * 2);
+          if (isDragHover) { ctx.fillStyle = 'rgba(220,38,38,0.42)'; ctx.beginPath(); ctx.roundRect(r.x + pad, r.y + pad, r.w - pad * 2, r.h - pad * 2, 6); ctx.fill(); ctx.strokeStyle = '#f87171'; ctx.lineWidth = 2; ctx.stroke(); }
+          const costLabel = `${unlockCost}G`; ctx.font = '900 10.5px sans-serif';
+          const cw = ctx.measureText(costLabel).width + 12, pillY = r.y + r.h - 15;
+          ctx.fillStyle = 'rgba(20,10,4,0.92)'; ctx.strokeStyle = state.gold >= unlockCost ? '#4ade80' : '#f87171'; ctx.lineWidth = 1.4;
+          ctx.beginPath(); ctx.roundRect(r.cx - cw / 2, pillY, cw, 13.5, 99); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = state.gold >= unlockCost ? '#86efac' : '#fca5a5'; ctx.textAlign = 'center'; ctx.fillText(costLabel, r.cx, pillY + 10.5);
+        } else {
+          ctx.fillStyle = isDragHover ? 'rgba(153,27,27,0.8)' : 'rgba(18,16,22,0.88)'; ctx.strokeStyle = isDragHover ? '#f87171' : '#d97706'; ctx.lineWidth = 1.8;
+          ctx.beginPath(); ctx.roundRect(r.x + pad, r.y + pad, r.w - pad * 2, r.h - pad * 2, 6); ctx.fill(); ctx.stroke();
+          ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#fde68a'; ctx.fillText('🔒', r.cx, r.cy - 1);
+          ctx.font = '900 10px sans-serif'; ctx.fillStyle = state.gold >= unlockCost ? '#4ade80' : '#fca5a5'; ctx.fillText(`${unlockCost}G`, r.cx, r.cy + 11);
+        }
+        ctx.restore(); continue;
+      }
+
+      if (tileImg) {
+        const t = tileImg._trim || { sx: 0, sy: 0, sw: tileImg.naturalWidth, sh: tileImg.naturalHeight };
+        ctx.drawImage(tileImg, t.sx, t.sy, t.sw, t.sh, r.x + pad, r.y + pad, r.w - pad * 2, r.h - pad * 2);
+      } else {
+        ctx.fillStyle = 'rgba(26,36,52,0.72)'; ctx.strokeStyle = 'rgba(245,214,138,0.45)'; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.roundRect(r.x + pad, r.y + pad, r.w - pad * 2, r.h - pad * 2, 6); ctx.fill(); ctx.stroke();
+      }
+
+      const isSelected = state.selected && state.selected.zone === 'grid' && state.selected.index === i;
+      const isMergePartner = selUnit && u && !isSelected && canUnitsMerge(selUnit, u);
+      if (isSelected) { ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.6; ctx.strokeRect(r.x + pad, r.y + pad, r.w - pad * 2, r.h - pad * 2); }
+      else if (isMergePartner) { ctx.strokeStyle = `rgba(253,224,71,${0.55 + 0.45 * Math.sin(state.time * 8)})`; ctx.lineWidth = 2.8; ctx.strokeRect(r.x + pad, r.y + pad, r.w - pad * 2, r.h - pad * 2); }
+
+      if (dragState.active && dragState.hoverZone === 'grid' && dragState.hoverIndex === i) {
+        const canMerge = u && dragState.unit && canUnitsMerge(dragState.unit, u) && !(dragState.sourceZone === 'grid' && dragState.sourceIndex === i);
+        ctx.fillStyle = canMerge ? 'rgba(250,204,21,0.36)' : 'rgba(74,222,128,0.28)'; ctx.fillRect(r.x + pad, r.y + pad, r.w - pad * 2, r.h - pad * 2);
+        ctx.strokeStyle = canMerge ? '#fde047' : '#4ade80'; ctx.lineWidth = 2.4; ctx.strokeRect(r.x + pad, r.y + pad, r.w - pad * 2, r.h - pad * 2);
+        if (canMerge) { ctx.save(); ctx.fillStyle = '#fde047'; ctx.font = '900 10.5px sans-serif'; ctx.textAlign = 'center'; ctx.strokeStyle = 'rgba(0,0,0,0.9)'; ctx.lineWidth = 2.8; ctx.strokeText('합성!', r.cx, r.y + 12); ctx.fillText('합성!', r.cx, r.y + 12); ctx.restore(); }
+      }
+    }
+
+    const bossSize = state.boss && !state.boss.dead ? (state.boss.isFinalBoss ? Math.max(102, getCellUnitSize() * 2.95) : Math.max(92, getCellUnitSize() * 2.65)) : 0;
+    if (state.boss && !state.boss.dead) drawBossGroundAura(state.boss, bossSize);
+
+    if (dragState.active && dragState.unit && dragState.hoverZone === 'grid' && dragState.hoverIndex >= 0 && !state.lockedCells[dragState.hoverIndex]) {
+      const r = cellRects[dragState.hoverIndex];
+      ctx.save(); ctx.beginPath(); ctx.arc(r.cx, r.cy, getTowerRangePx(dragState.unit.animalId, dragState.unit.level), 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(74,222,128,0.14)'; ctx.fill(); ctx.strokeStyle = 'rgba(74,222,128,0.82)'; ctx.lineWidth = 1.8; ctx.setLineDash([4, 4]); ctx.stroke(); ctx.restore();
+    } else if (state.selected && state.selected.zone === 'grid' && state.grid[state.selected.index]) {
+      const u = state.grid[state.selected.index], r = cellRects[state.selected.index];
+      ctx.save(); ctx.beginPath(); ctx.arc(r.cx, r.cy, getTowerRangePx(u.animalId, u.level), 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(56,189,248,0.14)'; ctx.fill(); ctx.strokeStyle = 'rgba(56,189,248,0.78)'; ctx.lineWidth = 1.8; ctx.setLineDash([4, 4]); ctx.stroke(); ctx.restore();
+    }
+
+    for (const h of state.hazards) {
+      ctx.save(); ctx.beginPath(); ctx.arc(h.x, h.y, h.radius, 0, Math.PI * 2);
+      ctx.fillStyle = h.type === 'poison' ? 'rgba(34,197,94,0.28)' : 'rgba(99,102,241,0.28)'; ctx.fill();
+      ctx.strokeStyle = h.type === 'poison' ? 'rgba(134,239,172,0.75)' : 'rgba(165,180,252,0.75)'; ctx.lineWidth = 1.6; ctx.stroke(); ctx.restore();
+    }
+
+    // 30칸 동물 타워 (발밑 진화 링 + 짙은 그림자 + 확대 크기 + 큰 Lv 배지)
+    const cellW = cellRects.length ? cellRects[0].w : 56, cellH = cellRects.length ? cellRects[0].h : 38;
+    const baseUnitBox = Math.min(cellW * 0.94, cellH * 1.24);
+    const hasAtkBuff = state.buffs.atk.active > 0, hasSpdBuff = state.buffs.spd.active > 0;
+
+    for (let i = 0; i < 30; i++) {
+      const u = state.grid[i];
+      if (!u || (dragState.active && dragState.sourceZone === 'grid' && dragState.sourceIndex === i)) continue;
+      const r = cellRects[i]; if (!r) continue;
+      const tier = AJI.getTier(u.level), drawBox = baseUnitBox * (tier === 3 ? 1.09 : (tier === 2 ? 1.04 : 1.0));
+      const bob = u.stunTimer > 0 ? 0 : Math.sin(state.time * (hasSpdBuff ? 8.5 : 5) + u.bobOffset);
+      const footY = r.y + r.h * 0.92;
+
+      ctx.save();
+      ctx.fillStyle = 'rgba(14,7,2,0.48)'; ctx.beginPath(); ctx.ellipse(r.cx, footY, drawBox * 0.36, drawBox * 0.125, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = tier === 3 ? 'rgba(250,204,21,0.95)' : (tier === 2 ? 'rgba(56,189,248,0.88)' : 'rgba(255,250,232,0.65)');
+      ctx.lineWidth = tier === 3 ? 2.4 : (tier === 2 ? 2.0 : 1.5);
+      ctx.beginPath(); ctx.ellipse(r.cx, footY, drawBox * 0.39, drawBox * 0.14, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+
+      if (hasAtkBuff || hasSpdBuff) {
+        ctx.save(); const rp = 0.55 + 0.35 * Math.sin(state.time * 10 + i);
+        if (hasAtkBuff) { ctx.strokeStyle = `rgba(248,113,113,${rp})`; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.ellipse(r.cx, footY, drawBox * 0.44, drawBox * 0.16, 0, 0, Math.PI * 2); ctx.stroke(); }
+        if (hasSpdBuff) { ctx.strokeStyle = `rgba(56,189,248,${rp})`; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.ellipse(r.cx, footY, drawBox * 0.50, drawBox * 0.19, 0, 0, Math.PI * 2); ctx.stroke(); }
+        ctx.restore();
+      }
+
+      ctx.save();
+      ctx.translate(r.cx + (u.lungeX || 0), footY + 1 + (u.lungeY || 0));
+      if (u.lungeX) ctx.rotate(u.lungeX * 0.016);
+      ctx.scale(1 - bob * 0.04 + u.popAnim * 0.24, 1 + bob * 0.05 + u.recoil * 0.16 + u.popAnim * 0.24);
+      if (u.stunTimer > 0) ctx.globalAlpha = 0.65;
+      if (AJI.Sprites?.drawAnimalWithParts) AJI.Sprites.drawAnimalWithParts(ctx, u.animalId, tier, -drawBox / 2, -drawBox, drawBox, drawBox, true, true);
+      else {
+        const img = AJI.Assets.getAnimal(u.animalId, tier);
+        if (img && AJI.Sprites?.drawImageFit) AJI.Sprites.drawImageFit(ctx, img, -drawBox / 2, -drawBox, drawBox, drawBox, true);
+        else AJI.Sprites?.drawDefaultAnimal?.(ctx, u.animalId, tier, drawBox * 0.88);
+      }
+      ctx.restore();
+
+      if (u.stunTimer > 0) { ctx.save(); ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('💫', r.cx, r.y + 8); ctx.restore(); }
+
+      ctx.save();
+      const bx = r.x + r.w - 1.5, by = r.y + r.h - 1.5, label = `Lv.${u.level}`;
+      ctx.font = '900 10px sans-serif'; const tw = ctx.measureText(label).width + 7;
+      ctx.fillStyle = 'rgba(20,10,4,0.92)'; ctx.strokeStyle = tier === 3 ? '#facc15' : (tier === 2 ? '#38bdf8' : 'rgba(255,232,178,0.75)'); ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.roundRect(bx - tw, by - 12.5, tw, 12.5, 4); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = tier === 3 ? '#fde047' : (tier === 2 ? '#7dd3fc' : '#ffffff'); ctx.textAlign = 'right'; ctx.fillText(label, bx - 3, by - 2.5);
+      ctx.restore();
+    }
+
+    // 중앙 보스 본체
+    if (state.boss && !state.boss.dead) {
+      const b = state.boss, isFinal = b.isFinalBoss;
+      if (b.telegraphTimer > 0) {
+        const prog = 1 - b.telegraphTimer / 1.15;
+        ctx.save(); ctx.beginPath(); ctx.arc(bossPos.x, bossPos.y, 34 + prog * 46, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(239,68,68,${0.20 + prog * 0.28})`; ctx.fill(); ctx.strokeStyle = isFinal ? '#fde047' : '#ef4444'; ctx.lineWidth = 3; ctx.stroke(); ctx.restore();
+      }
+      ctx.save(); ctx.fillStyle = 'rgba(0,0,0,0.56)'; ctx.beginPath(); ctx.ellipse(bossPos.x, bossPos.y + 20, bossSize * 0.44, 13, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      const introDropY = b.introTimer > 0 ? Math.pow(b.introTimer / 0.55, 2) * 75 : 0;
+      const jumpOffsetY = (b.jumpAnim > 0 ? Math.sin(b.jumpAnim * Math.PI) * 44 : Math.sin(state.time * 3.2) * 3.5) + introDropY;
+      const breath = 1 + Math.sin(state.time * (isFinal ? 4.8 : 3.4)) * 0.035, bSq = b.hitSquash || 0;
+      const bossImg = AJI.Assets.getBoss(state.chapter), baseFootY = bossPos.y + 20 - jumpOffsetY;
+      ctx.save();
+      ctx.translate(bossPos.x + (bSq > 0 ? (Math.random() - 0.5) * 4 * bSq : 0), baseFootY);
+      ctx.scale((2 - breath) * (1 + bSq * 0.14), breath * (1 - bSq * 0.10));
+      ctx.shadowColor = isFinal ? 'rgba(192,132,252,0.9)' : 'rgba(239,68,68,0.85)'; ctx.shadowBlur = isFinal ? 18 : 12;
+      if (bossImg && AJI.Sprites?.drawImageFit) { if (b.hitFlash > 0) ctx.filter = 'brightness(1.75)'; AJI.Sprites.drawImageFit(ctx, bossImg, -bossSize / 2, -bossSize * 0.94, bossSize, bossSize, true); ctx.filter = 'none'; }
+      else AJI.Sprites?.drawDefaultBoss?.(ctx, bossSize, state.time, b.hitFlash);
+      ctx.restore();
+      drawBossForegroundFX(b, bossSize, baseFootY - bossSize * 0.48);
+    }
+
+    // 우측 하단 황금 마차(돌길 지면선 밀착) + 아지 본체 + HP 바
+    const lay = getAjiAndCarriageLayout(), carriageImg = getCarriageImg();
+    if (lay.hasCarriage && carriageImg) {
+      ctx.save(); ctx.fillStyle = 'rgba(16,8,2,0.50)'; ctx.beginPath(); ctx.ellipse(lay.carriageX, lay.carriageFootY, lay.carriageSize * 0.42, 7.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      ctx.save(); ctx.translate(lay.carriageX, lay.carriageFootY);
+      if (AJI.Sprites?.drawImageFit) AJI.Sprites.drawImageFit(ctx, carriageImg, -lay.carriageSize / 2, -lay.carriageSize, lay.carriageSize, lay.carriageSize, true);
+      else ctx.drawImage(carriageImg, -lay.carriageSize / 2, -lay.carriageSize, lay.carriageSize, lay.carriageSize);
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(16,8,2,0.50)'; ctx.beginPath(); ctx.ellipse(lay.ajiX, lay.ajiFootY, lay.ajiSize * 0.34, 7, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,224,102,0.78)'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.ellipse(lay.ajiX, lay.ajiFootY, lay.ajiSize * 0.38, 8.2, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+
+    ctx.save();
+    const ajiBob = Math.sin(state.time * 4.5) * 0.04, ajiImg = AJI.Assets.getAji();
+    ctx.translate(lay.ajiX, lay.ajiFootY); ctx.scale(1 - ajiBob, 1 + ajiBob + state.ajiRecoil * 0.14);
+    if (ajiImg && AJI.Sprites?.drawImageFit) AJI.Sprites.drawImageFit(ctx, ajiImg, -lay.ajiSize / 2, -lay.ajiSize, lay.ajiSize, lay.ajiSize, true);
+    else AJI.Sprites?.drawDefaultAji?.(ctx, lay.ajiSize * 0.88);
+    ctx.restore();
+
+    ctx.save();
+    const hpW = lay.hasCarriage ? 64 : 48, hpH = 6.5;
+    ctx.fillStyle = 'rgba(18,8,3,0.92)'; ctx.strokeStyle = '#fde68a'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.roundRect(lay.hpBarX - hpW / 2, lay.hpBarY, hpW, hpH, 3.5); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ff6b9d'; ctx.beginPath(); ctx.roundRect(lay.hpBarX - hpW / 2 + 0.8, lay.hpBarY + 0.8, (hpW - 1.6) * Math.max(0, state.ajiHp / state.ajiMaxHp), hpH - 1.6, 2.5); ctx.fill();
+    if (state.ajiShield > 0) { ctx.fillStyle = '#38bdf8'; ctx.fillRect(lay.hpBarX - hpW / 2 + 0.8, lay.hpBarY + 0.8, (hpW - 1.6) * Math.min(1, state.ajiShield / 50), 2.2); }
+    ctx.restore();
+
+    // 신규 5종 몬스터 렌더링 (위험 링 + 확대 + 부유/과열 모션 + 고대비 체력바)
+    const mobBaseSz = Math.max(33, getCellUnitSize() * 0.94);
+    for (const e of state.enemies) {
+      const mDef = getMobSpecSafe(e.kind), sz = mobBaseSz * (mDef.sizeMult || 1.0), isGolem = e.kind === 'golem';
+      const floatOff = e.isFloating ? (5.5 + Math.sin(state.time * 5.2 + e.wobble) * 3.5) : 0;
+      const hop = e.isFloating ? 0 : Math.abs(Math.sin(state.time * (e.kind === 'mouse' ? 12 : 8) + e.wobble)) * (e.kind === 'mouse' ? 2 : 3.2);
+      const sq = e.hitSquash || 0, jx = sq > 0 ? (Math.random() - 0.5) * 3.5 * sq : 0;
+
+      ctx.save();
+      ctx.fillStyle = 'rgba(12,6,2,0.52)'; ctx.beginPath(); ctx.ellipse(e.x, e.y + 4, sz * 0.34, sz * 0.12, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = e.overheated ? '#fb923c' : (mDef.ringColor || 'rgba(239,68,68,0.82)'); ctx.lineWidth = isGolem ? 2.6 : 1.9;
+      ctx.beginPath(); ctx.ellipse(e.x, e.y + 4, sz * 0.38, sz * 0.14, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+
+      ctx.save();
+      ctx.translate(e.x + jx, e.y + 4 - hop - floatOff);
+      ctx.save();
+      if (sq > 0) ctx.scale(1 + sq * 0.28, 1 - sq * 0.22);
+      if (e.overheated) { ctx.shadowColor = '#f97316'; ctx.shadowBlur = 10; }
+      const mobImg = getMobImgSafe(e.kind);
+      if (mobImg && AJI.Sprites?.drawImageFit) {
+        if (e.hitFlash > 0) ctx.filter = 'brightness(1.85)';
+        AJI.Sprites.drawImageFit(ctx, mobImg, -sz / 2, -sz, sz, sz, true);
+        ctx.filter = 'none';
+      } else {
+        ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : (e.stunTimer > 0 ? '#93c5fd' : (mDef.color || '#475569'));
+        ctx.strokeStyle = e.burnTimer > 0 ? '#fb923c' : '#0f172a'; ctx.lineWidth = 2;
+        const half = sz * 0.34; ctx.beginPath(); ctx.roundRect(-half, -half * 2, half * 2, half * 2, 5); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#ef4444'; ctx.fillRect(-5, -half * 1.4, 10, 3.5);
+      }
+      ctx.restore();
+
+      const bw = isGolem ? 34 : 24, bh = isGolem ? 5.2 : 4.2, barY = -sz - 4;
+      ctx.fillStyle = 'rgba(14,6,2,0.92)'; ctx.fillRect(-bw / 2 - 1, barY - 1, bw + 2, bh + 2);
+      ctx.fillStyle = isGolem ? (e.overheated ? '#f97316' : '#facc15') : '#ef4444'; ctx.fillRect(-bw / 2, barY, bw * Math.max(0, e.hp / e.maxHp), bh);
+      if (e.stunTimer > 0) { ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('💫', 0, barY - 3); }
+      else if (e.overheated) { ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('🔥', 0, barY - 3); }
+      ctx.restore();
+    }
+
+    // 투사체 / 타격 이펙트 / 충격파 / 빛기둥 / 파티클 / 탄성 숫자
+    const jellyProjImg = getJellyProjImg();
+    for (const p of state.projectiles) {
+      const pTier = p.tier || 1, tScale = pTier === 3 ? 1.38 : (pTier === 2 ? 1.18 : 1.0), ang = p.angle || 0;
+      if (p.prevX !== undefined) {
+        ctx.save(); ctx.strokeStyle = p.color; ctx.globalAlpha = 0.44;
+        ctx.lineWidth = (p.type === 'arrow' ? 2.4 : (p.type === 'orb' ? 5.8 : 3.4)) * tScale; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(p.x - Math.cos(ang) * 14 * tScale, p.y - Math.sin(ang) * 14 * tScale); ctx.lineTo(p.x, p.y); ctx.stroke(); ctx.restore();
+      }
+      ctx.save(); ctx.translate(p.x, p.y);
+      if (p.type === 'jelly') {
+        ctx.shadowColor = '#ff7eb6'; ctx.shadowBlur = 8;
+        if (jellyProjImg && AJI.Sprites?.drawImageFit) { ctx.rotate(ang + Math.PI * 0.5); AJI.Sprites.drawImageFit(ctx, jellyProjImg, -12, -12, 24, 24, false); }
+        else { ctx.fillStyle = '#ff7eb6'; ctx.beginPath(); ctx.arc(0, 1, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.arc(-4.2, -3.2, 2.4, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.arc(0, -5.2, 2.4, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.arc(4.2, -3.2, 2.4, 0, Math.PI * 2); ctx.fill(); }
+      } else if (p.type === 'arrow') {
+        ctx.rotate(ang); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.4 * tScale; ctx.beginPath(); ctx.moveTo(-8 * tScale, 0); ctx.lineTo(6 * tScale, 0); ctx.stroke();
+        ctx.fillStyle = p.color; ctx.beginPath(); ctx.moveTo(9 * tScale, 0); ctx.lineTo(2 * tScale, -3.8 * tScale); ctx.lineTo(2 * tScale, 3.8 * tScale); ctx.closePath(); ctx.fill();
+      } else if (p.type === 'fire') {
+        ctx.rotate(ang); ctx.shadowColor = '#f97316'; ctx.shadowBlur = 9 * tScale; ctx.fillStyle = '#f97316';
+        ctx.beginPath(); ctx.moveTo(7 * tScale, 0); ctx.quadraticCurveTo(0, -5.5 * tScale, -9 * tScale, 0); ctx.quadraticCurveTo(0, 5.5 * tScale, 7 * tScale, 0); ctx.fill();
+        ctx.fillStyle = '#fef08a'; ctx.beginPath(); ctx.arc(1.5 * tScale, 0, 2.6 * tScale, 0, Math.PI * 2); ctx.fill();
+      } else if (p.type === 'slash') {
+        ctx.rotate(ang); ctx.strokeStyle = p.color; ctx.shadowColor = p.color; ctx.shadowBlur = 7; ctx.lineWidth = 2.8 * tScale; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.arc(-3 * tScale, 0, 8.5 * tScale, -0.85, 0.85); ctx.stroke();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.4 * tScale; ctx.beginPath(); ctx.arc(-2 * tScale, 0, 7.6 * tScale, -0.65, 0.65); ctx.stroke();
+      } else if (p.type === 'wind') {
+        ctx.rotate(p.spin || 0); ctx.strokeStyle = '#7dd3fc'; ctx.lineWidth = 2.6 * tScale; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.arc(0, 0, 6.8 * tScale, 0, Math.PI * 1.15); ctx.stroke();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5 * tScale; ctx.beginPath(); ctx.arc(0, 0, 4.4 * tScale, Math.PI, Math.PI * 2.1); ctx.stroke();
+      } else if (p.type === 'coin') {
+        ctx.scale(Math.max(0.28, Math.abs(Math.cos(p.spin || 0))), 1); ctx.fillStyle = '#fde047'; ctx.strokeStyle = '#b45309'; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.arc(0, 0, 5.5 * tScale, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      } else if (p.type === 'orb') {
+        ctx.shadowColor = p.color; ctx.shadowBlur = 10 * tScale; ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(0, 0, 6 * tScale, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(-1.5, -1.5, 2.5 * tScale, 0, Math.PI * 2); ctx.fill();
+      } else { ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(0, 0, 4.2 * tScale, 0, Math.PI * 2); ctx.fill(); }
+      ctx.restore();
+    }
+
+    for (const fx of state.hitEffects) {
+      const a = Math.max(0, fx.life / fx.maxLife), prog = 1 - a;
+      ctx.save(); ctx.translate(fx.x, fx.y); ctx.globalAlpha = a;
+      if (fx.type === 'star') {
+        const r = (9 + prog * 7) * fx.scale; ctx.rotate(fx.angle || 0); ctx.strokeStyle = fx.color; ctx.lineWidth = 2.4 * a; ctx.lineCap = 'round';
+        for (let k = 0; k < 4; k++) { ctx.rotate(Math.PI / 4); ctx.beginPath(); ctx.moveTo(-r, 0); ctx.lineTo(r, 0); ctx.stroke(); }
+        ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(0, 0, 3.8 * fx.scale * a, 0, Math.PI * 2); ctx.fill();
+      } else if (fx.type === 'slash') {
+        ctx.rotate(fx.angle || -0.5); const len = 18 * fx.scale * (0.7 + prog * 0.5);
+        ctx.strokeStyle = fx.color; ctx.shadowColor = fx.color; ctx.shadowBlur = 8; ctx.lineWidth = 4.2 * a; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(-len, -4 * fx.scale); ctx.quadraticCurveTo(0, 6 * fx.scale, len, -4 * fx.scale); ctx.stroke();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.8 * a; ctx.stroke();
+      } else if (fx.type === 'ring') { ctx.strokeStyle = fx.color; ctx.lineWidth = 3.0 * a; ctx.beginPath(); ctx.arc(0, 0, (6 + prog * 20) * fx.scale, 0, Math.PI * 2); ctx.stroke(); }
+      else if (fx.type === 'crack') {
+        ctx.strokeStyle = fx.color; ctx.lineWidth = 2.2 * a; const cr = 18 * fx.scale;
+        for (let k = 0; k < 6; k++) { const ca = (Math.PI * 2 * k) / 6 + 0.2; ctx.beginPath(); ctx.moveTo(Math.cos(ca) * 4, Math.sin(ca) * 3); ctx.lineTo(Math.cos(ca + 0.12) * cr * 0.6, Math.sin(ca + 0.12) * cr * 0.45); ctx.lineTo(Math.cos(ca) * cr, Math.sin(ca) * cr * 0.7); ctx.stroke(); }
+      }
+      ctx.restore();
+    }
+
+    for (const sw of state.shockwaves) {
+      const a = Math.max(0, sw.life / sw.maxLife);
+      ctx.save(); ctx.beginPath(); ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2); ctx.strokeStyle = `rgba(${sw.color},${a * 0.85})`; ctx.lineWidth = 3.5 * a + 1; ctx.stroke(); ctx.restore();
+    }
+
+    for (const lp of state.lightPillars) {
+      const a = lp.life / lp.maxLife;
+      ctx.save();
+      const grad = ctx.createLinearGradient(lp.x, 0, lp.x, mapH);
+      grad.addColorStop(0, `rgba(${lp.rgb},0)`); grad.addColorStop(0.5, `rgba(${lp.rgb},${a * 0.75})`); grad.addColorStop(1, `rgba(${lp.rgb},0)`);
+      ctx.fillStyle = grad; ctx.fillRect(lp.x - lp.width * a / 2, 0, lp.width * a, mapH);
+      ctx.beginPath(); ctx.arc(lp.x, lp.y, (1 - a) * 65 + 10, 0, Math.PI * 2); ctx.strokeStyle = `rgba(${lp.rgb},${a})`; ctx.lineWidth = 3; ctx.stroke(); ctx.restore();
+    }
+
+    for (const pt of state.particles) {
+      const a = Math.max(0, pt.life / pt.maxLife);
+      ctx.save(); ctx.globalAlpha = a; ctx.translate(pt.x, pt.y);
+      if (pt.shape === 'gear') {
+        ctx.rotate(pt.rot || 0); ctx.fillStyle = pt.color; ctx.strokeStyle = '#78350f'; ctx.lineWidth = 0.8;
+        const gr = pt.r * 1.15;
+        for (let t = 0; t < 4; t++) { ctx.rotate(Math.PI / 4); ctx.fillRect(-gr * 0.28, -gr * 1.2, gr * 0.56, gr * 2.4); }
+        ctx.beginPath(); ctx.arc(0, 0, gr * 0.85, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#1e293b'; ctx.beginPath(); ctx.arc(0, 0, gr * 0.32, 0, Math.PI * 2); ctx.fill();
+      } else if (pt.shape === 'spark') {
+        ctx.rotate(Math.atan2(pt.vy, pt.vx)); ctx.strokeStyle = pt.color; ctx.lineWidth = Math.max(1.4, pt.r * 0.7); ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(-pt.r * 2.1, 0); ctx.lineTo(pt.r * 1.4, 0); ctx.stroke();
+      } else { ctx.fillStyle = pt.color; ctx.beginPath(); ctx.arc(0, 0, pt.r, 0, Math.PI * 2); ctx.fill(); }
+      ctx.restore();
+    }
+
+    for (const ft of state.floatingTexts) {
+      const a = Math.max(0, ft.life / ft.maxLife), er = 1 - a;
+      const pop = ft.style === 'crit' ? (er < 0.18 ? 0.65 + (er / 0.18) * 0.72 : Math.max(1.0, 1.37 - (er - 0.18) * 0.7)) : (ft.style === 'dmg' || ft.style === 'true' ? (er < 0.16 ? 0.7 + (er / 0.16) * 0.45 : 1.0) : 1.0);
+      ctx.save(); ctx.globalAlpha = ft.style === 'dmg' ? Math.min(0.92, a * 1.3) : Math.min(1, a * 1.35);
+      ctx.translate(ft.x, ft.y); ctx.scale(pop, pop); ctx.font = `900 ${ft.size}px sans-serif`; ctx.textAlign = 'center';
+      ctx.strokeStyle = 'rgba(0,0,0,0.92)'; ctx.lineWidth = ft.style === 'crit' ? 3.8 : 3.0;
+      ctx.strokeText(ft.text, 0, 0); ctx.fillStyle = ft.color; ctx.fillText(ft.text, 0, 0); ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  // --- 대기실 · 머지 · 간소화 대형 인스펙터 · 상세 팝업 ---
+  const getSelectedUnit = () => (!state.selected ? null : (state.selected.zone === 'grid' ? state.grid[state.selected.index] : state.bench[state.selected.index]));
+
+  function performMerge(srcZone, srcIdx, dstZone, dstIdx) {
+    const srcArr = srcZone === 'grid' ? state.grid : state.bench, dstArr = dstZone === 'grid' ? state.grid : state.bench;
+    const u1 = srcArr[srcIdx], u2 = dstArr[dstIdx];
+    if (!canUnitsMerge(u1, u2)) return false;
+
+    const baseLv = Math.max(u1.level, u2.level), newLv = Math.min(10, baseLv + 1);
+    const oldTier = AJI.getTier(baseLv), newTier = AJI.getTier(newLv);
+    srcArr[srcIdx] = null; u2.level = newLv; u2.popAnim = 1.0;
+
+    let vx = mapW / 2, vy = mapH * 0.85;
+    if (dstZone === 'grid' && cellRects[dstIdx]) { vx = cellRects[dstIdx].cx; vy = cellRects[dstIdx].cy; }
+
+    if (newTier > oldTier) {
+      state.lightPillars.push({ x: vx, y: vy, width: newTier === 3 ? 52 : 38, rgb: newTier === 3 ? '253, 224, 71' : '56, 189, 248', life: 0.75, maxLife: 0.75 });
+      if (newTier === 3) state.hitstopTimer = 0.065;
+      state.shakeTime = 0.28; state.shakeMag = newTier === 3 ? 6 : 4;
+      spawnParticles(vx, vy, newTier === 3 ? '#fde047' : '#38bdf8', 22, 120);
+      playSfx(newTier === 3 ? 'evo3' : 'evo2');
+      const evoName = AJI.ANIMALS[u2.animalId].names[newTier - 1];
+      showBanner(newTier === 3 ? `👑 3단계 최종 진화! [${evoName}] 👑` : `✨ 2단계 진화! [${evoName}] ✨`, newTier === 3 ? 'tier3' : 'tier2', 2100);
+    } else {
+      spawnParticles(vx, vy, '#fbbf24', 10, 75); playSfx('merge'); addFloatingText(vx, vy - 12, `Lv.${newLv} UP!`, '#fde047', 13);
+    }
+
+    state.selected = { zone: dstZone, index: dstIdx };
+    renderBench(); updateInspector();
+    return true;
+  }
+
+  function initBenchDOM() {
+    const gridEl = document.getElementById('bench-grid');
+    if (!gridEl) return;
+    gridEl.innerHTML = ''; benchSlotEls.length = 0;
+    for (let i = 0; i < 8; i++) {
+      const slot = document.createElement('div'); slot.className = 'bench-slot'; slot.dataset.benchIndex = i;
+      const vis = document.createElement('div'); vis.className = 'bench-unit-visual';
+      const badge = document.createElement('span'); badge.className = 'lv-badge'; badge.style.display = 'none';
+      const mergeTag = document.createElement('span'); mergeTag.className = 'bench-merge-tag'; mergeTag.textContent = '합성!';
+      slot.appendChild(vis); slot.appendChild(badge); slot.appendChild(mergeTag);
+      slot.addEventListener('pointerdown', (ev)
